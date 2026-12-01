@@ -18,7 +18,8 @@ robustness pass) is in `packages/compiler/docs/`.
 | M5b | Glass Console: Game Boy | **Done** (2026-12-01) |
 | M6a | Glass Kernel: the RISC-V machine | **Done** (2026-12-01) |
 | M6b | Glass Kernel: the kernel (Glass OS) | **Done** (2026-12-01) |
-| M7–M8 | Language Tools, JIT | Planned |
+| M7 | Glass Language Tools | **Done** (2026-12-01) |
+| M8 | Wasm JIT | Next |
 
 ## M1: what changed
 
@@ -226,6 +227,43 @@ robustness pass) is in `packages/compiler/docs/`.
   with interrupts off), the timer-off path leaving `mtimecmp`'s low word set,
   the trap entry not passing the trapframe, and the mip latch above.
 
+## M7: Glass Language Tools
+
+- **The language service** (`packages/tools/src/service`):
+  - a resilient Pane parser on the compiler's lexer that keeps going past
+    mistakes;
+  - a resolver with the compiler's scope rules and its exact compile-time
+    errors, plus run-time warnings in the VM's words;
+  - rename checked by re-resolving;
+  - a token formatter that keeps every comment;
+  - hover with doc comments, definition, references, highlights, outline,
+    completion, signature help and folding (S31).
+- **The LSP server** (`src/lsp`): LSP 3.17 over JSON-RPC by hand, with a stdio
+  transport and an in-memory one. It is bundled to
+  `generated/pane-language-server.cjs`.
+- **The VS Code extension** (`vscode/`): its own small LSP client, a Pane
+  grammar and a language configuration. The `.vsix` is zipped by our own
+  writer, built the same every time, served from the page and uploaded by CI.
+- **The playground** at `/glass-compiler/tools/`: CodeMirror plus the server
+  in the page, with Problems, At the cursor (hover, references, signature
+  help, completion, rename), Outline and Messages (every JSON-RPC message, with
+  its size on the wire).
+- **Graded:** 32 / 32 known-answer LSP sessions over stdio (every message and
+  the exit code), and 50 unit tests, including the extension driven against
+  the real server. The hub lists all six members as live.
+
+## Verification for M7 (local, 2026-12-01)
+
+- `npm run verify`: pass (every package); `npm run check:site`: 14 pages.
+- Glass Language Tools results check: current; the grade gives 32 / 32.
+- The `.vsix` built twice is byte-identical, and `unzip -t` is clean.
+- e2e: tools 10 and hub 32 pass, axe clean in dark and light at 1440 and 375.
+- visual-check (tools, its hub page, the hub): 0 violations, 0 off-origin
+  requests, 0 animations with reduced motion.
+- Not verified here: installing the `.vsix` in VS Code itself, which cannot
+  run in this environment. Its client is tested against the real server
+  through a stand-in for the VS Code API (NEEDS-VIN has the one-minute check).
+
 ## Verification for M6b (local, 2026-12-01)
 
 - `npm run verify`: pass (every package).
@@ -346,7 +384,10 @@ robustness pass) is in `packages/compiler/docs/`.
   ROMs) and the Game Boy at `/console/gameboy/` (109 / 126).
 - Glass Kernel's machine at `/glass-compiler/kernel/`: riscv-tests 141 / 141
   graded, 1 skipped.
-- Glass OS on it (M6b, verified locally; live once this PR deploys): systest
+- Glass Language Tools at `/glass-compiler/tools/` (M7, verified locally; live
+  once its PR deploys): 32 / 32 known-answer LSP sessions; the `.vsix` is on
+  the page.
+- Glass OS on Glass Kernel's machine (M6b): systest
   46 / 46, every Pane and C example prints its page's output inside it, and
   "Follow a program" goes from source to a running process.
 - Series monorepo with glass-ui, the hub, per-package CI and the deploy of the
@@ -355,7 +396,11 @@ robustness pass) is in `packages/compiler/docs/`.
 
 ## Not done, and why
 
-- Language Tools (M7) is next, then the JIT (M8); neither is started.
+- The JIT (M8) is next and not started.
+- The VS Code extension has not been installed in a real VS Code (impossible
+  here), and is not on the Marketplace or Open VSX (that needs Vin's accounts).
+  The language server has no workspace-wide features (Pane programs are one
+  file) and no semantic tokens; the grammar colours the code.
 - The RISC-V machine has no physical memory protection (PMP), no compressed
   instructions or floating point, and no PLIC (the UART interrupt is wired
   straight to SEIP) (S26, S28).
@@ -387,5 +432,7 @@ robustness pass) is in `packages/compiler/docs/`.
 ## What needs Vin
 
 - Nothing is required. If `main` has branch protection, update the required
-  check names, now including **Glass Wasm**, **Small C**, **Glass Console** and
-  **Glass Kernel** (NEEDS-VIN.md, Recommended 1).
+  check names, now including **Glass Wasm**, **Small C**, **Glass Console**,
+  **Glass Kernel** and **Glass Language Tools** (NEEDS-VIN.md, Recommended 1).
+- Optional: try the `.vsix` in VS Code once, and publish it to the Marketplace
+  and Open VSX with your own accounts (NEEDS-VIN.md, M7).

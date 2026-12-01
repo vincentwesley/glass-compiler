@@ -3,7 +3,8 @@ import { MEMBERS, SITE } from '../../../../site.config.mjs';
 import { esc, gradeLine, gradeTable, memberCard, membersList, pipeline, type Results } from '../../build/render';
 
 const compiler = MEMBERS.find((m) => m.slug === 'compiler')!;
-const planned = MEMBERS.find((m) => m.slug === 'tools')!;
+// Every member is live now; a planned one is made up to test the tile.
+const planned = { ...MEMBERS.find((m) => m.slug === 'tools')!, status: 'planned' as const, milestone: 'M9' };
 const results: Results = { member: 'compiler', suites: [{ name: 'Unit', passed: 167, failed: 0, skipped: 0, total: 167 }] };
 
 describe('site config', () => {
@@ -31,7 +32,7 @@ describe('hub rendering', () => {
   it('renders a planned member as a dashed tile with no link at all', () => {
     const html = memberCard(planned, 2, null);
     expect(html).toContain('member-tile');
-    expect(html).toContain('Planned · M7');
+    expect(html).toContain('Planned · M9');
     expect(html).not.toContain('<a ');
   });
 

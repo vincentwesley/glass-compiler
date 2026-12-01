@@ -67,6 +67,11 @@ Anything that needs the owner goes in `docs/NEEDS-VIN.md`.
   kernel and programs in C, `os/wasm` Glass Wasm for RISC-V), built into the
   committed `public/os/` by `node packages/kernel/scripts/build-os.mjs` (needs
   clang, lld and `rustup target add riscv32im-unknown-none-elf`).
+- `packages/tools/`: Glass Language Tools. `src/service/` is the language
+  service (resilient parser, resolver, formatter), `src/lsp/` the LSP server
+  (`npm run server -w @glass/tools` bundles it), `vscode/` the extension
+  (`npm run vsix -w @glass/tools`), `tests/lsp/` the known-answer sessions
+  (`npm run grade -w @glass/tools`).
 - `packages/hub/`: the series site, rendered from data at build time.
 - `scripts/`: site assembly, site checks, the static server and the results
   recorder.

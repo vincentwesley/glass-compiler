@@ -6,6 +6,7 @@
 //   node scripts/record-results.mjs wasm              the WebAssembly spec testsuite pass counts
 //   node scripts/record-results.mjs small-c           c-testsuite on Node and on Glass Wasm (needs the wasm build)
 //   node scripts/record-results.mjs console           the CHIP-8 test suite, compared with its reference pictures
+//   node scripts/record-results.mjs tools             LSP known-answer sessions
 //   node scripts/record-results.mjs kernel            riscv-tests on the RISC-V machine (needs clang)
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -141,7 +142,31 @@ function kernelGrade() {
   };
 }
 
+/** Grades Glass Language Tools' LSP server with its known-answer sessions over stdio. */
+function toolsGrade() {
+  execFileSync('node', [join(pkg, 'scripts/build-vsix.mjs')], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+  execFileSync('node', [join(pkg, 'scripts/build-server.mjs')], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+  let out;
+  try {
+    out = execFileSync('node', [join(pkg, 'scripts/grade.mjs'), '--json'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] }).toString();
+  } catch (e) {
+    out = e.stdout.toString(); // failures are recorded, not thrown
+  }
+  const r = JSON.parse(out);
+  const passed = r.results.filter((x) => x.outcome === 'pass').length;
+  return {
+    member: 'tools',
+    testsuite: 'LSP known-answer sessions (packages/tools/tests/lsp)',
+    suites: [
+      { name: 'LSP sessions over stdio: every message and the exit code equal the known answer', passed, failed: r.results.length - passed, skipped: 0, total: r.results.length },
+      vitestSuite('Unit tests: the resilient parser, names, formatter, the sessions in memory, and the VS Code extension against the server'),
+    ],
+    results: r.results,
+  };
+}
+
 const RECORDERS = {
+  tools: toolsGrade,
   kernel: kernelGrade,
   console: consoleGrade,
   'small-c': smallC,

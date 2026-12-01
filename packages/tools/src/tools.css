@@ -1,0 +1,253 @@
+/* Glass Language Tools' page. Colours, type and spacing come from the kit's tokens. */
+
+.tools-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "editor" "problems" "cursor" "outline" "messages";
+  gap: 26px;
+  max-width: 1640px;
+  margin: 0 auto;
+  padding: 10px var(--gutter) 30px;
+}
+
+.panel-editor { grid-area: editor; }
+.panel-problems { grid-area: problems; }
+.panel-cursor { grid-area: cursor; }
+.panel-outline { grid-area: outline; }
+.panel-messages { grid-area: messages; }
+
+@media (min-width: 860px) {
+  .tools-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "editor editor" "problems cursor" "outline messages";
+  }
+}
+
+@media (min-width: 1280px) {
+  .tools-grid {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "editor problems cursor" "editor outline messages";
+  }
+}
+
+.tool-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2) var(--s3);
+  margin-bottom: var(--s2);
+}
+
+.editor {
+  height: 520px;
+  border: 1px solid var(--line);
+  background: var(--bg-deep);
+}
+
+@media (max-width: 859px) {
+  .editor { height: 360px; }
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--step--1);
+}
+
+/* ---------- problems ---------- */
+
+.problem-list,
+.ref-list,
+.completion-list,
+.outline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.problem {
+  display: grid;
+  grid-template-columns: 6.2em 3.6em minmax(0, 1fr);
+  gap: var(--s2);
+  width: 100%;
+  padding: var(--s1) var(--s2);
+  border: 0;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--step--1);
+  text-align: left;
+  cursor: pointer;
+}
+
+.problem:hover,
+.problem:focus-visible {
+  background: var(--surface-2);
+}
+
+.problem-error { border-left-color: var(--bad); }
+.problem-warning { border-left-color: var(--peach); }
+.problem-hint { border-left-color: var(--line); color: var(--ink-dim); }
+.problem-at { color: var(--ink-dim); }
+
+/* ---------- at the cursor ---------- */
+
+.hover-code {
+  margin: 0 0 var(--s2);
+  padding: var(--s2);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  white-space: pre-wrap;
+}
+
+.sig-active {
+  color: var(--accent-ink);
+  text-decoration: underline;
+}
+
+.rename-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2);
+  margin-top: var(--s3);
+}
+
+.linkish {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ref-list li,
+.completion-list li {
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- outline ---------- */
+
+.outline ul {
+  margin: 0 0 0 1.4em;
+  padding: 0;
+  list-style: none;
+}
+
+.outline li {
+  padding: 2px 0;
+}
+
+.sym-kind {
+  display: inline-block;
+  min-width: 3.6em;
+  color: var(--ink-dim);
+}
+
+/* ---------- messages ---------- */
+
+.msg-list {
+  max-height: 30em;
+  overflow: auto;
+}
+
+.msg-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.msg summary {
+  display: grid;
+  grid-template-columns: 1.4em minmax(0, 1fr) auto auto;
+  gap: var(--s2);
+  padding: 2px var(--s1);
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.msg-dir {
+  font-weight: 700;
+}
+
+.msg-out .msg-dir { color: var(--accent-ink); }
+.msg-in .msg-dir { color: var(--peach); }
+.msg-what { overflow-wrap: anywhere; }
+.msg-error .msg-what { color: var(--bad); }
+.msg-id { color: var(--ink-dim); }
+
+.msg-json {
+  max-height: 18em;
+  margin: 0;
+  padding: var(--s2);
+  overflow: auto;
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* ---------- get it, grade ---------- */
+
+.wide-panel {
+  max-width: calc(1640px - 2 * var(--gutter));
+  margin: 0 var(--gutter) 26px;
+  padding: var(--s4) var(--s5) var(--s5);
+}
+
+@media (min-width: 1688px) {
+  .wide-panel { margin-inline: auto; }
+}
+
+.get-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16em, 1fr));
+  gap: var(--s4);
+}
+
+.get-grid h3 {
+  margin: 0 0 var(--s1);
+}
+
+.get-grid code {
+  overflow-wrap: anywhere;
+}
+
+.grade-summary { font-size: var(--step-1); }
+.grade-big { font-family: var(--font-mono); color: var(--accent-ink); }
+.grade-panel .table-wrap,
+.wide-panel .table-wrap { overflow: auto; border: 1px solid var(--line); }
+
+.grade-table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  font-size: var(--step--1);
+}
+
+.grade-table th,
+.grade-table td {
+  padding: var(--s1) var(--s3);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.grade-table thead th {
+  background: var(--surface-2);
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.grade-table tbody th { font-weight: 400; }

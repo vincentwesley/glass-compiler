@@ -1,0 +1,2835 @@
+{
+ "initialize": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "not-initialized": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "error": {
+    "code": -32002,
+    "message": "The server has not been initialized."
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "error": {
+    "code": -32002,
+    "message": "The server has not been initialized."
+   }
+  },
+  {
+   "exitCode": 1
+  }
+ ],
+ "unknown-method": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "error": {
+    "code": -32601,
+    "message": "Unknown method textDocument/codeLens."
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "shutdown": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": null
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 3,
+   "error": {
+    "code": -32600,
+    "message": "The server is shutting down."
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "error": {
+    "code": -32600,
+    "message": "The server is shutting down."
+   }
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "not-open": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "error": {
+    "code": -32602,
+    "message": "The document file:///other.pane is not open."
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "diagnostics-clean": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "diagnostics-syntax": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": [
+     {
+      "range": {
+       "start": {
+        "line": 0,
+        "character": 5
+       },
+       "end": {
+        "line": 0,
+        "character": 5
+       }
+      },
+      "severity": 1,
+      "source": "pane",
+      "code": "syntax",
+      "message": "Expected \"=\" after \"let x\" (every variable needs a starting value), but found \"print\"."
+     },
+     {
+      "range": {
+       "start": {
+        "line": 1,
+        "character": 6
+       },
+       "end": {
+        "line": 1,
+        "character": 7
+       }
+      },
+      "severity": 2,
+      "source": "pane",
+      "code": "undeclared",
+      "message": "Nothing declares \"f\". When this line runs, Pane will stop with: \"f\" has not been defined. Declare it first with \"let f = ...;\"."
+     },
+     {
+      "range": {
+       "start": {
+        "line": 1,
+        "character": 12
+       },
+       "end": {
+        "line": 1,
+        "character": 12
+       }
+      },
+      "severity": 1,
+      "source": "pane",
+      "code": "syntax",
+      "message": "Expected \")\" after the arguments, but found \"let\"."
+     },
+     {
+      "range": {
+       "start": {
+        "line": 2,
+        "character": 9
+       },
+       "end": {
+        "line": 2,
+        "character": 9
+       }
+      },
+      "severity": 1,
+      "source": "pane",
+      "code": "syntax",
+      "message": "Expected \";\" after the variable's value, but found the end of the program."
+     }
+    ]
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "diagnostics-names": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": [
+     {
+      "range": {
+       "start": {
+        "line": 0,
+        "character": 14
+       },
+       "end": {
+        "line": 0,
+        "character": 15
+       }
+      },
+      "severity": 4,
+      "source": "pane",
+      "code": "unused",
+      "message": "\"u\" is never read.",
+      "tags": [
+       1
+      ]
+     },
+     {
+      "range": {
+       "start": {
+        "line": 1,
+        "character": 6
+       },
+       "end": {
+        "line": 1,
+        "character": 13
+       }
+      },
+      "severity": 2,
+      "source": "pane",
+      "code": "arity",
+      "message": "f() takes 1 argument (x), but this call gives 2. Pane will stop with: f() expects 1 argument but got 2."
+     },
+     {
+      "range": {
+       "start": {
+        "line": 2,
+        "character": 6
+       },
+       "end": {
+        "line": 2,
+        "character": 10
+       }
+      },
+      "severity": 2,
+      "source": "pane",
+      "code": "undeclared",
+      "message": "Nothing declares \"nope\". When this line runs, Pane will stop with: \"nope\" has not been defined. Declare it first with \"let nope = ...;\"."
+     }
+    ]
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "diagnostics-compiler": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": [
+     {
+      "range": {
+       "start": {
+        "line": 0,
+        "character": 6
+       },
+       "end": {
+        "line": 0,
+        "character": 7
+       }
+      },
+      "severity": 4,
+      "source": "pane",
+      "code": "unused",
+      "message": "\"a\" is never read.",
+      "tags": [
+       1
+      ]
+     },
+     {
+      "range": {
+       "start": {
+        "line": 0,
+        "character": 17
+       },
+       "end": {
+        "line": 0,
+        "character": 18
+       }
+      },
+      "severity": 1,
+      "source": "pane",
+      "code": "duplicate",
+      "message": "\"a\" is already declared in this block. Use \"a = ...\" to change it."
+     },
+     {
+      "range": {
+       "start": {
+        "line": 1,
+        "character": 0
+       },
+       "end": {
+        "line": 1,
+        "character": 9
+       }
+      },
+      "severity": 1,
+      "source": "pane",
+      "code": "return-outside",
+      "message": "\"return\" can only be used inside a function."
+     }
+    ]
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "did-change": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": [
+     {
+      "range": {
+       "start": {
+        "line": 0,
+        "character": 6
+       },
+       "end": {
+        "line": 0,
+        "character": 7
+       }
+      },
+      "severity": 2,
+      "source": "pane",
+      "code": "undeclared",
+      "message": "Nothing declares \"x\". When this line runs, Pane will stop with: \"x\" has not been defined. Declare it first with \"let x = ...;\"."
+     }
+    ]
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 2,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "did-close": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": [
+     {
+      "range": {
+       "start": {
+        "line": 0,
+        "character": 6
+       },
+       "end": {
+        "line": 0,
+        "character": 10
+       }
+      },
+      "severity": 2,
+      "source": "pane",
+      "code": "undeclared",
+      "message": "Nothing declares \"nope\". When this line runs, Pane will stop with: \"nope\" has not been defined. Declare it first with \"let nope = ...;\"."
+     }
+    ]
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "hover-function": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": {
+    "contents": {
+     "kind": "markdown",
+     "value": "```pane\nfn add(a, b)\n```\nA function, declared at line 2. Read 2 times, assigned 0.\n\nAdds two numbers."
+    },
+    "range": {
+     "start": {
+      "line": 5,
+      "character": 6
+     },
+     "end": {
+      "line": 5,
+      "character": 9
+     }
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "hover-parameter": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": {
+    "contents": {
+     "kind": "markdown",
+     "value": "```pane\na (a parameter of add)\n```\nA parameter of `add`. Read 1 time, assigned 0."
+    },
+    "range": {
+     "start": {
+      "line": 2,
+      "character": 9
+     },
+     "end": {
+      "line": 2,
+      "character": 10
+     }
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "hover-keyword": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": {
+    "contents": {
+     "kind": "markdown",
+     "value": "**while**: Runs a block again and again while the condition is true."
+    },
+    "range": {
+     "start": {
+      "line": 1,
+      "character": 0
+     },
+     "end": {
+      "line": 1,
+      "character": 5
+     }
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "hover-nothing": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": null
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "definition": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": [
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 2,
+       "character": 6
+      },
+      "end": {
+       "line": 2,
+       "character": 10
+      }
+     }
+    }
+   ]
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "references": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": [
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 0,
+       "character": 4
+      },
+      "end": {
+       "line": 0,
+       "character": 5
+      }
+     }
+    },
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 1,
+       "character": 6
+      },
+      "end": {
+       "line": 1,
+       "character": 7
+      }
+     }
+    },
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 2,
+       "character": 13
+      },
+      "end": {
+       "line": 2,
+       "character": 14
+      }
+     }
+    },
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 6,
+       "character": 10
+      },
+      "end": {
+       "line": 6,
+       "character": 11
+      }
+     }
+    },
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 8,
+       "character": 2
+      },
+      "end": {
+       "line": 8,
+       "character": 3
+      }
+     }
+    },
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 8,
+       "character": 6
+      },
+      "end": {
+       "line": 8,
+       "character": 7
+      }
+     }
+    }
+   ]
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 3,
+   "result": [
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 1,
+       "character": 6
+      },
+      "end": {
+       "line": 1,
+       "character": 7
+      }
+     }
+    },
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 2,
+       "character": 13
+      },
+      "end": {
+       "line": 2,
+       "character": 14
+      }
+     }
+    },
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 6,
+       "character": 10
+      },
+      "end": {
+       "line": 6,
+       "character": 11
+      }
+     }
+    },
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 8,
+       "character": 2
+      },
+      "end": {
+       "line": 8,
+       "character": 3
+      }
+     }
+    },
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 8,
+       "character": 6
+      },
+      "end": {
+       "line": 8,
+       "character": 7
+      }
+     }
+    }
+   ]
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "highlight": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": [
+    {
+     "range": {
+      "start": {
+       "line": 0,
+       "character": 4
+      },
+      "end": {
+       "line": 0,
+       "character": 5
+      }
+     },
+     "kind": 3
+    },
+    {
+     "range": {
+      "start": {
+       "line": 1,
+       "character": 6
+      },
+      "end": {
+       "line": 1,
+       "character": 7
+      }
+     },
+     "kind": 2
+    },
+    {
+     "range": {
+      "start": {
+       "line": 2,
+       "character": 13
+      },
+      "end": {
+       "line": 2,
+       "character": 14
+      }
+     },
+     "kind": 2
+    },
+    {
+     "range": {
+      "start": {
+       "line": 6,
+       "character": 10
+      },
+      "end": {
+       "line": 6,
+       "character": 11
+      }
+     },
+     "kind": 2
+    },
+    {
+     "range": {
+      "start": {
+       "line": 8,
+       "character": 2
+      },
+      "end": {
+       "line": 8,
+       "character": 3
+      }
+     },
+     "kind": 3
+    },
+    {
+     "range": {
+      "start": {
+       "line": 8,
+       "character": 6
+      },
+      "end": {
+       "line": 8,
+       "character": 7
+      }
+     },
+     "kind": 2
+    }
+   ]
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "shadowing": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": [
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 2,
+       "character": 6
+      },
+      "end": {
+       "line": 2,
+       "character": 7
+      }
+     }
+    }
+   ]
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 3,
+   "result": [
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 0,
+       "character": 4
+      },
+      "end": {
+       "line": 0,
+       "character": 5
+      }
+     }
+    }
+   ]
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "rename": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": {
+    "range": {
+     "start": {
+      "line": 1,
+      "character": 7
+     },
+     "end": {
+      "line": 1,
+      "character": 8
+     }
+    },
+    "placeholder": "a"
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 3,
+   "result": {
+    "changes": {
+     "file:///test.pane": [
+      {
+       "range": {
+        "start": {
+         "line": 1,
+         "character": 7
+        },
+        "end": {
+         "line": 1,
+         "character": 8
+        }
+       },
+       "newText": "first"
+      },
+      {
+       "range": {
+        "start": {
+         "line": 2,
+         "character": 9
+        },
+        "end": {
+         "line": 2,
+         "character": 10
+        }
+       },
+       "newText": "first"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "rename-capture": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "error": {
+    "code": -32803,
+    "message": "Renaming \"a\" to \"b\" would change what another name refers to."
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "rename-keyword": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "error": {
+    "code": -32803,
+    "message": "\"while\" is a keyword."
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "rename-nothing": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": null
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "document-symbol": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": [
+    {
+     "name": "add",
+     "detail": "(a, b)",
+     "kind": 12,
+     "range": {
+      "start": {
+       "line": 1,
+       "character": 0
+      },
+      "end": {
+       "line": 3,
+       "character": 1
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 1,
+       "character": 3
+      },
+      "end": {
+       "line": 1,
+       "character": 6
+      }
+     },
+     "children": [
+      {
+       "name": "a",
+       "detail": "parameter",
+       "kind": 13,
+       "range": {
+        "start": {
+         "line": 1,
+         "character": 7
+        },
+        "end": {
+         "line": 1,
+         "character": 8
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 1,
+         "character": 7
+        },
+        "end": {
+         "line": 1,
+         "character": 8
+        }
+       },
+       "children": []
+      },
+      {
+       "name": "b",
+       "detail": "parameter",
+       "kind": 13,
+       "range": {
+        "start": {
+         "line": 1,
+         "character": 10
+        },
+        "end": {
+         "line": 1,
+         "character": 11
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 1,
+         "character": 10
+        },
+        "end": {
+         "line": 1,
+         "character": 11
+        }
+       },
+       "children": []
+      }
+     ]
+    },
+    {
+     "name": "total",
+     "detail": "let total = add(1, 2);",
+     "kind": 13,
+     "range": {
+      "start": {
+       "line": 4,
+       "character": 0
+      },
+      "end": {
+       "line": 4,
+       "character": 22
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 4,
+       "character": 4
+      },
+      "end": {
+       "line": 4,
+       "character": 9
+      }
+     },
+     "children": []
+    }
+   ]
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "completion": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": [
+     {
+      "range": {
+       "start": {
+        "line": 1,
+        "character": 6
+       },
+       "end": {
+        "line": 1,
+        "character": 7
+       }
+      },
+      "severity": 4,
+      "source": "pane",
+      "code": "unused",
+      "message": "\"a\" is never read.",
+      "tags": [
+       1
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": [
+    {
+     "label": "a",
+     "kind": 6,
+     "detail": "let a = w * h;"
+    },
+    {
+     "label": "h",
+     "kind": 6,
+     "detail": "h (a parameter of area)"
+    },
+    {
+     "label": "w",
+     "kind": 6,
+     "detail": "w (a parameter of area)"
+    },
+    {
+     "label": "area",
+     "kind": 3,
+     "detail": "fn area(w, h)"
+    },
+    {
+     "label": "g",
+     "kind": 6,
+     "detail": "let g = 1;"
+    },
+    {
+     "label": "let",
+     "kind": 14,
+     "detail": "keyword",
+     "documentation": {
+      "kind": "markdown",
+      "value": "Declares a variable with a starting value: `let name = value;`. At the top level it makes a global; inside a block, a local that lasts to the end of the block."
+     }
+    },
+    {
+     "label": "fn",
+     "kind": 14,
+     "detail": "keyword",
+     "documentation": {
+      "kind": "markdown",
+      "value": "Declares a function at the top level: `fn name(a, b) { ... }`. Pane has no closures, so functions cannot be nested."
+     }
+    },
+    {
+     "label": "return",
+     "kind": 14,
+     "detail": "keyword",
+     "documentation": {
+      "kind": "markdown",
+      "value": "Leaves the function, with a value (`return x;`) or with nil (`return;`)."
+     }
+    },
+    {
+     "label": "if",
+     "kind": 14,
+     "detail": "keyword",
+     "documentation": {
+      "kind": "markdown",
+      "value": "Runs a block when the condition is true: `if x > 1 { ... } else { ... }`. Only false and nil count as false."
+     }
+    },
+    {
+     "label": "else",
+     "kind": 14,
+     "detail": "keyword",
+     "documentation": {
+      "kind": "markdown",
+      "value": "The block an `if` runs when its condition is false. `else if` chains another test."
+     }
+    },
+    {
+     "label": "while",
+     "kind": 14,
+     "detail": "keyword",
+     "documentation": {
+      "kind": "markdown",
+      "value": "Runs a block again and again while the condition is true."
+     }
+    },
+    {
+     "label": "print",
+     "kind": 14,
+     "detail": "keyword",
+     "documentation": {
+      "kind": "markdown",
+      "value": "Prints a value on its own line: `print value;`."
+     }
+    },
+    {
+     "label": "true",
+     "kind": 14,
+     "detail": "keyword",
+     "documentation": {
+      "kind": "markdown",
+      "value": "The boolean true."
+     }
+    },
+    {
+     "label": "false",
+     "kind": 14,
+     "detail": "keyword",
+     "documentation": {
+      "kind": "markdown",
+      "value": "The boolean false."
+     }
+    },
+    {
+     "label": "nil",
+     "kind": 14,
+     "detail": "keyword",
+     "documentation": {
+      "kind": "markdown",
+      "value": "The absence of a value. Functions that do not return one return nil."
+     }
+    },
+    {
+     "label": "and",
+     "kind": 14,
+     "detail": "keyword",
+     "documentation": {
+      "kind": "markdown",
+      "value": "True when both sides are; if the left side is false, the right side is not run."
+     }
+    },
+    {
+     "label": "or",
+     "kind": 14,
+     "detail": "keyword",
+     "documentation": {
+      "kind": "markdown",
+      "value": "True when either side is; if the left side is true, the right side is not run."
+     }
+    },
+    {
+     "label": "not",
+     "kind": 14,
+     "detail": "keyword",
+     "documentation": {
+      "kind": "markdown",
+      "value": "Negates a condition. (Pane writes `not x`, not `!x`.)"
+     }
+    },
+    {
+     "label": "fn",
+     "kind": 15,
+     "detail": "a function",
+     "insertText": "fn ${1:name}(${2}) {\n  ${0}\n}",
+     "insertTextFormat": 2
+    },
+    {
+     "label": "while",
+     "kind": 15,
+     "detail": "a loop",
+     "insertText": "while ${1:condition} {\n  ${0}\n}",
+     "insertTextFormat": 2
+    },
+    {
+     "label": "if",
+     "kind": 15,
+     "detail": "an if / else",
+     "insertText": "if ${1:condition} {\n  ${2}\n} else {\n  ${0}\n}",
+     "insertTextFormat": 2
+    }
+   ]
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "completion-in-string": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": []
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "signature-help": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": [
+     {
+      "range": {
+       "start": {
+        "line": 1,
+        "character": 12
+       },
+       "end": {
+        "line": 1,
+        "character": 12
+       }
+      },
+      "severity": 1,
+      "source": "pane",
+      "code": "syntax",
+      "message": "Expected \")\" after the arguments, but found the end of the program."
+     }
+    ]
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": {
+    "signatures": [
+     {
+      "label": "add(a, b)",
+      "parameters": [
+       {
+        "label": [
+         4,
+         5
+        ]
+       },
+       {
+        "label": [
+         7,
+         8
+        ]
+       }
+      ]
+     }
+    ],
+    "activeSignature": 0,
+    "activeParameter": 1
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "formatting": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": [
+    {
+     "range": {
+      "start": {
+       "line": 0,
+       "character": 0
+      },
+      "end": {
+       "line": 2,
+       "character": 0
+      }
+     },
+     "newText": "let x = -1; # note\nfn f(a, b) {\n  return a * -b;\n}\n"
+    }
+   ]
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "formatting-clean": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": []
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "formatting-broken": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": [
+     {
+      "range": {
+       "start": {
+        "line": 0,
+        "character": 8
+       },
+       "end": {
+        "line": 0,
+        "character": 9
+       }
+      },
+      "severity": 1,
+      "source": "pane",
+      "code": "syntax",
+      "message": "Expected a value or expression, but found \";\"."
+     }
+    ]
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": []
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "folding": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": [
+    {
+     "startLine": 2,
+     "endLine": 3
+    },
+    {
+     "startLine": 0,
+     "endLine": 1,
+     "kind": "comment"
+    }
+   ]
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ],
+ "unicode": [
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "capabilities": {
+     "positionEncoding": "utf-16",
+     "textDocumentSync": {
+      "openClose": true,
+      "change": 2
+     },
+     "hoverProvider": true,
+     "definitionProvider": true,
+     "referencesProvider": true,
+     "documentHighlightProvider": true,
+     "renameProvider": {
+      "prepareProvider": true
+     },
+     "documentSymbolProvider": true,
+     "completionProvider": {
+      "triggerCharacters": []
+     },
+     "signatureHelpProvider": {
+      "triggerCharacters": [
+       "(",
+       ","
+      ]
+     },
+     "documentFormattingProvider": true,
+     "foldingRangeProvider": true
+    },
+    "serverInfo": {
+     "name": "pane-language-server",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "method": "textDocument/publishDiagnostics",
+   "params": {
+    "uri": "file:///test.pane",
+    "version": 1,
+    "diagnostics": []
+   }
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": [
+    {
+     "uri": "file:///test.pane",
+     "range": {
+      "start": {
+       "line": 0,
+       "character": 4
+      },
+      "end": {
+       "line": 0,
+       "character": 5
+      }
+     }
+    }
+   ]
+  },
+  {
+   "jsonrpc": "2.0",
+   "id": 9999,
+   "result": null
+  },
+  {
+   "exitCode": 0
+  }
+ ]
+}

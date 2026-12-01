@@ -1,0 +1,40 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Pane",
+  "scopeName": "source.pane",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#string" },
+    { "include": "#function" },
+    { "include": "#keyword" },
+    { "include": "#constant" },
+    { "include": "#number" },
+    { "include": "#call" },
+    { "include": "#operator" }
+  ],
+  "repository": {
+    "comment": { "name": "comment.line.number-sign.pane", "match": "#.*$" },
+    "string": {
+      "name": "string.quoted.double.pane",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [{ "name": "constant.character.escape.pane", "match": "\\\\[\\\\\"nt]" }]
+    },
+    "function": {
+      "match": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": { "1": { "name": "storage.type.function.pane" }, "2": { "name": "entity.name.function.pane" } }
+    },
+    "keyword": {
+      "patterns": [
+        { "name": "keyword.control.pane", "match": "\\b(if|else|while|return)\\b" },
+        { "name": "storage.type.pane", "match": "\\b(let|fn)\\b" },
+        { "name": "keyword.other.print.pane", "match": "\\bprint\\b" },
+        { "name": "keyword.operator.logical.pane", "match": "\\b(and|or|not)\\b" }
+      ]
+    },
+    "constant": { "name": "constant.language.pane", "match": "\\b(true|false|nil)\\b" },
+    "number": { "name": "constant.numeric.pane", "match": "\\b[0-9]+(\\.[0-9]+)?\\b" },
+    "call": { "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()", "captures": { "1": { "name": "entity.name.function.call.pane" } } },
+    "operator": { "name": "keyword.operator.pane", "match": "==|!=|<=|>=|[-+*/%<>=]" }
+  }
+}

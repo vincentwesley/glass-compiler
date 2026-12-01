@@ -75,12 +75,12 @@ export const MEMBERS = [
   {
     slug: 'tools',
     name: 'Glass Language Tools',
-    status: 'planned',
+    status: 'live',
     path: 'tools/',
     pkg: 'packages/tools',
     milestone: 'M7',
-    summary: 'A language server for Pane: live errors, hover, go-to-definition, rename and formatting, in VS Code and a web playground.',
-    gradedBy: 'Language-server request and response tests.',
+    summary: 'A language server for Pane, written over LSP by hand: errors as you type, hover, go to definition, references, rename, outline, completion and formatting. A VS Code extension, and a playground that shows every message.',
+    gradedBy: 'Known-answer LSP sessions: the server is run as an editor runs it, and every message it sends back is checked.',
   },
 ];
 

@@ -31,7 +31,7 @@
 
 ## Current state
 
-- **M1 to M6 are done.**
+- **M1 to M7 are done.**
   - Glass Compiler (`/glass-compiler/`) compiles Pane to bytecode and WebAssembly.
   - Glass Wasm (`/wasm/`) passes the WebAssembly 1.0 testsuite and debugs
     compiled Pane and C. Its crate builds without std too (feature `std`).
@@ -40,16 +40,23 @@
     (`/console/gameboy/`, 109 / 126 graded test ROMs).
   - Glass Kernel (`/kernel/`): the RISC-V machine (riscv-tests 141 / 141, 1
     skip) and Glass OS on it (systest 46 / 46; every Pane and C example runs
-    inside it as WebAssembly). The hub is at `/series/`.
-- Next is **M7, Language Tools** (PLAN.md): an error-recovering Pane parser, an
-  LSP server, a VS Code extension (.vsix built in CI; publishing is an owner
-  step) and a web playground at `/tools/`. Grade with LSP request/response
-  tests. Then M8, the JIT.
+    inside it as WebAssembly).
+  - Glass Language Tools (`/tools/`): a Pane language server over LSP, a VS
+    Code extension (`.vsix` on the page) and a playground showing every
+    message; 32 / 32 known-answer sessions. The hub is at `/series/`.
+- Next is **M8, the Wasm JIT** (PLAN.md): an x86-64 JIT for hot functions in
+  Glass Wasm's CLI build, graded by the same spec tests and benchmarked against
+  the interpreter. It is a CLI feature (the page stays an interpreter); decide
+  and record how machine code is emitted and mapped executable (W^X, no new
+  dependencies if possible) before writing it.
 - Glass OS: rebuild with `node packages/kernel/scripts/build-os.mjs` (clang
   18, lld, `rustup target add riscv32im-unknown-none-elf`); commit
   `public/os/`, which CI checks is reproducible. Its known answers are
   `cargo test -p glass-kernel --test os`. Ideas, not commitments: stdin and
   files for the `c` host, copy-on-write fork, demand-paged stack.
+- Glass Language Tools: `npm run grade -w @glass/tools` (32 sessions);
+  `node packages/tools/scripts/grade.mjs --record` re-records the answers, and
+  every changed answer must be read and checked before committing.
 
 ## Known gaps
 

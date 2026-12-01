@@ -50,6 +50,7 @@ export default defineConfig({
         'small-c': fileURLToPath(new URL('small-c/index.html', import.meta.url)),
         console: fileURLToPath(new URL('console/index.html', import.meta.url)),
         kernel: fileURLToPath(new URL('kernel/index.html', import.meta.url)),
+        tools: fileURLToPath(new URL('tools/index.html', import.meta.url)),
       },
     },
   },

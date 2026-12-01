@@ -1,0 +1,30 @@
+{
+  "name": "@glass/tools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Glass Language Tools: a language server for Pane (diagnostics, hover, go to definition, references, rename, outline, completion, signature help, formatting), a VS Code extension and a web playground that shows every LSP message.",
+  "license": "MIT",
+  "author": "Vin, Vin's Atelier (https://vwesley.dev)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/build-vsix.mjs && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node scripts/build-vsix.mjs && vitest run",
+    "server": "node scripts/build-server.mjs",
+    "vsix": "node scripts/build-vsix.mjs",
+    "grade": "node scripts/build-server.mjs && node scripts/grade.mjs",
+    "test:e2e": "playwright test",
+    "verify": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "@glass/ui": "1.0.0",
+    "@codemirror/commands": "^6.11.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.15"
+  },
+  "devDependencies": {
+    "@types/vscode": "1.75.1"
+  }
+}
