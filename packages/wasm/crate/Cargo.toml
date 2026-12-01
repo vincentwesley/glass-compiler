@@ -14,5 +14,12 @@ crate-type = ["rlib", "cdylib"]
 [[bin]]
 name = "glass-wasm"
 path = "src/main.rs"
+required-features = ["std"]
+
+[features]
+default = ["std"]
+# The CLI, the text format, the spec runner and the debugger. Without it the
+# crate is no_std + alloc (see src/lib.rs).
+std = []
 
 [dependencies]

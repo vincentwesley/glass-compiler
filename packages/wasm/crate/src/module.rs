@@ -6,7 +6,9 @@
 //! the index of its matching `else`/`end`, filled in by [`link_blocks`], so the
 //! interpreter can branch without searching and the debugger can show nesting.
 
-use std::fmt;
+#[allow(unused_imports)]
+use crate::prelude::*;
+use core::fmt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ValType {

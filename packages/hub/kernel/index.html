@@ -13,11 +13,11 @@
     <link rel="author" href="/humans.txt" />
     <meta name="theme-color" content="#11150e" />
     <title>Glass Kernel · the Glass series</title>
-    <meta name="description" content="Glass Kernel, part of the Glass series: a RISC-V computer written from scratch in Rust, with every privilege mode, trap and page-table walk on show, graded by the official riscv-tests." />
+    <meta name="description" content="Glass Kernel, part of the Glass series: a RISC-V computer written from scratch in Rust, and Glass OS on it, a small Unix-like kernel whose processes, system calls, page tables and files are all on show. Graded by the official riscv-tests and known answers for every system call." />
     <link rel="canonical" href="https://vincentwesley.github.io/glass-compiler/series/kernel/" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Glass Kernel · the Glass series" />
-    <meta property="og:description" content="Glass Kernel, part of the Glass series: a RISC-V computer written from scratch in Rust, with every privilege mode, trap and page-table walk on show, graded by the official riscv-tests." />
+    <meta property="og:description" content="Glass Kernel, part of the Glass series: a RISC-V computer written from scratch in Rust, and Glass OS on it, a small Unix-like kernel whose processes, system calls, page tables and files are all on show. Graded by the official riscv-tests and known answers for every system call." />
     <meta property="og:url" content="https://vincentwesley.github.io/glass-compiler/series/kernel/" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script src="/theme-init.js"></script>
@@ -52,11 +52,11 @@
         <p class="pixel-label">05 · Live</p>
         <h1 id="h-member" class="hub-lead">Glass Kernel</h1>
         <p>
-          The machine an operating system runs on, made to be looked through: a RISC-V computer with one processor
-          core, RAM, a timer and a serial port, written from scratch in Rust and compiled to WebAssembly. Watch a
-          program move between machine, supervisor and user mode, see every trap arrive with the reason, and follow
-          any address through the page tables to its physical home. A small teaching kernel, with processes, system
-          calls and a file system, is the next part.
+          An operating system you can see through. A RISC-V computer with one processor core, RAM, a timer, a serial
+          port and a disk, written from scratch in Rust and compiled to WebAssembly, and on it Glass OS: a small
+          Unix-like kernel in C, in the spirit of xv6, with processes, a scheduler, a page table per process, system
+          calls, a file system and a shell. Pane and C programs from the other Glass pages run inside it as
+          WebAssembly, on Glass Wasm compiled for RISC-V.
         </p>
         <p class="member-actions">
           <a class="btn btn-primary" href="/glass-compiler/kernel/">Open Glass Kernel</a>
@@ -67,7 +67,7 @@
       <figure class="shot card">
         <img
           src="../../../docs/screenshots/kernel-desktop-dark.png"
-          alt="Glass Kernel on a desktop: the paging program's console output, the code around the program counter in user mode, the registers, the trap log and a page-table walk"
+          alt="Glass Kernel on a desktop: Glass OS at its shell after running a Pane program, the kernel's code around the program counter, and the registers"
           width="1440"
           height="900"
           loading="lazy"
@@ -78,6 +78,8 @@
       <section class="hub-section" aria-labelledby="h-do">
         <h2 id="h-do"><span class="pixel-label">01</span> What you can do</h2>
         <ul class="how-list">
+          <li><strong>Use Glass OS.</strong> Type at its shell: <code>ls</code>, <code>ps</code>, <code>cat README</code>, pipes, redirection, Control-C. Its process table and each process's address space are read straight from RAM, and its files straight off the disk.</li>
+          <li><strong>Follow a program.</strong> A Pane or C example from source, to WebAssembly, to Glass Wasm compiled for RISC-V, to a process on Glass OS, with links into each of the other pages.</li>
           <li><strong>Run, step and step back.</strong> At 60 steps a second or flat out, one instruction at a time, and backwards to any earlier step.</li>
           <li><strong>Watch the privilege modes.</strong> Machine, supervisor and user mode, the control registers that say where traps go, and mstatus field by field.</li>
           <li><strong>Read every trap.</strong> System calls, illegal instructions, page faults and timer interrupts, with where they came from, where they went, and a button to jump back to each.</li>
@@ -91,8 +93,9 @@
         <p class="hub-sub">
           By the official riscv-tests: every RV32 test for the base instructions, multiply and divide, atomics, machine
           mode and supervisor mode, plus the user-mode tests again under the suite's own small kernel, which pages them
-          in on demand. Each is assembled with clang and run headless, and passes when it reports 1. Recorded by
-          <code>scripts/record-results.mjs</code>.
+          in on demand. Each is assembled with clang and run headless, and passes when it reports 1. Glass OS is booted
+          headless and typed at: a test program checks every system call, and every Pane and C example must print
+          exactly what its own page does. Recorded by <code>scripts/record-results.mjs</code>.
         </p>
         <!-- hub:grade member="kernel" -->
         <p class="small muted">
@@ -104,9 +107,10 @@
       <section class="hub-section" aria-labelledby="h-next">
         <h2 id="h-next"><span class="pixel-label">03</span> What is in the box</h2>
         <p>
-          Two programs written for the page in commented RISC-V assembly: Traps (machine mode, user mode and every way
-          between them) and Paging (a tiny supervisor that maps pages on demand). Their sources are linked from the
-          page.
+          Glass OS (the kernel, a shell and a dozen programs in C, about 3,000 lines with comments), its disk with the
+          Pane and C examples compiled to WebAssembly beside their sources, and two bare-machine programs in commented
+          RISC-V assembly: Traps (machine mode, user mode and every way between them) and Paging (a tiny supervisor
+          that maps pages on demand). Every source is linked from the page.
         </p>
       </section>
     </main>

@@ -7,6 +7,8 @@
 //! laid out with JavaScript's rules) and `toPrecision` (exactly rounded, ties away
 //! from zero).
 
+#[allow(unused_imports)]
+use crate::prelude::*;
 /// ECMAScript `Number::toString(x)` for radix 10.
 pub fn to_string(x: f64) -> String {
     if x.is_nan() {
@@ -127,7 +129,7 @@ fn to_float(s: &str) -> f64 {
 
 /// How Pane prints a number (Glass Compiler's `formatValue`).
 pub fn pane_format(x: f64) -> String {
-    if x.is_finite() && x.fract() == 0.0 {
+    if x.is_finite() && crate::fmath::fract64(x) == 0.0 {
         to_string(x)
     } else {
         to_string(round_to_precision(x, 12))

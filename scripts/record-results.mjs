@@ -100,18 +100,44 @@ function consoleGrade() {
   };
 }
 
-/** Grades Glass Kernel's RISC-V machine with riscv-tests. */
+/**
+ * Glass OS, booted headless from the committed kernel and disk image: systest's
+ * known answers for every system call, and every Pane and C example run as
+ * WebAssembly (Glass Wasm compiled for RISC-V), checked against its own page.
+ */
+function glassOs() {
+  const os = join(pkg, 'public/os');
+  const programs = JSON.parse(readFileSync(join(os, 'programs.json'), 'utf8'));
+  const commands = ['systest', ...programs.map((p) => p.id)];
+  const out = execFileSync(join(root, 'target/release/glass-kernel'), ['os', join(os, 'kernel.elf'), join(os, 'disk.img'), ...commands], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+  // The console, cut at each prompt: "command\noutput".
+  const runs = out.split(/(?<=^|\n)\$ /).slice(1).map((r) => ({ cmd: r.slice(0, r.indexOf('\n')), out: r.slice(r.indexOf('\n') + 1) }));
+  const ran = (cmd) => runs.find((r) => r.cmd === cmd)?.out ?? '';
+  const systest = ran('systest').split('\n').filter((l) => /^(ok {2}|FAIL) /.test(l)).map((l) => ({ name: l.slice(5).replace(/ \(got .*\)$/, ''), outcome: l.startsWith('ok') ? 'pass' : 'fail' }));
+  const examples = programs.map((p) => {
+    const got = ran(p.id).replace(/^\n/, '');
+    return { name: `${p.id} (${p.lang === 'pane' ? 'Pane' : 'C'})`, outcome: got === p.expected ? 'pass' : 'fail' };
+  });
+  return { systest, examples };
+}
+
+/** Grades Glass Kernel's RISC-V machine with riscv-tests, and Glass OS with its known answers. */
 function kernelGrade() {
   const r = JSON.parse(execFileSync('node', [join(pkg, 'scripts/grade.mjs'), '--json'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] }).toString());
   const count = (o) => r.results.filter((x) => x.outcome === o).length;
+  const os = glassOs();
+  const suite = (name, list) => ({ name, passed: list.filter((x) => x.outcome === 'pass').length, failed: list.filter((x) => x.outcome === 'fail').length, skipped: 0, total: list.length });
   return {
     member: 'kernel',
     testsuite: `riscv-tests (${r.commit}), the RV32 ui, um, ua, mi and si suites`,
     suites: [
       { name: 'riscv-tests: RV32IMA, machine and supervisor modes, user tests under Sv32 paging', passed: count('pass'), failed: count('fail'), skipped: count('skip'), total: r.results.length },
-      vitestSuite('Unit tests: the machine built for the browser and its demo programs'),
+      suite('Glass OS: known answers for every system call (systest)', os.systest),
+      suite('Glass OS: the Pane and C examples, run as WebAssembly on Glass OS, print what their own pages do', os.examples),
+      vitestSuite('Unit tests: the machine built for the browser, its demo programs and Glass OS'),
     ],
     results: r.results,
+    os,
   };
 }
 

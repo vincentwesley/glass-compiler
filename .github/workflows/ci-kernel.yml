@@ -7,6 +7,11 @@ on:
     paths:
       - 'packages/kernel/**'
       - 'packages/glass-ui/**'
+      # Glass OS's disk carries Glass Wasm's VM and the compilers' examples.
+      - 'packages/wasm/crate/**'
+      - 'packages/compiler/src/**'
+      - 'packages/small-c/src/**'
+      - 'packages/wasm-encode/**'
       - 'scripts/record-results.mjs'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -23,6 +28,11 @@ on:
     paths:
       - 'packages/kernel/**'
       - 'packages/glass-ui/**'
+      # Glass OS's disk carries Glass Wasm's VM and the compilers' examples.
+      - 'packages/wasm/crate/**'
+      - 'packages/compiler/src/**'
+      - 'packages/small-c/src/**'
+      - 'packages/wasm-encode/**'
       - 'scripts/record-results.mjs'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -45,7 +55,9 @@ concurrency:
 jobs:
   verify:
     name: Glass Kernel
-    runs-on: ubuntu-latest
+    # Pinned: Glass OS's committed binaries are built with Ubuntu 24.04's clang 18,
+    # and the reproducibility check below needs the same compiler (DECISIONS S30).
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Check out
@@ -71,16 +83,27 @@ jobs:
           cargo fmt --check -p glass-kernel
           cargo clippy -p glass-kernel --all-targets -- -D warnings
 
-      - name: Rust unit tests
+      - name: clang and lld, for Glass OS and riscv-tests
+        run: |
+          clang --version | grep -q 'clang version 18\.' || { clang --version; echo 'Glass OS is built with clang 18'; exit 1; }
+          command -v ld.lld || (sudo apt-get update && sudo apt-get install -y --no-install-recommends lld)
+
+      - name: Glass OS's wasm program (Glass Wasm for RISC-V), format and lints
+        run: |
+          rustup target add riscv32im-unknown-none-elf
+          cargo fmt --check -p glass-os-wasm
+          cargo clippy --release --target riscv32im-unknown-none-elf -p glass-os-wasm --target-dir target/os-wasm -- -D warnings
+
+      - name: Glass OS builds, and the committed kernel and disk image are what it builds
+        run: |
+          node packages/kernel/scripts/build-os.mjs
+          git diff --exit-code -- packages/kernel/public/os
+
+      - name: Rust unit tests, and Glass OS's known-answer tests
         run: cargo test -p glass-kernel
 
       - name: Build the machine for the browser (the unit tests load it)
         run: npm run build:wasm -w @glass/kernel
-
-      - name: clang and lld, to assemble riscv-tests
-        run: |
-          clang --version
-          command -v ld.lld || (sudo apt-get update && sudo apt-get install -y --no-install-recommends lld)
 
       - name: riscv-tests on the machine, and recorded results are current
         run: node scripts/record-results.mjs kernel --check

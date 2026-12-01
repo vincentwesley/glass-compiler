@@ -1,14 +1,16 @@
 //! A machine with its history, for the page: stepping forwards and backwards,
 //! breakpoints, keyboard input and a log of every trap.
 //!
-//! A snapshot of the whole machine is kept every `EVERY` ticks (with 1 MiB of
-//! RAM, 32 of them cost 32 MiB). Going back
+//! A snapshot of the whole machine is kept every `EVERY` ticks. RAM and disk
+//! pages that did not change are shared between snapshots (see `paged`), so 32
+//! of them cost little more than the pages the program wrote. Going back
 //! restores the snapshot before the target and replays from there, feeding
 //! keyboard input at the ticks it first arrived: the machine is deterministic,
 //! so the replay is exact.
 
 use std::collections::VecDeque;
 
+use super::paged::Pages;
 use super::{Machine, TrapInfo};
 use crate::elf::Elf;
 
@@ -28,10 +30,23 @@ pub enum Stop {
     Idle,
 }
 
+/// The machine at one tick: its registers and devices, and its RAM and disk pages.
+pub struct Snap {
+    m: Machine,
+    ram: Pages,
+    disk: Pages,
+}
+
+impl Snap {
+    pub fn ticks(&self) -> u64 {
+        self.m.ticks
+    }
+}
+
 pub struct Session {
     pub m: Machine,
-    boot: Machine,
-    history: VecDeque<Machine>,
+    boot: Snap,
+    history: VecDeque<Snap>,
     /// Every key typed, with the tick it arrived at.
     input: Vec<(u64, u8)>,
     pub traps: VecDeque<TrapInfo>,
@@ -40,11 +55,18 @@ pub struct Session {
 
 impl Session {
     pub fn new(elf: &[u8], ram: usize) -> Result<Session, String> {
+        Session::with_disk(elf, ram, Vec::new())
+    }
+
+    /// A session whose machine has a disk holding `disk` (a whole number of blocks).
+    pub fn with_disk(elf: &[u8], ram: usize, disk: Vec<u8>) -> Result<Session, String> {
         let e = Elf::parse(elf)?;
         let mut m = Machine::new(ram);
         m.load_elf(&e)?;
+        m.set_disk(disk);
+        let boot = Session::snap(&mut m, None);
         Ok(Session {
-            boot: m.clone(),
+            boot,
             m,
             history: VecDeque::new(),
             input: Vec::new(),
@@ -53,14 +75,48 @@ impl Session {
         })
     }
 
+    /// Snapshots `m`, sharing unchanged pages with `prev` (the last snapshot taken or restored).
+    fn snap(m: &mut Machine, prev: Option<&Snap>) -> Snap {
+        let ram = m.ram.snapshot(prev.map(|p| &p.ram));
+        let disk = m.disk.snapshot(prev.map(|p| &p.disk));
+        let (r, d) = (std::mem::take(&mut m.ram), std::mem::take(&mut m.disk));
+        let copy = m.clone();
+        (m.ram, m.disk) = (r, d);
+        Snap { m: copy, ram, disk }
+    }
+
+    /// Puts the machine back as it was at `s`, the newest snapshot kept.
+    fn restore(m: &mut Machine, s: &Snap) {
+        let (mut r, mut d) = (std::mem::take(&mut m.ram), std::mem::take(&mut m.disk));
+        r.restore(&s.ram, true);
+        d.restore(&s.disk, true);
+        *m = s.m.clone();
+        (m.ram, m.disk) = (r, d);
+    }
+
+    /// Distinct RAM and disk pages held by the snapshots, in bytes.
+    pub fn history_bytes(&self) -> usize {
+        let mut all: Vec<&Pages> = vec![&self.boot.ram, &self.boot.disk];
+        for s in &self.history {
+            all.push(&s.ram);
+            all.push(&s.disk);
+        }
+        super::paged::Paged::distinct(&all) * super::paged::PAGE
+    }
+
     fn tick(&mut self) {
         if self.m.ticks.is_multiple_of(EVERY)
-            && self.history.back().is_none_or(|h| h.ticks != self.m.ticks)
+            && self
+                .history
+                .back()
+                .is_none_or(|h| h.m.ticks != self.m.ticks)
         {
             if self.history.len() == SNAPSHOTS {
                 self.history.pop_front();
             }
-            self.history.push_back(self.m.clone());
+            let prev = self.history.back().unwrap_or(&self.boot);
+            let s = Session::snap(&mut self.m, Some(prev));
+            self.history.push_back(s);
         }
         let before = self.m.last_trap.as_ref().map(|t| t.tick);
         self.m.step();
@@ -113,14 +169,14 @@ impl Session {
 
     /// Goes back to tick `target` (replaying from the last snapshot before it).
     fn rewind_to(&mut self, target: u64) -> bool {
-        while self.history.back().is_some_and(|s| s.ticks > target) {
+        while self.history.back().is_some_and(|s| s.m.ticks > target) {
             self.history.pop_back();
         }
-        self.m = match self.history.back() {
-            Some(s) => s.clone(),
-            None if self.boot.ticks <= target => self.boot.clone(),
+        match self.history.back() {
+            Some(s) => Session::restore(&mut self.m, s),
+            None if self.boot.m.ticks <= target => Session::restore(&mut self.m, &self.boot),
             None => return false,
-        };
+        }
         // Replay, feeding the keys typed in this stretch at the ticks they arrived.
         while self.m.ticks < target && !self.finished() {
             let t = self.m.ticks;
@@ -146,15 +202,17 @@ impl Session {
     /// The earliest tick the session can go back to.
     pub fn oldest(&self) -> u64 {
         if self.history.len() < SNAPSHOTS {
-            self.boot.ticks
+            self.boot.m.ticks
         } else {
-            self.history.front().map_or(self.boot.ticks, |s| s.ticks)
+            self.history
+                .front()
+                .map_or(self.boot.m.ticks, |s| s.m.ticks)
         }
     }
 
     pub fn reset(&mut self) {
-        self.m = self.boot.clone();
         self.history.clear();
+        Session::restore(&mut self.m, &self.boot);
         self.input.clear();
         self.traps.clear();
     }

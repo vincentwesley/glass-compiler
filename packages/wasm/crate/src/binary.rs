@@ -3,6 +3,8 @@
 
 use crate::module::*;
 use crate::opcodes::{mem_op, num_op};
+#[allow(unused_imports)]
+use crate::prelude::*;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecodeError {
@@ -10,7 +12,7 @@ pub struct DecodeError {
     pub offset: usize,
 }
 
-type Result<T> = std::result::Result<T, DecodeError>;
+type Result<T> = core::result::Result<T, DecodeError>;
 
 struct Reader<'a> {
     bytes: &'a [u8],
@@ -125,7 +127,7 @@ impl<'a> Reader<'a> {
             });
         }
         let bytes = self.take(len)?;
-        match std::str::from_utf8(bytes) {
+        match core::str::from_utf8(bytes) {
             Ok(s) => Ok(s.to_string()),
             Err(_) => self.err("invalid UTF-8 encoding"),
         }
@@ -439,7 +441,7 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
                     }
                     let mut locals = Vec::with_capacity(total.min(1 << 16) as usize);
                     for (n, t) in groups {
-                        locals.extend(std::iter::repeat_n(t, n as usize));
+                        locals.extend(core::iter::repeat_n(t, n as usize));
                     }
                     let (mut body, _byte_offsets) = r.expr()?;
                     // Positions refer to source text; a binary has none unless glass.map adds them.

@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
-members = ["packages/wasm/crate", "packages/console/crate", "packages/kernel/crate"]
+members = ["packages/wasm/crate", "packages/console/crate", "packages/kernel/crate", "packages/kernel/os/wasm"]
+# Glass OS's wasm program builds for riscv32im-unknown-none-elf only (scripts/build-os.mjs).
+default-members = ["packages/wasm/crate", "packages/console/crate", "packages/kernel/crate"]
 
 [workspace.package]
 edition = "2021"

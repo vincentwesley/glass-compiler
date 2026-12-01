@@ -3,6 +3,8 @@
 //! decoder, the validator and the debugger's instruction names.
 
 use crate::module::ValType::{self, F32, F64, I32, I64};
+#[allow(unused_imports)]
+use crate::prelude::*;
 
 /// A numeric instruction without immediates: `(opcode, name, params, result)`.
 pub struct NumOp {

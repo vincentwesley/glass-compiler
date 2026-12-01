@@ -7,11 +7,16 @@ test('screenshot dark', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'desktop only');
   await page.addInitScript(() => localStorage.setItem('glass-kernel-tour-done', '1'));
   await page.goto('./');
-  await page.getByTestId('program').selectOption('paging');
-  await page.locator('#speed').selectOption('20000');
-  await page.locator('#machine-status', { hasText: 'Switched off' }).waitFor();
-  // Back to the third page fault, mid-program, in supervisor mode.
-  await page.locator('.trap', { hasText: 'store page fault' }).first().getByRole('button', { name: 'Go' }).click();
+  // Glass OS at its shell, after running a Pane program and ps.
+  await page.locator('#machine-status', { hasText: 'Waiting for input' }).waitFor();
+  await page.locator('#follow-pick').selectOption('fizzbuzz');
+  await page.getByRole('button', { name: 'Run it in the shell' }).click();
+  await page.locator('#follow', { hasText: 'Output: the same' }).waitFor();
+  await page.locator('#terminal').click();
+  await page.keyboard.type('ps');
+  await page.keyboard.press('Enter');
+  await page.locator('#terminal', { hasText: 'running' }).waitFor();
+  await page.locator('#machine-status', { hasText: 'Waiting for input' }).waitFor();
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: '../../docs/screenshots/kernel-desktop-dark.png' });
 });

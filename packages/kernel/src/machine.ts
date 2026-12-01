@@ -76,6 +76,8 @@ interface Exports {
   gk_out_ptr(): number;
   gk_out_len(): number;
   gk_load(ptr: number, len: number): number;
+  gk_load_os(ptr: number, len: number, dptr: number, dlen: number): number;
+  gk_disk(block: number): number;
   gk_run(n: number): number;
   gk_back(n: number): number;
   gk_reset(): void;
@@ -118,6 +120,15 @@ export class Machine {
   /** Loads a RISC-V ELF program; returns an error message, or null. */
   load(elf: Uint8Array): string | null {
     return this.withBytes(elf, (p) => (this.x.gk_load(p, elf.length) === 0 ? null : dec.decode(this.outBytes())));
+  }
+  /** Boots Glass OS: its kernel and its disk image; returns an error message, or null. */
+  loadOs(elf: Uint8Array, disk: Uint8Array): string | null {
+    return this.withBytes(elf, (p) => this.withBytes(disk, (d) => (this.x.gk_load_os(p, elf.length, d, disk.length) === 0 ? null : dec.decode(this.outBytes()))));
+  }
+  /** One 4 KiB block of the disk as it is now (empty if there is none). */
+  disk(block: number): Uint8Array {
+    this.x.gk_disk(block);
+    return this.outBytes();
   }
   run(n: number): Stop {
     return this.x.gk_run(n) as Stop;

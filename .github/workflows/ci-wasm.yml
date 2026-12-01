@@ -73,6 +73,11 @@ jobs:
           cargo fmt --check -p glass-wasm
           cargo clippy -p glass-wasm --all-targets -- -D warnings
 
+      - name: The VM core builds without std (Glass OS runs it on RISC-V)
+        run: |
+          rustup target add riscv32im-unknown-none-elf
+          cargo clippy -p glass-wasm --lib --no-default-features --target riscv32im-unknown-none-elf -- -D warnings
+
       - name: Rust unit tests
         run: cargo test -p glass-wasm
 

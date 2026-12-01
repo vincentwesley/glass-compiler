@@ -9,12 +9,12 @@
 //! Small C's JavaScript host (`packages/small-c/src/lang/compile.ts`) implements
 //! the same two.
 
-use std::collections::HashMap;
-use std::rc::Rc;
+#[allow(unused_imports)]
+use crate::prelude::*;
+use alloc::rc::Rc;
 
 use crate::module::*;
-use crate::runtime::{ExternVal, Store, Trap};
-use crate::spec::Runner;
+use crate::runtime::{Exports, ExternVal, Store, Trap};
 
 pub const MODULE: &str = "c";
 /// The trap message `exit` stops the machine with; `Store::exit_code` says it was an exit.
@@ -22,6 +22,9 @@ pub const EXIT_TRAP: &str = "exit";
 
 /// Appends program output: complete lines go to `output`, the rest waits in `pending`.
 pub fn write_bytes(store: &mut Store, bytes: &[u8]) {
+    if let Some(echo) = store.echo {
+        return echo(bytes);
+    }
     for &b in bytes {
         if b == b'\n' {
             let line = String::from_utf8_lossy(&store.pending).into_owned();
@@ -35,12 +38,19 @@ pub fn write_bytes(store: &mut Store, bytes: &[u8]) {
 
 /// Registers the `c` host if `module` imports from it. The program's memory is
 /// its own export, so the host finds it after instantiation (memory index 0).
-pub fn install(runner: &mut Runner, module: &Module) {
-    if !module.imports.iter().any(|i| i.module == MODULE) {
-        return;
+#[cfg(feature = "std")]
+pub fn install(runner: &mut crate::spec::Runner, module: &Module) {
+    if let Some(exports) = exports(&mut runner.store, module) {
+        runner.register_host(MODULE, exports);
     }
-    let store = &mut runner.store;
-    let mut exports = HashMap::new();
+}
+
+/// The `c` host's functions, added to `store`, if `module` imports from it.
+pub fn exports(store: &mut Store, module: &Module) -> Option<Exports> {
+    if !module.imports.iter().any(|i| i.module == MODULE) {
+        return None;
+    }
+    let mut exports = Exports::new();
     use ValType::*;
     let write = store.add_host_func(
         "c.write",
@@ -86,7 +96,7 @@ pub fn install(runner: &mut Runner, module: &Module) {
         }),
     );
     exports.insert("exit".to_string(), ExternVal::Func(exit));
-    runner.register_host(MODULE, exports);
+    Some(exports)
 }
 
 #[cfg(test)]

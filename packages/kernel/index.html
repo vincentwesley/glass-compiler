@@ -15,7 +15,7 @@
     <title>Glass Kernel · Glass</title>
     <meta
       name="description"
-      content="A RISC-V computer you can see through: watch a program move between machine, supervisor and user mode, every trap and why it happened, and every page-table walk from virtual to physical address. Graded by the official riscv-tests."
+      content="A RISC-V computer and a small Unix-like kernel you can see through: Glass OS's processes, system calls, page tables and files, every trap and why it happened, and programs from Pane and C running on WebAssembly inside it. Graded by the official riscv-tests."
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script src="/theme-init.js"></script>
@@ -29,7 +29,7 @@
         <!-- glass:mark -->
         <div>
           <h1 class="title">Glass Kernel</h1>
-          <p class="tagline">An operating system's machine you can see through. A RISC-V computer, from the first instruction to user mode.</p>
+          <p class="tagline">An operating system you can see through: Glass OS, a small Unix-like kernel, on a RISC-V computer, from the first instruction to the shell.</p>
         </div>
       </div>
       <div class="header-actions">
@@ -49,7 +49,10 @@
         <li><a href="#panel-traps"><span class="pixel-label">03</span> Traps</a></li>
         <li><a href="#panel-paging"><span class="pixel-label">04</span> Paging</a></li>
         <li><a href="#panel-memory"><span class="pixel-label">05</span> Memory</a></li>
-        <li><a href="#panel-grade"><span class="pixel-label">06</span> Grade</a></li>
+        <li><a href="#panel-procs"><span class="pixel-label">06</span> Processes</a></li>
+        <li><a href="#panel-files"><span class="pixel-label">07</span> Files</a></li>
+        <li><a href="#panel-follow"><span class="pixel-label">08</span> Follow a program</a></li>
+        <li><a href="#panel-grade"><span class="pixel-label">09</span> Grade</a></li>
       </ol>
     </nav>
 
@@ -81,12 +84,13 @@
               <option value="1">60 steps a second</option>
               <option value="10" selected>600 steps a second</option>
               <option value="200">12 000 steps a second</option>
-              <option value="20000">As fast as it goes</option>
+              <option value="20000">1.2 million steps a second</option>
+              <option value="max">As fast as it goes</option>
             </select>
           </label>
         </div>
         <p id="program-about" class="panel-sub"></p>
-        <pre id="terminal" class="terminal" role="log" aria-label="What the program printed on the UART" tabindex="0"></pre>
+        <pre id="terminal" class="terminal" role="log" aria-label="The UART console. When Glass OS waits for input, click here and type." tabindex="0"></pre>
         <div class="run-controls" role="group" aria-label="Machine controls">
           <button id="run" type="button" class="btn btn-primary" data-testid="run">Run</button>
           <button id="step" type="button" class="btn btn-small">Step</button>
@@ -169,9 +173,42 @@
       </section>
     </main>
 
+    <div class="workspace os-grid">
+      <section id="panel-procs" class="card panel panel-procs" aria-labelledby="h-procs" tabindex="-1">
+        <header class="panel-head">
+          <h2 id="h-procs"><span class="pixel-label">06</span> Processes</h2>
+          <span id="procs-meta" class="panel-meta">Glass OS's process table, read from RAM</span>
+        </header>
+        <div id="procs" class="panel-body" aria-live="off"></div>
+      </section>
+
+      <section id="panel-files" class="card panel panel-files" aria-labelledby="h-files" tabindex="-1">
+        <header class="panel-head">
+          <h2 id="h-files"><span class="pixel-label">07</span> Files</h2>
+          <span id="files-meta" class="panel-meta">read from the disk</span>
+        </header>
+        <div id="files" class="panel-body"></div>
+      </section>
+
+      <section id="panel-follow" class="card panel panel-follow" aria-labelledby="h-follow" tabindex="-1">
+        <header class="panel-head">
+          <h2 id="h-follow"><span class="pixel-label">08</span> Follow a program</h2>
+          <span class="panel-meta">from source to this machine</span>
+        </header>
+        <div class="follow-bar">
+          <label class="field">
+            <span class="pixel-label">Program</span>
+            <select id="follow-pick" class="select"></select>
+          </label>
+          <button id="follow-run" type="button" class="btn btn-small btn-primary">Run it in the shell</button>
+        </div>
+        <div id="follow" class="panel-body"></div>
+      </section>
+    </div>
+
     <section id="panel-grade" class="card panel grade-panel" aria-labelledby="h-grade" tabindex="-1">
       <header class="panel-head">
-        <h2 id="h-grade"><span class="pixel-label">06</span> Graded by riscv-tests</h2>
+        <h2 id="h-grade"><span class="pixel-label">09</span> Graded: riscv-tests, and Glass OS's known answers</h2>
       </header>
       <!-- kernel:grade -->
     </section>

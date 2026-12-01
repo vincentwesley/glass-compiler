@@ -2,14 +2,55 @@
 //! Kernel machine until it writes `tohost` (riscv-tests), switches the machine
 //! off, or reaches the step limit, and reports the result as one line of JSON.
 //! Set GLASS_KERNEL_TRACE to print every trap.
+//!
+//! `glass-kernel mkfs <image> <file>...`: builds a Glass OS disk image.
+//! `glass-kernel os <kernel> <image> [command]...`: boots Glass OS, types each
+//! command at its shell and prints the whole console.
 
-use glass_kernel::{elf::Elf, json, rv::Machine};
+use glass_kernel::{elf::Elf, json, mkfs, os::Os, rv::Machine};
+
+fn die(msg: impl std::fmt::Display) -> ! {
+    eprintln!("{msg}");
+    std::process::exit(2);
+}
+
+fn read(path: &str) -> Vec<u8> {
+    std::fs::read(path).unwrap_or_else(|e| die(format!("{path}: {e}")))
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() < 3 || args[1] != "run" {
-        eprintln!("usage: glass-kernel run <elf> [--max STEPS]");
-        std::process::exit(2);
+    match args.get(1).map(String::as_str) {
+        Some("mkfs") if args.len() >= 3 => {
+            let files: Vec<(String, Vec<u8>)> = args[3..]
+                .iter()
+                .map(|p| {
+                    let name = std::path::Path::new(p).file_name().unwrap().to_string_lossy().into_owned();
+                    (name, read(p))
+                })
+                .collect();
+            let img = mkfs::mkfs(&files, 2048).unwrap_or_else(|e| die(e));
+            std::fs::write(&args[2], img).unwrap_or_else(|e| die(e));
+            return;
+        }
+        Some("os") if args.len() >= 4 => {
+            let mut os = Os::boot(&read(&args[2]), read(&args[3])).unwrap_or_else(|e| die(e));
+            let mut out = os.until("$ ", 50_000_000).unwrap_or_else(|e| die(e));
+            for c in &args[4..] {
+                out += c;
+                out += "\n";
+                out += &os.command(c, 2_000_000_000).unwrap_or_else(|e| die(e));
+                if os.m.powered_off.is_some() {
+                    break;
+                }
+                out += "$ ";
+            }
+            print!("{out}");
+            eprintln!("({} steps)", os.m.steps);
+            return;
+        }
+        Some("run") if args.len() >= 3 => {}
+        _ => die("usage: glass-kernel run <elf> [--max STEPS] | mkfs <image> <file>... | os <kernel> <image> [command]..."),
     }
     let max: u64 = args
         .iter()

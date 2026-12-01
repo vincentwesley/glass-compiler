@@ -10,7 +10,8 @@ use crate::json;
 use crate::rv::session::{Session, Stop};
 use crate::rv::{disasm, Access, TrapInfo, Walk};
 
-/// The page's machine has 1 MiB of RAM.
+/// The page's machine has 1 MiB of RAM for a program on its own, and Glass
+/// OS's 16 MiB (`os::RAM`) when it boots the kernel with its disk.
 pub const RAM: usize = 1 << 20;
 
 thread_local! {
@@ -74,7 +75,30 @@ unsafe fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
 pub unsafe extern "C" fn gk_load(ptr: *const u8, len: usize) -> u32 {
     // SAFETY: as the caller promises.
     let elf = unsafe { bytes(ptr, len) };
-    match Session::new(elf, RAM) {
+    start(elf, Session::new(elf, RAM))
+}
+
+/// Boots Glass OS: its kernel (an ELF file) with its disk image (as mkfs wrote
+/// it). Returns 0, or 1 with an error message in the output.
+///
+/// # Safety
+/// Both pointer/length pairs must describe bytes the page wrote from `gk_alloc`.
+#[no_mangle]
+pub unsafe extern "C" fn gk_load_os(
+    ptr: *const u8,
+    len: usize,
+    dptr: *const u8,
+    dlen: usize,
+) -> u32 {
+    // SAFETY: as the caller promises.
+    let (elf, disk) = unsafe { (bytes(ptr, len), bytes(dptr, dlen)) };
+    let s =
+        crate::mkfs::expand(disk.to_vec()).and_then(|d| Session::with_disk(elf, crate::os::RAM, d));
+    start(elf, s)
+}
+
+fn start(elf: &[u8], s: Result<Session, String>) -> u32 {
+    match s {
         Ok(s) => {
             let mut syms = Elf::parse(elf).map(|e| e.symbols).unwrap_or_default();
             // Labels only: no local assembler symbols ($x, .L…), sorted by address.
@@ -269,7 +293,7 @@ pub extern "C" fn gk_memory(addr: u32, len: u32, virt: u32) -> usize {
                 s.m.peek(a, Access::Load)
             } else {
                 a.checked_sub(crate::rv::RAM_BASE)
-                    .and_then(|o| s.m.ram.get(o as usize).copied())
+                    .and_then(|o| s.m.ram.bytes.get(o as usize).copied())
             };
             out.push(v.unwrap_or(0));
             out.push(v.is_some() as u8);
@@ -299,6 +323,19 @@ pub extern "C" fn gk_walk(va: u32, kind: u32) -> usize {
         )
     });
     set_out(j.unwrap_or_else(|| "null".into()).into_bytes())
+}
+
+/// One 4 KiB block of the disk, as it is now (empty if there is no such block).
+#[no_mangle]
+pub extern "C" fn gk_disk(block: u32) -> usize {
+    let b = with(|s| {
+        let at = block as usize * crate::mkfs::BSIZE;
+        s.m.disk
+            .bytes
+            .get(at..at + crate::mkfs::BSIZE)
+            .map(<[u8]>::to_vec)
+    });
+    set_out(b.flatten().unwrap_or_default())
 }
 
 /// The program's labels: JSON [[name, address], ...] sorted by address.

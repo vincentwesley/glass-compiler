@@ -4,6 +4,8 @@
 
 pub mod elf;
 pub mod json;
+pub mod mkfs;
+pub mod os;
 pub mod rv;
 
 #[cfg(target_arch = "wasm32")]

@@ -83,7 +83,7 @@ impl Runner {
     }
 
     /// Makes a host module's exports importable under `name`.
-    pub fn register_host(&mut self, name: &str, exports: HashMap<String, ExternVal>) {
+    pub fn register_host(&mut self, name: &str, exports: Exports) {
         let inst = ModuleInst {
             types: vec![],
             funcs: vec![],
@@ -98,7 +98,7 @@ impl Runner {
     /// The host module every spec script may import from.
     fn add_spectest(&mut self) {
         let s = &mut self.store;
-        let mut exports = HashMap::new();
+        let mut exports = Exports::new();
         let print = |params: Vec<ValType>| FuncType {
             params,
             results: vec![],

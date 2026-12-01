@@ -467,3 +467,98 @@ Glass Compiler compiles Pane to a WebAssembly 1.0 module
   freestanding declarations its C includes (`scripts/libc-headers/`), and no
   small-data section, so its kernel's variables do not land in the test's own
   data page (lld places `.sbss` there; GNU ld does not).
+
+## S28. Glass OS, the kernel on Glass Kernel's machine
+
+- **An xv6-shaped kernel in C** (`packages/kernel/os/`), built with clang for
+  rv32ima like the demo programs. xv6 (MIT) is the reference for its shape,
+  names and system call numbers, so xv6's book still explains it, and some
+  parts follow xv6's code closely; xv6's licence notice ships beside the
+  source (`os/LICENSE-xv6`) and in THIRD_PARTY_NOTICES. It is smaller: one
+  CPU, no locks, one directory, no log (about 3,000 lines with comments, the
+  shell and the programs).
+- **A small machine-mode shim, the kernel in supervisor mode.** `entry.S`
+  delegates every exception and interrupt it can, keeps the timer (only M can
+  set `mtimecmp`) and passes timer interrupts on as STIP, as RISC-V's SBI does.
+- **No locks: one hart, and the kernel runs with interrupts off.** A process
+  leaves the CPU only at sleep, exit or yield after a timer interrupt from user
+  mode. The scheduler waits with `wfi` with interrupts still off (the hart
+  wakes on a pending interrupt anyway) and only then lets it be taken, so no
+  wakeup can slip in between: an earlier version lost one this way.
+- **The kernel is mapped in every address space** (RAM and devices as 4 MiB
+  superpages without the U bit), so a trap from user mode needs no page-table
+  switch and no trampoline. Each process has its own page table below
+  0x1000_0000: its ELF segments from 0x1000 with their permissions, a guard
+  page, 64 KiB of stack, then the heap. Page 0 is never mapped.
+- **The file system** is xv6's idea cut down: 4 KiB blocks (the page size and
+  the disk's unit), one root directory, 64 inodes, 12 direct blocks and one
+  indirect, write-through buffer cache, no log (this machine never loses
+  power mid-write). `mkfs` is in the machine's crate, and a test checks it
+  agrees with `fs.h`.
+- **The machine grew what a kernel needs:** a disk controller that moves a
+  whole block at once; RAM and disk kept in 4 KiB pages so snapshots share
+  unchanged pages (16 MiB of RAM, still 32 snapshots); the UART's receive
+  interrupt delivered straight as SEIP, with no PLIC. Both shortcuts are
+  stated in the crate's docs. Writing the kernel also found a machine bug: a
+  `csrs mip` while a key waited copied the UART's line into the software SEIP
+  bit for good. The privileged spec says read-modify-writes of mip see only
+  the software bit; the machine now does, with a regression test.
+- **The page reads the kernel as a debugger would**: the process table is
+  decoded from RAM through the kernel's symbols (`proc`, `current`, `ticks`,
+  `cons`), each process's address space from its page table, and the files
+  straight off the disk. A unit test boots the kernel in the browser build and
+  checks the decoding.
+
+## S29. Small C and Pane programs on Glass OS: Glass Wasm, compiled for RISC-V
+
+- **The question was how Small C programs run on the kernel** (PLAN M6b):
+  give Small C a RISC-V backend, or run its WebAssembly. Chosen: run the
+  WebAssembly with **Glass Wasm's own interpreter, compiled for the RISC-V
+  machine** as a user program (`os/wasm`, installed as `wasm`). It is the
+  series' pipeline made literal (Pane or C → WebAssembly → Glass Wasm →
+  Glass Kernel), it runs Pane programs too, and it reuses a VM already graded
+  by the WebAssembly spec testsuite instead of adding a second compiler
+  backend to grade.
+- **Glass Wasm's crate gained a `std` feature (on by default).** Without it
+  the VM core (decoder, validator, interpreter, the `c` and `pane` hosts) is
+  `no_std` + `alloc`; the text format, the spec runner, the debugger and the
+  CLI stay std-only. Exports maps became `BTreeMap` everywhere. Hosts can be
+  built without a `Runner` (`c_host::exports`, `pane_host::exports`), and a
+  `Store::echo` hook streams output instead of buffering it.
+- **Float maths without libm.** `core` lacks sqrt, trunc, floor, ceil and
+  nearest, so `fmath.rs` does them in integer arithmetic, correctly rounded;
+  with `std` the std versions are used. A test checks the two give identical
+  bits on 300,000 random inputs and the edge cases, and the full spec
+  testsuite still passes.
+- **The target is `riscv32im-unknown-none-elf`** (Rust ships it; there is no
+  prebuilt `rv32ima` std for this toolchain), which runs on the machine's
+  RV32IMA. The program is a non-default member of the root workspace (so its
+  build does not depend on where the checkout is), linked with the C programs'
+  `user.ld`, and has a small size-class allocator over `sbrk`. 246 KB.
+- **The shell runs `name.wasm` when there is no program called `name`**, so
+  typing `fizzbuzz` runs `wasm fizzbuzz.wasm`. The disk carries every example
+  from Glass Compiler's and Small C's pages, compiled by those compilers at
+  build time, each beside its source.
+
+## S30. How Glass OS is graded, and built
+
+- **Known answers, booted headless.** `glass_kernel::os::Os` boots the
+  committed kernel and disk and types at the shell over the UART, exactly as
+  the page does. `cargo test -p glass-kernel --test os`:
+  - `systest` (a user program) checks every system call, including bad
+    pointers, bad descriptors, pipes larger than their buffer, files spanning
+    blocks, exec with arguments, kill and page faults: 46 checks;
+  - every Pane and C example prints exactly its page's expected output;
+  - files, pipes and redirection; ps, background jobs, kill, Control-C, init
+    restarting the shell; strace; halt powers the machine off.
+- `scripts/record-results.mjs kernel` records the systest checks and the
+  examples beside riscv-tests, and the hub shows them.
+- **Reproducible and committed.** `scripts/build-os.mjs` builds the kernel and
+  programs (clang 18), the `wasm` program (the pinned Rust), the examples (the
+  workspace's compilers) and the disk image (`glass-kernel mkfs`), with no
+  build IDs or absolute paths. `public/os/kernel.elf` and `disk.img` are
+  committed so the page builds without clang; CI rebuilds them and fails if
+  they differ. That needs the same compiler: the kernel's CI job is pinned to
+  `ubuntu-24.04` (clang 18.1.3), because `ubuntu-latest` moved to 26.04 and
+  clang 21, which generates different code. Moving to a newer clang means
+  rebuilding `public/os/` with it and moving the runner in the same change.
