@@ -557,4 +557,7 @@ Glass Compiler compiles Pane to a WebAssembly 1.0 module
   workspace's compilers) and the disk image (`glass-kernel mkfs`), with no
   build IDs or absolute paths. `public/os/kernel.elf` and `disk.img` are
   committed so the page builds without clang; CI rebuilds them and fails if
-  they differ. CI's clang is Ubuntu 24.04's, the same version as here.
+  they differ. That needs the same compiler: the kernel's CI job is pinned to
+  `ubuntu-24.04` (clang 18.1.3), because `ubuntu-latest` moved to 26.04 and
+  clang 21, which generates different code. Moving to a newer clang means
+  rebuilding `public/os/` with it and moving the runner in the same change.

@@ -55,7 +55,9 @@ concurrency:
 jobs:
   verify:
     name: Glass Kernel
-    runs-on: ubuntu-latest
+    # Pinned: Glass OS's committed binaries are built with Ubuntu 24.04's clang 18,
+    # and the reproducibility check below needs the same compiler (DECISIONS S30).
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Check out
@@ -83,7 +85,7 @@ jobs:
 
       - name: clang and lld, for Glass OS and riscv-tests
         run: |
-          clang --version
+          clang --version | grep -q 'clang version 18\.' || { clang --version; echo 'Glass OS is built with clang 18'; exit 1; }
           command -v ld.lld || (sudo apt-get update && sudo apt-get install -y --no-install-recommends lld)
 
       - name: Glass OS's wasm program (Glass Wasm for RISC-V), format and lints
