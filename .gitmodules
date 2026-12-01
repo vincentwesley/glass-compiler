@@ -5,3 +5,8 @@
 [submodule "packages/small-c/testsuite"]
 	path = packages/small-c/testsuite
 	url = https://github.com/c-testsuite/c-testsuite
+	shallow = true
+[submodule "packages/console/chip8-test-suite"]
+	path = packages/console/chip8-test-suite
+	url = https://github.com/Timendus/chip8-test-suite
+	shallow = true

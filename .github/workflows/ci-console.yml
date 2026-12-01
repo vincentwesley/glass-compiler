@@ -1,0 +1,93 @@
+name: CI · Glass Console
+
+# Runs only when this package, something it depends on, or the toolchain changes
+# (docs/DECISIONS.md S7). Everything here is also verified locally before a push.
+on:
+  pull_request:
+    paths:
+      - 'packages/console/**'
+      - 'packages/glass-ui/**'
+      - 'scripts/record-results.mjs'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - '.gitmodules'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - 'eslint.config.js'
+      - '.nvmrc'
+      - '.github/workflows/ci-console.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/console/**'
+      - 'packages/glass-ui/**'
+      - 'scripts/record-results.mjs'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - '.gitmodules'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - 'eslint.config.js'
+      - '.nvmrc'
+      - '.github/workflows/ci-console.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-console-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Glass Console
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Rust toolchain (pinned in rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - name: Rust format and lints
+        run: |
+          cargo fmt --check -p glass-console
+          cargo clippy -p glass-console --all-targets -- -D warnings
+
+      - name: Rust unit tests
+        run: cargo test -p glass-console
+
+      - name: Build the machine for the browser (the unit tests load it)
+        run: npm run build:wasm -w @glass/console
+
+      - name: CHIP-8 test suite against its reference pictures, and recorded results are current
+        run: node scripts/record-results.mjs console --check
+
+      - name: Lint
+        run: npx eslint packages/console
+
+      - name: Typecheck
+        run: npm run typecheck -w @glass/console
+
+      - name: Unit tests (the machine built for the browser)
+        run: npm test -w @glass/console
+
+      - name: Build
+        run: npm run build -w @glass/console

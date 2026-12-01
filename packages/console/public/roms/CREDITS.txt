@@ -1,0 +1,16 @@
+The CHIP-8 programs in this folder come from the CHIP-8 Archive
+(https://github.com/JohnEarnest/chip8Archive, commit 761e3ff), which places
+every program in it under Creative Commons 0 ("No Rights Reserved"):
+https://creativecommons.org/publicdomain/zero/1.0/
+
+No permission is needed, but credit is due:
+
+- br8kout.ch8          Br8kout, by SharpenedSpoon (2014)
+- snek.ch8             Snek, by John Earnest (2021)
+- superpong.ch8        Super Pong, by offstatic (2021)
+- chipquarium.ch8      Chipquarium, by mattmik (2016)
+- mini-lights-out.ch8  Mini Lights Out, by tobiasvl (2019)
+- caveexplorer.ch8     Cave Explorer, by John Earnest (2014)
+- octojam1title.ch8    Octojam 1 title card, by John Earnest (2014)
+
+The files are byte-for-byte copies of the archive's roms/ folder.

@@ -1,0 +1,98 @@
+//! `glass-console chip8 <rom.ch8> [--frames N] [--poke ADDR=VALUE]… [--press KEY@FRAME-FRAME]… [--quirks BITS]`
+//!
+//! Runs a CHIP-8 program headless and prints the screen as text ('#' lit), then
+//! a status line and the buzzer frame by frame. Used to grade the machine with Timendus's test suite
+//! (packages/console/scripts/grade-chip8.mjs).
+
+use std::process::ExitCode;
+
+use glass_console::chip8::{Quirks, Session};
+
+fn num(s: &str) -> Option<u32> {
+    match s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        Some(h) => u32::from_str_radix(h, 16).ok(),
+        None => s.parse().ok(),
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) != Some("chip8") || args.len() < 2 {
+        eprintln!("usage: glass-console chip8 <rom.ch8> [--frames N] [--poke ADDR=VALUE] [--press KEY@FROM-TO] [--quirks BITS]");
+        return ExitCode::from(2);
+    }
+    let rom = match std::fs::read(&args[1]) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("{}: {e}", args[1]);
+            return ExitCode::from(2);
+        }
+    };
+    let mut frames = 600u32;
+    let mut pokes: Vec<(usize, u8)> = vec![];
+    let mut presses: Vec<(usize, u32, u32)> = vec![];
+    let mut quirks = Quirks::default();
+    let mut it = args[2..].iter();
+    while let Some(a) = it.next() {
+        let val = it.next().map(String::as_str).unwrap_or("");
+        match a.as_str() {
+            "--frames" => frames = num(val).unwrap_or(frames),
+            "--quirks" => quirks = Quirks::from_bits(num(val).unwrap_or(0)),
+            "--poke" => {
+                if let Some((addr, v)) = val.split_once('=') {
+                    pokes.push((num(addr).unwrap_or(0) as usize, num(v).unwrap_or(0) as u8));
+                }
+            }
+            "--press" => {
+                // KEY@FROM-TO: key held from frame FROM up to (not including) TO.
+                if let Some((k, range)) = val.split_once('@') {
+                    if let Some((a, b)) = range.split_once('-') {
+                        presses.push((
+                            num(k).unwrap_or(0) as usize & 0xF,
+                            num(a).unwrap_or(0),
+                            num(b).unwrap_or(0),
+                        ));
+                    }
+                }
+            }
+            _ => {
+                eprintln!("unknown option {a}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let mut s = match Session::new(&rom, quirks) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(1);
+        }
+    };
+    for (addr, v) in pokes {
+        s.m.mem[addr % 4096] = v;
+    }
+    let mut sounded = 0u32;
+    let mut trace = String::with_capacity(frames as usize);
+    for f in 0..frames {
+        for &(k, a, b) in &presses {
+            s.m.keys[k] = f >= a && f < b;
+        }
+        s.m.run_frame();
+        if s.m.sound > 0 {
+            sounded += 1;
+        }
+        trace.push(if s.m.sound > 0 { '1' } else { '0' });
+    }
+    print!("{}", s.m.screen_text());
+    println!(
+        "frames={} steps={} pc=0x{:03X} sound_frames={} error={}",
+        s.m.frame,
+        s.m.steps,
+        s.m.pc,
+        sounded,
+        s.m.error.as_deref().unwrap_or("none")
+    );
+    // The buzzer, frame by frame ('1' sounding).
+    println!("sound={trace}");
+    ExitCode::SUCCESS
+}

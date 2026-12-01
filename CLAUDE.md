@@ -31,8 +31,8 @@ Anything that needs the owner goes in `docs/NEEDS-VIN.md`.
 - `npm run acceptance`: everything in docs/ACCEPTANCE.md.
 - `node scripts/record-results.mjs <member>`: re-record the results the hub
   shows. Never edit `results.json` by hand.
-- Rust (Glass Wasm): `git submodule update --init --depth 1` once for the
-  testsuites (WebAssembly and c-testsuite), then `cargo test -p glass-wasm`, `npm run spec -w @glass/wasm`,
+- Rust (Glass Wasm, Glass Console): `git submodule update --init --depth 1` once
+  for the testsuites (WebAssembly, c-testsuite, CHIP-8), then `cargo test -p glass-wasm`, `npm run spec -w @glass/wasm`,
   `cargo fmt --check -p glass-wasm` and
   `cargo clippy -p glass-wasm --all-targets -- -D warnings`. The toolchain is
   pinned in `rust-toolchain.toml`. The page loads the VM built for
@@ -52,6 +52,10 @@ Anything that needs the owner goes in `docs/NEEDS-VIN.md`.
   `libc.ts` the C library in C, `testsuite/` the c-testsuite submodule.
   `npm run testsuite -w @glass/small-c` grades it.
 - `packages/wasm-encode/`: the WebAssembly encoder shared by both compilers.
+- `packages/console/`: Glass Console. `crate/` is the Rust machine (CHIP-8 now,
+  Game Boy next), `chip8-test-suite/` the test ROM submodule (test time only,
+  never shipped), `public/roms/` the bundled CC0 programs.
+  `npm run grade -w @glass/console` grades it.
 - `packages/hub/`: the series site, rendered from data at build time.
 - `scripts/`: site assembly, site checks, the static server and the results
   recorder.

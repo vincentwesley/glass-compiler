@@ -83,6 +83,19 @@ the second engine, Glass Wasm built for the browser (`npm run build:wasm -w @gla
 | Page flows, both themes, 1440px and 375px | `npm run test:e2e -w @glass/small-c` | 18 pass: axe clean, no console errors, no other origins, no overflow; every example runs to its output; errors point at the line and stop the run; an endless loop is stopped after 4 s; tree ↔ tokens ↔ WebAssembly ↔ source linking; share links; the grade; the page without JavaScript |
 | C → Glass Wasm → back | `npm run test:e2e -w @glass/hub` (`pipeline.spec.ts`) | the link carries the module; Glass Wasm shows the C source, runs it to **Exited, exit status 0** with the output; "Edit it in Small C" returns |
 
+## Glass Console (`packages/console`)
+
+Needs the test suite submodule (`git submodule update --init --depth 1`).
+
+| Check | Command | Pass means |
+| --- | --- | --- |
+| Rust format and lints | `cargo fmt --check -p glass-console && cargo clippy -p glass-console --all-targets -- -D warnings` | clean |
+| Rust unit tests | `cargo test -p glass-console` | 8 pass: arithmetic and flags, VF as an operand, the VIP quirks, drawing with collision and clipping, calls and errors, Fx0A press-and-release, exact rewind |
+| **Timendus's CHIP-8 test suite** | `npm run grade -w @glass/console` | **9 of 9 graded tests pass** (logos, Corax+ opcodes, flags, quirks, the three keypad opcodes, beep), each final screen equal to the suite's reference picture pixel for pixel; 1 skipped with its reason (scrolling needs SUPER-CHIP) (DECISIONS S22) |
+| Recorded results are current | `npm run check:results` | `packages/console/results.json` matches a fresh run |
+| The machine built for the browser | `npm test -w @glass/console` | 19 pass: every bundled program runs 10 s without an error and draws, oversize programs are refused, step and pixel origin and exact rewind, errors are reported, keys reach Fx0A, the disassembler |
+| Page flows, both themes, 1440px and 375px | `npm run test:e2e -w @glass/console` | 16 pass: axe clean, no console errors, no other origins, no overflow; step and back; clicking a pixel names the instruction that drew it; keyboard and keypad; every bundled program runs; a broken program stops with its reason; quirks; the grade without JavaScript |
+
 ## Later members
 
 Each gets its section here when its milestone starts, in the same shape: the
@@ -90,7 +103,7 @@ grading suite, the exact command, and what "pass" means.
 
 | Member | Grading suite |
 | --- | --- |
-| Glass Console | CHIP-8 test ROM results, then the Blargg and Mooneye pass list |
+| Glass Console (Game Boy, M5b) | the Blargg and Mooneye pass list |
 | Glass Kernel | known-answer system-call tests |
 | Language Tools | LSP request/response tests |
 | Wasm JIT | the spec testsuite plus benchmarks against the interpreter |

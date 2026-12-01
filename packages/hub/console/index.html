@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'; worker-src 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="author" content="Vin, Vin's Atelier" />
+    <link rel="author" href="/humans.txt" />
+    <meta name="theme-color" content="#11150e" />
+    <title>Glass Console · the Glass series</title>
+    <meta name="description" content="Glass Console, part of the Glass series: a CHIP-8 machine written from scratch in Rust, with every register, byte and pixel on show, graded by Timendus's CHIP-8 test suite." />
+    <link rel="canonical" href="https://vincentwesley.github.io/glass-compiler/series/console/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Glass Console · the Glass series" />
+    <meta property="og:description" content="Glass Console, part of the Glass series: a CHIP-8 machine written from scratch in Rust, with every register, byte and pixel on show, graded by Timendus's CHIP-8 test suite." />
+    <meta property="og:url" content="https://vincentwesley.github.io/glass-compiler/series/console/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script src="/theme-init.js"></script>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body class="hub-page">
+    <a class="skip-link" href="#main">Skip to the content</a>
+    <header class="masthead">
+      <div class="brand">
+        <!-- glass:mark -->
+        <div>
+          <p class="title"><a class="title-link" href="/glass-compiler/series/">Glass</a></p>
+          <p class="tagline">Computers you can see through.</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="theme-toggle" type="button" class="btn" aria-pressed="false">
+          <span class="theme-icon" aria-hidden="true"></span><span class="theme-text">Light theme</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="main" class="hub hub-member" tabindex="-1">
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/glass-compiler/series/">The Glass series</a></li>
+          <li><span aria-current="page">Glass Console</span></li>
+        </ol>
+      </nav>
+
+      <section class="hub-intro" aria-labelledby="h-member">
+        <p class="pixel-label">04 · Live</p>
+        <h1 id="h-member" class="hub-lead">Glass Console</h1>
+        <p>
+          A games machine you can see through. First a CHIP-8, the 1977 virtual machine behind a generation of hobby
+          games, written from scratch in Rust and compiled to WebAssembly. Play a game, then pause it: every register,
+          every byte of its 4 KiB, the instruction about to run, and which instruction drew each pixel on the screen.
+          A Game Boy comes next.
+        </p>
+        <p class="member-actions">
+          <a class="btn btn-primary" href="/glass-compiler/console/">Open Glass Console</a>
+          <a class="btn" href="https://github.com/vincentwesley/glass-compiler/tree/main/packages/console">Source and README</a>
+        </p>
+      </section>
+
+      <figure class="shot card">
+        <img
+          src="../../../docs/screenshots/console-desktop-dark.png"
+          alt="Glass Console on a desktop: Br8kout on the CHIP-8 screen, with the code around the program counter, the registers and memory"
+          width="1440"
+          height="900"
+          loading="lazy"
+          decoding="async"
+        />
+      </figure>
+
+      <section class="hub-section" aria-labelledby="h-do">
+        <h2 id="h-do"><span class="pixel-label">01</span> What you can do</h2>
+        <ul class="how-list">
+          <li><strong>Play.</strong> Seven programs from the CHIP-8 Archive (all CC0), on your keyboard or the on-screen keypad, or open your own <code>.ch8</code> file.</li>
+          <li><strong>Click a pixel.</strong> See the instruction that last drew it, on which frame, and the sprite row it came from.</li>
+          <li><strong>Step, and step back.</strong> One instruction or one frame at a time, and back up to ten seconds.</li>
+          <li><strong>Watch the machine.</strong> Sixteen registers, I, the stack, both timers, and memory with the last read and write marked.</li>
+          <li><strong>Change the quirks.</strong> Where CHIP-8 interpreters disagree, switch each behaviour on or off and see what breaks.</li>
+        </ul>
+      </section>
+
+      <section class="hub-section" aria-labelledby="h-grade">
+        <h2 id="h-grade"><span class="pixel-label">02</span> How it's graded</h2>
+        <p class="hub-sub">
+          By Timendus's CHIP-8 test suite. Each test ROM runs headless, with keys pressed where its instructions say a
+          person would press them, and its final screen must equal the suite's own reference picture pixel for pixel.
+          Recorded by <code>scripts/record-results.mjs</code>.
+        </p>
+        <!-- hub:grade member="console" -->
+        <p class="small muted">
+          The scrolling test is skipped: it needs SUPER-CHIP or XO-CHIP, and this is a COSMAC VIP CHIP-8. The beep test
+          is checked from the buzzer itself: SOS on its own, and a tone exactly while B is held.
+        </p>
+      </section>
+
+      <section class="hub-section" aria-labelledby="h-next">
+        <h2 id="h-next"><span class="pixel-label">03</span> Next: a Game Boy</h2>
+        <p>
+          The same machine room will hold a Game Boy: its CPU, the picture processor with tiles and sprites, timers and
+          the four sound channels, graded by Blargg's and Mooneye's test ROMs. Only freely licensed homebrew will be
+          bundled.
+        </p>
+      </section>
+    </main>
+
+    <footer class="credits">
+      <p>
+        <span class="pixel-label">The Glass series</span> · made by Vin, Vin's Atelier · MIT licence ·
+        <a href="https://github.com/vincentwesley/glass-compiler">source on GitHub</a> · fonts under the
+        <a href="../licenses/FONTS-OFL.txt">SIL Open Font License</a>
+      </p>
+      <!-- glass:credits project="Glass Console" -->
+    </footer>
+  </body>
+</html>

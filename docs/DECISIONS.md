@@ -323,3 +323,51 @@ Glass Compiler compiles Pane to a WebAssembly 1.0 module
   page with the compiler's message.
 - The test programs are never shipped in the site (some are LGPL, from tcc);
   only their names, counts and results are.
+
+## S21. Glass Console: Rust, one crate, CHIP-8 before the Game Boy
+
+- The machines are Rust compiled to WebAssembly, in one crate
+  (`packages/console/crate`, no dependencies), with the same C-ABI-over-memory
+  pattern as Glass Wasm (S8). CHIP-8 alone would be fine in TypeScript, but the
+  Game Boy needs Rust's speed, and one crate keeps one build and one API style.
+- M5 ships in two pull requests: M5a, the CHIP-8 machine and its page; M5b, the
+  Game Boy in the same page and crate.
+- **CHIP-8 behaves like the COSMAC VIP** (the original interpreter) by default:
+  the six quirks Timendus's suite checks (VF reset, memory increment, display
+  wait, clipping, shifting VY, jumping with V0). Every quirk can be switched on
+  the page. Bundled programs load with the settings their authors wrote them for,
+  taken from the CHIP-8 Archive's own metadata (Octo's options).
+- Fx0A waits for a key to be pressed **and released**, as the VIP does.
+- The machine keeps 600 frames (10 s) of whole-machine snapshots, so stepping
+  back is exact; a CHIP-8 machine is about 6 KiB. Each pixel remembers the
+  instruction that last flipped it, which is what the page's pixel explainer shows.
+- The page starts running unless the reader prefers reduced motion; sound is off
+  until switched on.
+
+## S22. How Glass Console is graded
+
+- Timendus's CHIP-8 test suite, pinned as a submodule
+  (`packages/console/chip8-test-suite`). Its README shows a reference picture of
+  the correct final screen for each test; those pictures are 64×32 screens
+  scaled 12×. `scripts/grade-chip8.mjs` runs each ROM headless in the release
+  CLI and compares the final screen with the picture **pixel for pixel**.
+- Tests that need input are driven the way the README says a person would:
+  0x1FF picks the menu item, keys 1 and 6 are held for the keypad tests, a key
+  is pressed and released for Fx0A.
+- The beep test can't be graded by picture: it is graded from the buzzer, frame
+  by frame. On its own it must beep SOS (three short, three long, three short),
+  and with B held it must sound the whole time and stop when B is released.
+- The scrolling test is skipped, with that reason: it needs SUPER-CHIP or
+  XO-CHIP, and Glass Console is a COSMAC VIP CHIP-8.
+
+## S23. ROMs: what is bundled and what is only used for testing
+
+- **Bundled:** only freely licensed programs. M5a ships seven from the CHIP-8
+  Archive, which places everything in it under CC0, credited on the page, in
+  `public/roms/CREDITS.txt` and in THIRD_PARTY_NOTICES.
+- **Used at test time only:** test suites under licences that would need more
+  than a credit to redistribute (Timendus's suite is GPL-3.0). They stay git
+  submodules and are never copied into the repository or the site; only results
+  are.
+- Commercial ROMs are never hosted, linked or downloaded. Visitors can open their
+  own files; they never leave the browser.

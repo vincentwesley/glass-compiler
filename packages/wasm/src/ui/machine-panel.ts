@@ -95,7 +95,8 @@ export function mountMachine(
       : m.finalStatus === 'finished' || (m.finalStatus === 'exited' && m.exit === 0)
         ? h('span', { class: 'badge badge-done' }, m.finalStatus === 'exited' ? 'Exited' : 'Finished')
         : h('span', { class: 'badge badge-err' }, m.finalStatus === 'trap' ? 'Trapped' : m.finalStatus === 'exited' ? 'Exited' : 'Stopped');
-    const next = m.at
+    // After exit() the machine has stopped for good: there is no next instruction.
+    const next = m.at && !(atEnd && m.finalStatus === 'exited')
       ? [
           h('span', null, ' · next: ', h('button', { type: 'button', class: 'status-instr linkish', title: 'Select this instruction' }, `${instrText(s, m.at.func, m.at.pc)} (${funcName(s, m.at.func)} ${String(m.at.pc).padStart(2, '0')})`)),
         ]

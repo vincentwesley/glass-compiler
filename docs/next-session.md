@@ -31,24 +31,27 @@
 
 ## Current state
 
-- **M1 to M4 are done.**
+- **M1 to M4, and M5a, are done.**
   - Glass Compiler (`/glass-compiler/`) compiles Pane to bytecode and WebAssembly.
   - Glass Wasm (`/glass-compiler/wasm/`) passes the WebAssembly 1.0 testsuite and
     debugs compiled Pane and C.
   - Small C (`/glass-compiler/small-c/`) compiles C to WebAssembly; c-testsuite
     220 / 220 on Node and on Glass Wasm.
   - The hub is at `/glass-compiler/series/`.
-- Next is **M5, Glass Console** (PLAN.md):
-  1. Research first (RESEARCH.md §4 has the references): CHIP-8 then Game Boy.
-     Decide Rust-to-Wasm (like Glass Wasm) vs TypeScript, and record it.
-  2. Create `packages/console/` with a CHIP-8 core graded by test ROMs. Check
-     each ROM's licence before adding it (Timendus's suite is GPL-3.0: use at test
-     time only, as a submodule, never bundled, unless the licence allows).
-  3. Then the Game Boy: CPU, PPU, timers, APU, graded by Blargg and Mooneye ROMs
-     (licences to verify). Only freely licensed homebrew is bundled; never host
-     commercial ROMs.
-  4. Debugger page with registers, memory, tiles, sprites, click-a-pixel and the
-     four audio channels (muted by default).
+- **M5a is done:** Glass Console's CHIP-8 machine at `/glass-compiler/console/`,
+  9 / 9 graded tests of Timendus's suite.
+- Next is **M5b, the Game Boy** (PLAN.md), in the same crate and page:
+  1. Test ROMs: Blargg's (`retrio/gb-test-roms`, no licence: test time only, as
+     a submodule) and Mooneye (`Gekkio/mooneye-test-suite`, MIT, but it ships
+     sources only: built binaries come from `c-sp/gameboy-test-roms` releases;
+     check that collection's terms). Blargg's ROMs report over the serial port
+     and on screen; Mooneye's pass by putting Fibonacci numbers in B, C, D, E, H, L.
+  2. CPU (SM83) first, graded by Blargg's `cpu_instrs` (11 sub-tests) and
+     `instr_timing`; then timers and interrupts; then the PPU (tiles, sprites,
+     a tile viewer and click-a-pixel); then the APU's four channels (muted by
+     default).
+  3. Bundle only freely licensed homebrew (check each licence; for example games
+     with an explicit open licence), credited like the CHIP-8 programs.
 - Reusable pieces: `@glass/ui` (stepper, highlighter, tour, panels), the
   `record-results.mjs` pattern, `check-site` rules, and the c-testsuite runner as a
   model for a ROM runner.

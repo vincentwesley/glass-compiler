@@ -55,12 +55,12 @@ export const MEMBERS = [
   {
     slug: 'console',
     name: 'Glass Console',
-    status: 'planned',
+    status: 'live',
     path: 'console/',
     pkg: 'packages/console',
     milestone: 'M5',
-    summary: 'A CHIP-8 machine, then a Game Boy, with registers, memory, tiles, sprites and the four sound channels on show.',
-    gradedBy: 'CHIP-8 test ROMs, then the Blargg and Mooneye Game Boy test ROMs.',
+    summary: 'A CHIP-8 machine written from scratch in Rust: play, watch every register and byte, step backwards, and click any pixel to see which instruction drew it. A Game Boy comes next.',
+    gradedBy: "Timendus's CHIP-8 test suite, each final screen compared with the suite's own picture; Blargg and Mooneye ROMs for the Game Boy.",
   },
   {
     slug: 'kernel',

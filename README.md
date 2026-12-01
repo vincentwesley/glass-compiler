@@ -55,6 +55,21 @@ WebAssembly and on Glass Wasm**.
 
 More in [packages/small-c/README.md](packages/small-c/README.md).
 
+## Glass Console (live: CHIP-8)
+
+**Try it:** https://vincentwesley.github.io/glass-compiler/console/
+
+A CHIP-8 machine written from scratch in Rust. Play one of seven CC0 games, then
+pause and look inside: registers, memory, the instruction about to run, and,
+for any pixel you click, the instruction that drew it. Step forwards and back.
+Graded by Timendus's CHIP-8 test suite: **9 of 9 graded tests pass**, each final
+screen equal to the suite's reference picture pixel for pixel. A Game Boy comes
+next.
+
+![Glass Console: Br8kout, with a pixel traced to the instruction that drew it](docs/screenshots/console-desktop-dark.png)
+
+More in [packages/console/README.md](packages/console/README.md).
+
 ## The series
 
 | # | Project | What it is | Graded by | Status |
@@ -62,7 +77,7 @@ More in [packages/small-c/README.md](packages/small-c/README.md).
 | 1 | [Glass Compiler](packages/compiler) | Pane through tokens, syntax tree, bytecode and a stack VM, every stage linked | Unit tests, browser checks with axe | **Live** |
 | 2 | [Glass Wasm](packages/wasm) | A WebAssembly VM from scratch in Rust, with a debugger for the value stack, locals, linear memory and frames | The official WebAssembly spec testsuite: 19,270 / 19,270 | **Live** |
 | 3 | [Small C](packages/small-c) | Most of C compiled to WebAssembly in the spirit of chibicc: tokens, typed tree and Wasm, running in Glass Wasm | c-testsuite: 220 / 220 on two engines | **Live** |
-| 4 | Glass Console | CHIP-8, then a Game Boy, with registers, tiles, sprites and the sound channels on show | CHIP-8, Blargg and Mooneye test ROMs | Planned (M5) |
+| 4 | [Glass Console](packages/console) | CHIP-8 (live), then a Game Boy, with registers, memory and every pixel's origin on show | CHIP-8 test suite: 9 / 9; Blargg and Mooneye next | **Live** (CHIP-8) |
 | 5 | Glass Kernel | A tiny teaching OS on a simulated RISC-V machine | Known-answer system-call tests | Planned (M6) |
 | 6 | Glass Language Tools | A language server for Pane in VS Code and a web playground | LSP request and response tests | Planned (M7) |
 
@@ -81,6 +96,7 @@ packages/compiler   Glass Compiler
 packages/wasm       Glass Wasm: crate/ (Rust VM), spec/ (testsuite submodule), the debugger page
 packages/small-c    Small C: src/lang/ (the compiler and its C library), testsuite/ (c-testsuite submodule), the page
 packages/wasm-encode the WebAssembly encoder Glass Compiler and Small C share
+packages/console    Glass Console: crate/ (Rust machines), chip8-test-suite/ (submodule), the page
 packages/hub        the series site (/glass-compiler/series/)
 site.config.mjs     every page's path and status
 scripts/            site assembly, site checks, recorded test results
@@ -101,7 +117,7 @@ You need Node 24 (see `.nvmrc`) and Rust (pinned in `rust-toolchain.toml`,
 installed by rustup on first use).
 
 ```sh
-git submodule update --init --depth 1   # the WebAssembly testsuite and c-testsuite
+git submodule update --init --depth 1   # the WebAssembly testsuite, c-testsuite and the CHIP-8 test suite
 npm ci --ignore-scripts
 npm run dev          # Glass Compiler at http://localhost:5173/glass-compiler/
 npm run verify       # typecheck, lint, unit tests and build for every package
