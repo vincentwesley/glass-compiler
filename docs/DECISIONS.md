@@ -364,10 +364,61 @@ Glass Compiler compiles Pane to a WebAssembly 1.0 module
 
 - **Bundled:** only freely licensed programs. M5a ships seven from the CHIP-8
   Archive, which places everything in it under CC0, credited on the page, in
-  `public/roms/CREDITS.txt` and in THIRD_PARTY_NOTICES.
+  `public/roms/CREDITS.txt` and in THIRD_PARTY_NOTICES. M5b adds two Game Boy
+  cartridges with their licence texts in `public/gb/LICENSES.txt`:
+  NovaSquirrel's Conway's Life (zlib; built from its source with RGBDS after a
+  mechanical syntax update, marked as altered as the zlib licence asks) and Matt
+  Currie's dmg-acid2 (MIT).
 - **Used at test time only:** test suites under licences that would need more
-  than a credit to redistribute (Timendus's suite is GPL-3.0). They stay git
-  submodules and are never copied into the repository or the site; only results
-  are.
+  than a credit to redistribute (Timendus's suite is GPL-3.0), or with no
+  licence at all (Blargg's Game Boy tests). They stay git submodules, or for the
+  Game Boy a pinned download (c-sp/gameboy-test-roms v7.0, checked against its
+  SHA-256, unpacked into a git-ignored folder), and are never copied into the
+  repository or the site; only results are.
 - Commercial ROMs are never hosted, linked or downloaded. Visitors can open their
   own files; they never leave the browser.
+
+## S24. The Game Boy
+
+- **Every memory access is a cycle.** Each read or write the CPU makes first
+  advances the timer, the picture processor, the sound unit and OAM DMA by one
+  M-cycle (4 clocks); internal delays (a taken jump, a push) tick explicitly. So
+  timing tests see each access on the cycle it happens, without a cycle table.
+- **No boot ROM.** Nintendo's boot ROM is not ours to ship, so the machine
+  starts in the state the DMG boot ROM leaves (registers, I/O, DIV).
+- **OAM DMA** has its setup cycle and then holds a bus for 160 cycles: the CPU
+  reads the byte being copied from the bus DMA is using (external or video),
+  0xFF from OAM, and anything else normally. Mooneye's timing tests rely on it.
+- **The picture processor draws a line at a time**, at the end of mode 3, with a
+  fixed 172-dot mode 3. That is right for every game-visible effect dmg-acid2
+  checks, but not for tests that time mode 3 to the dot (it varies with scroll
+  and sprites on hardware). Each pixel remembers its layer, tile, row, column,
+  sprite and colour for the page's pixel explainer.
+- **Sound:** four channels, the frame sequencer, sweep, envelopes, lengths,
+  DMG power-off rules; mixed to 48 kHz stereo, played only when switched on.
+- **Cartridges:** no MBC, MBC1, MBC2, MBC3 (without its clock) and MBC5. The ROM
+  is shared between snapshots.
+- **Rewind:** a snapshot at the start of each frame (about 50 KiB; five seconds
+  kept). One instruction back restores the frame's snapshot and replays the
+  instructions before it: exact, because the machine is deterministic.
+- **One page each:** `/console/` is the CHIP-8, `/console/gameboy/` the Game
+  Boy, from the same crate and WebAssembly module. They link to each other.
+
+## S25. How the Game Boy is graded
+
+- From the pinned collection c-sp/gameboy-test-roms v7.0
+  (`packages/console/scripts/fetch-gb-tests.mjs`), run headless by
+  `scripts/grade-gb.mjs` through the release CLI:
+  - **Blargg's tests** report "Passed" or "Failed" over the serial port or in
+    cartridge RAM (A000, after the DE B0 61 signature); `halt_bug` and
+    `mem_timing-2` report only on screen and are compared with their reference
+    pictures. Graded: cpu_instrs, instr_timing, mem_timing, mem_timing-2,
+    halt_bug and dmg_sound (CGB-only tests are left out).
+  - **Mooneye's tests** end with LD B,B and pass with 3 5 8 13 21 34 in
+    B C D E H L. Only tests written for the original Game Boy are graded: the
+    suite names the models a test is for after its last dash (G is the DMG), so
+    tests for the Super Game Boy, Game Boy Color and the rest are counted as
+    "not for the DMG" and left out, not failed.
+  - **dmg-acid2**'s screen must equal its reference picture pixel for pixel.
+- Every test that does not pass is listed on the page with what happened. Nothing
+  is skipped by hand.

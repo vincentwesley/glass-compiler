@@ -55,16 +55,18 @@ WebAssembly and on Glass Wasm**.
 
 More in [packages/small-c/README.md](packages/small-c/README.md).
 
-## Glass Console (live: CHIP-8)
+## Glass Console (live: CHIP-8 and Game Boy)
 
-**Try it:** https://vincentwesley.github.io/glass-compiler/console/
+**Try it:** the [CHIP-8](https://vincentwesley.github.io/glass-compiler/console/)
+and the [Game Boy](https://vincentwesley.github.io/glass-compiler/console/gameboy/).
 
-A CHIP-8 machine written from scratch in Rust. Play one of seven CC0 games, then
-pause and look inside: registers, memory, the instruction about to run, and,
-for any pixel you click, the instruction that drew it. Step forwards and back.
-Graded by Timendus's CHIP-8 test suite: **9 of 9 graded tests pass**, each final
-screen equal to the suite's reference picture pixel for pixel. A Game Boy comes
-next.
+Two machines written from scratch in Rust. Play, then pause and look inside:
+registers, memory, the instruction about to run, the Game Boy's tiles, sprites
+and sound channels, and, for any pixel you click, where it came from. Step
+forwards and back. The CHIP-8 passes **9 of 9** graded tests of Timendus's
+suite, screens equal to its pictures pixel for pixel; the Game Boy passes
+**109 of 126** graded Blargg, Mooneye and dmg-acid2 test ROMs, including every
+Blargg CPU and timing test and dmg-acid2.
 
 ![Glass Console: Br8kout, with a pixel traced to the instruction that drew it](docs/screenshots/console-desktop-dark.png)
 
@@ -77,7 +79,7 @@ More in [packages/console/README.md](packages/console/README.md).
 | 1 | [Glass Compiler](packages/compiler) | Pane through tokens, syntax tree, bytecode and a stack VM, every stage linked | Unit tests, browser checks with axe | **Live** |
 | 2 | [Glass Wasm](packages/wasm) | A WebAssembly VM from scratch in Rust, with a debugger for the value stack, locals, linear memory and frames | The official WebAssembly spec testsuite: 19,270 / 19,270 | **Live** |
 | 3 | [Small C](packages/small-c) | Most of C compiled to WebAssembly in the spirit of chibicc: tokens, typed tree and Wasm, running in Glass Wasm | c-testsuite: 220 / 220 on two engines | **Live** |
-| 4 | [Glass Console](packages/console) | CHIP-8 (live), then a Game Boy, with registers, memory and every pixel's origin on show | CHIP-8 test suite: 9 / 9; Blargg and Mooneye next | **Live** (CHIP-8) |
+| 4 | [Glass Console](packages/console) | A CHIP-8 and a Game Boy, with registers, memory, tiles, sprites and every pixel's origin on show | CHIP-8 suite 9 / 9; Game Boy ROMs 109 / 126 | **Live** |
 | 5 | Glass Kernel | A tiny teaching OS on a simulated RISC-V machine | Known-answer system-call tests | Planned (M6) |
 | 6 | Glass Language Tools | A language server for Pane in VS Code and a web playground | LSP request and response tests | Planned (M7) |
 

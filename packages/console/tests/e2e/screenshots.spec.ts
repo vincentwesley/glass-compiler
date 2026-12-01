@@ -16,3 +16,18 @@ test('screenshot dark', async ({ page }, info) => {
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: '../../docs/screenshots/console-desktop-dark.png' });
 });
+
+test('screenshot Game Boy dark', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'desktop only');
+  await page.addInitScript(() => localStorage.setItem('glass-gameboy-tour-done', '1'));
+  await page.goto('gameboy/');
+  await page.locator('#rom').selectOption('acid2');
+  await page.locator('#machine-status', { hasText: 'Running' }).waitFor();
+  await page.waitForTimeout(1500);
+  await page.getByTestId('run').click();
+  const canvas = page.locator('#screen');
+  const box = (await canvas.boundingBox())!;
+  await canvas.click({ position: { x: (box.width / 160) * 80.5, y: (box.height / 144) * 64.5 } });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: '../../docs/screenshots/gameboy-desktop-dark.png' });
+});

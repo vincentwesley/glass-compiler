@@ -5,6 +5,12 @@ export interface Grade {
   testsuite: string;
   suites: { name: string; passed: number; failed: number; skipped: number; total: number }[];
   tests: { name: string; what?: string; outcome: 'pass' | 'fail' | 'skip'; reason?: string }[];
+  gameboy?: {
+    testsuite: string;
+    /** Mooneye tests written for other models, not graded. */
+    notForDmg: number;
+    results: { suite: string; name: string; outcome: 'pass' | 'fail'; reason?: string }[];
+  };
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -21,7 +27,38 @@ export function gradeHtml(g: Grade | null): string {
   return `<p class="grade-summary"><span class="grade-big">${s.passed} / ${s.total - s.skipped}</span> tests pass, ${s.skipped} skipped because ${s.skipped === 1 ? 'it needs' : 'they need'} a different machine.</p>
 <div class="table-wrap" role="region" aria-label="CHIP-8 test suite results" tabindex="0"><table class="grade-table"><thead><tr><th scope="col">Test</th><th scope="col">Result</th><th scope="col">What it checks, or why it is skipped</th></tr></thead><tbody>${rows}</tbody></table></div>
 <p class="small muted">${esc(g.testsuite)}. Each test runs headless; its final screen must equal the suite's own reference picture pixel for pixel. ${g.suites
-    .slice(1)
+    .filter((x) => x.name.startsWith('Unit'))
     .map((x) => `${esc(x.name)}: ${x.passed} / ${x.total}.`)
     .join(' ')}</p>`;
+}
+
+const SUITE_NAMES: Record<string, string> = { blargg: "Blargg's tests", mooneye: 'Mooneye test suite (DMG tests)', acid2: 'dmg-acid2' };
+
+/** The Game Boy's grade: pass counts per suite, and every test that does not pass with the reason. */
+export function gameBoyGradeHtml(g: Grade | null): string {
+  const gb = g?.gameboy;
+  if (!gb) return '<p class="muted">No recorded results yet.</p>';
+  const suites = [...new Set(gb.results.map((r) => r.suite))];
+  const passed = gb.results.filter((r) => r.outcome === 'pass').length;
+  const rows = suites
+    .map((s) => {
+      const rs = gb.results.filter((r) => r.suite === s);
+      const p = rs.filter((r) => r.outcome === 'pass').length;
+      return `<tr><th scope="row">${esc(SUITE_NAMES[s] ?? s)}</th><td class="num">${p} / ${rs.length}</td><td><span class="badge ${p === rs.length ? 'badge-done' : 'badge-err'}">${p === rs.length ? 'all pass' : `${rs.length - p} not passing`}</span></td></tr>`;
+    })
+    .join('');
+  const fails = gb.results
+    .filter((r) => r.outcome !== 'pass')
+    .map((r) => `<tr><th scope="row"><code>${esc(r.name)}</code></th><td>${esc(SUITE_NAMES[r.suite] ?? r.suite)}</td><td>${esc(r.reason ?? '')}</td></tr>`)
+    .join('');
+  const passes = gb.results
+    .filter((r) => r.outcome === 'pass')
+    .map((r) => `<li><code>${esc(r.name)}</code></li>`)
+    .join('');
+  return `<p class="grade-summary"><span class="grade-big">${passed} / ${gb.results.length}</span> graded tests pass.</p>
+<div class="table-wrap" role="region" aria-label="Game Boy results by suite" tabindex="0"><table class="grade-table"><thead><tr><th scope="col">Suite</th><th scope="col">Passed</th><th scope="col">Status</th></tr></thead><tbody>${rows}</tbody></table></div>
+<h3 class="pixel-label grade-sub">Not passing, with the reason</h3>
+<div class="table-wrap" role="region" aria-label="Game Boy tests that do not pass" tabindex="0"><table class="grade-table"><thead><tr><th scope="col">Test</th><th scope="col">Suite</th><th scope="col">What happened</th></tr></thead><tbody>${fails}</tbody></table></div>
+<details class="grade-passes"><summary>The ${passed} tests that pass</summary><ul>${passes}</ul></details>
+<p class="small muted">${esc(gb.testsuite)}, run headless. Blargg's tests report over the serial port, in cartridge RAM, or on screen (compared with their reference picture); Mooneye's end with LD B,B and pass with 3 5 8 13 21 34 in B C D E H L; dmg-acid2 must equal its reference picture pixel for pixel. ${gb.notForDmg} Mooneye tests are written for other models (Super Game Boy, Game Boy Color and so on) and are not graded.</p>`;
 }

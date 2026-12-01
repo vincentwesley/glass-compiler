@@ -13,11 +13,11 @@
     <link rel="author" href="/humans.txt" />
     <meta name="theme-color" content="#11150e" />
     <title>Glass Console · the Glass series</title>
-    <meta name="description" content="Glass Console, part of the Glass series: a CHIP-8 machine written from scratch in Rust, with every register, byte and pixel on show, graded by Timendus's CHIP-8 test suite." />
+    <meta name="description" content="Glass Console, part of the Glass series: a CHIP-8 and a Game Boy written from scratch in Rust, with every register, byte and pixel on show, graded by real test ROMs." />
     <link rel="canonical" href="https://vincentwesley.github.io/glass-compiler/series/console/" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Glass Console · the Glass series" />
-    <meta property="og:description" content="Glass Console, part of the Glass series: a CHIP-8 machine written from scratch in Rust, with every register, byte and pixel on show, graded by Timendus's CHIP-8 test suite." />
+    <meta property="og:description" content="Glass Console, part of the Glass series: a CHIP-8 and a Game Boy written from scratch in Rust, with every register, byte and pixel on show, graded by real test ROMs." />
     <meta property="og:url" content="https://vincentwesley.github.io/glass-compiler/series/console/" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script src="/theme-init.js"></script>
@@ -52,13 +52,14 @@
         <p class="pixel-label">04 · Live</p>
         <h1 id="h-member" class="hub-lead">Glass Console</h1>
         <p>
-          A games machine you can see through. First a CHIP-8, the 1977 virtual machine behind a generation of hobby
-          games, written from scratch in Rust and compiled to WebAssembly. Play a game, then pause it: every register,
-          every byte of its 4 KiB, the instruction about to run, and which instruction drew each pixel on the screen.
-          A Game Boy comes next.
+          A games machine you can see through, in two parts: a CHIP-8, the 1977 virtual machine behind a generation of
+          hobby games, and the original 1989 Game Boy. Both are written from scratch in Rust and compiled to
+          WebAssembly. Play, then pause: every register, the instruction about to run, memory, the Game Boy's tiles,
+          sprites and four sound channels, and where any pixel on the screen came from.
         </p>
         <p class="member-actions">
-          <a class="btn btn-primary" href="/glass-compiler/console/">Open Glass Console</a>
+          <a class="btn btn-primary" href="/glass-compiler/console/">Open the CHIP-8</a>
+          <a class="btn btn-primary" href="/glass-compiler/console/gameboy/">Open the Game Boy</a>
           <a class="btn" href="https://github.com/vincentwesley/glass-compiler/tree/main/packages/console">Source and README</a>
         </p>
       </section>
@@ -74,6 +75,17 @@
         />
       </figure>
 
+      <figure class="shot card">
+        <img
+          src="../../../docs/screenshots/gameboy-desktop-dark.png"
+          alt="The Game Boy on a desktop: dmg-acid2's test face, a pixel of its nose traced to sprite 1, with the code, the CPU registers and the picture processor"
+          width="1440"
+          height="900"
+          loading="lazy"
+          decoding="async"
+        />
+      </figure>
+
       <section class="hub-section" aria-labelledby="h-do">
         <h2 id="h-do"><span class="pixel-label">01</span> What you can do</h2>
         <ul class="how-list">
@@ -82,29 +94,32 @@
           <li><strong>Step, and step back.</strong> One instruction or one frame at a time, and back up to ten seconds.</li>
           <li><strong>Watch the machine.</strong> Sixteen registers, I, the stack, both timers, and memory with the last read and write marked.</li>
           <li><strong>Change the quirks.</strong> Where CHIP-8 interpreters disagree, switch each behaviour on or off and see what breaks.</li>
+          <li><strong>Look inside a Game Boy.</strong> The SM83 CPU's registers and flags, the timer, the picture processor's settings, all 384 tiles and the sprites on screen, and the four sound channels with a mute for each.</li>
         </ul>
       </section>
 
       <section class="hub-section" aria-labelledby="h-grade">
         <h2 id="h-grade"><span class="pixel-label">02</span> How it's graded</h2>
         <p class="hub-sub">
-          By Timendus's CHIP-8 test suite. Each test ROM runs headless, with keys pressed where its instructions say a
-          person would press them, and its final screen must equal the suite's own reference picture pixel for pixel.
-          Recorded by <code>scripts/record-results.mjs</code>.
+          The CHIP-8 by Timendus's CHIP-8 test suite: each test ROM runs headless, with keys pressed where its
+          instructions say a person would press them, and its final screen must equal the suite's own reference picture
+          pixel for pixel. The Game Boy by Blargg's test ROMs, the Mooneye test suite (the tests written for the
+          original model) and dmg-acid2. Recorded by <code>scripts/record-results.mjs</code>.
         </p>
         <!-- hub:grade member="console" -->
         <p class="small muted">
-          The scrolling test is skipped: it needs SUPER-CHIP or XO-CHIP, and this is a COSMAC VIP CHIP-8. The beep test
-          is checked from the buzzer itself: SOS on its own, and a tone exactly while B is held.
+          The CHIP-8 scrolling test is skipped: it needs SUPER-CHIP or XO-CHIP. The Game Boy's tests that do not pass
+          (picture-processor timing to the dot, the exact power-on state, wave RAM while it plays) are listed on its
+          page with the reason.
         </p>
       </section>
 
       <section class="hub-section" aria-labelledby="h-next">
-        <h2 id="h-next"><span class="pixel-label">03</span> Next: a Game Boy</h2>
+        <h2 id="h-next"><span class="pixel-label">03</span> What is in the box</h2>
         <p>
-          The same machine room will hold a Game Boy: its CPU, the picture processor with tiles and sprites, timers and
-          the four sound channels, graded by Blargg's and Mooneye's test ROMs. Only freely licensed homebrew will be
-          bundled.
+          Seven CHIP-8 programs from the CHIP-8 Archive (CC0), and two Game Boy cartridges: NovaSquirrel's Conway's Life
+          (zlib) and Matt Currie's dmg-acid2 (MIT). Open your own files too; they never leave your browser. No
+          commercial games are hosted, linked or downloaded.
         </p>
       </section>
     </main>

@@ -1,0 +1,196 @@
+/* The Game Boy page: what it adds to the CHIP-8 page's styles. */
+
+.gb-grid {
+  grid-template-areas: 'screen' 'code' 'regs' 'video' 'memory';
+}
+
+@media (min-width: 760px) {
+  .gb-grid {
+    grid-template-areas: 'screen screen' 'code regs' 'video video' 'memory memory';
+  }
+}
+
+@media (min-width: 1180px) {
+  .gb-grid {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr) minmax(0, 0.9fr);
+    grid-template-areas: 'screen code regs' 'screen video video' 'memory memory memory';
+  }
+}
+
+.panel-video { grid-area: video; }
+
+.gb-screen {
+  aspect-ratio: 160 / 144;
+  max-width: 640px;
+}
+
+.gb-pad {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(48px, auto));
+  gap: var(--s1);
+}
+
+.gbkey {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.gbkey:focus-visible {
+  outline: 2px solid var(--peach);
+  outline-offset: 1px;
+}
+
+.gbkey[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.channels {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: var(--s2);
+  border: 1px solid var(--line);
+}
+
+.channel {
+  display: grid;
+  grid-template-columns: auto 8.5em 80px;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--step--1);
+}
+
+.meter {
+  display: block;
+  height: 8px;
+  border: 1px solid var(--line-strong);
+}
+
+.meter-bar {
+  display: block;
+  height: 100%;
+  width: calc(var(--level, 0) * 100%);
+  background: var(--accent);
+}
+
+.flags {
+  margin: var(--s2) 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.flag {
+  display: inline-block;
+  min-width: 1.6em;
+  margin-right: var(--s1);
+  border: 1px solid var(--line);
+  color: var(--ink-faint);
+  text-align: center;
+}
+
+.flag.is-on {
+  border-color: var(--accent);
+  color: var(--ink);
+  background: var(--accent-soft);
+}
+
+#panel-cpu .reg-grid + .flags + .reg-grid {
+  margin-top: var(--s1);
+}
+
+.pals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.pal {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sw {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--line-strong);
+}
+
+.sw-0 { background: #c9f5df; }
+.sw-1 { background: #4fe0a0; }
+.sw-2 { background: #246e4f; }
+.sw-3 { background: #0b0e09; }
+
+.video-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4);
+  margin-top: var(--s3);
+}
+
+.tiles-fig {
+  margin: 0;
+}
+
+.tiles {
+  display: block;
+  width: 256px;
+  height: 384px;
+  image-rendering: pixelated;
+  border: 1px solid var(--line-strong);
+}
+
+.tiles-fig figcaption {
+  max-width: 256px;
+  margin-top: var(--s1);
+}
+
+.oam-box {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.oam {
+  max-height: 384px;
+  overflow: auto;
+}
+
+.oam-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.oam-table th,
+.oam-table td {
+  padding: 2px var(--s2);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+@media (max-width: 420px) {
+  .tiles {
+    width: 128px;
+    height: 192px;
+  }
+  .channel {
+    grid-template-columns: auto 1fr 60px;
+  }
+}
+
+/* Instructions are up to three bytes. */
+.gb-grid .crow {
+  grid-template-columns: 3.6em 6.4em minmax(0, 1fr);
+}

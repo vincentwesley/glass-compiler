@@ -59,8 +59,8 @@ export const MEMBERS = [
     path: 'console/',
     pkg: 'packages/console',
     milestone: 'M5',
-    summary: 'A CHIP-8 machine written from scratch in Rust: play, watch every register and byte, step backwards, and click any pixel to see which instruction drew it. A Game Boy comes next.',
-    gradedBy: "Timendus's CHIP-8 test suite, each final screen compared with the suite's own picture; Blargg and Mooneye ROMs for the Game Boy.",
+    summary: 'A CHIP-8 and a Game Boy written from scratch in Rust: play, watch the CPU, memory, tiles, sprites and sound channels, step backwards, and click any pixel to see where it came from.',
+    gradedBy: "Timendus's CHIP-8 test suite (screens compared with its pictures); Blargg's, Mooneye's and dmg-acid2 test ROMs for the Game Boy.",
   },
   {
     slug: 'kernel',

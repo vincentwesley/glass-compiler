@@ -52,10 +52,13 @@ Anything that needs the owner goes in `docs/NEEDS-VIN.md`.
   `libc.ts` the C library in C, `testsuite/` the c-testsuite submodule.
   `npm run testsuite -w @glass/small-c` grades it.
 - `packages/wasm-encode/`: the WebAssembly encoder shared by both compilers.
-- `packages/console/`: Glass Console. `crate/` is the Rust machine (CHIP-8 now,
-  Game Boy next), `chip8-test-suite/` the test ROM submodule (test time only,
-  never shipped), `public/roms/` the bundled CC0 programs.
-  `npm run grade -w @glass/console` grades it.
+- `packages/console/`: Glass Console. `crate/` is the Rust machines (`chip8.rs`,
+  `gb/`), `chip8-test-suite/` the CHIP-8 test ROM submodule, `gb-test-roms/` the
+  git-ignored Game Boy test ROMs (`scripts/fetch-gb-tests.mjs`); both are test
+  time only, never shipped. `public/roms/` and `public/gb/` hold the bundled,
+  freely licensed programs. `npm run grade -w @glass/console` and
+  `node packages/console/scripts/grade-gb.mjs` grade it. The Game Boy page is
+  `gameboy/index.html`.
 - `packages/hub/`: the series site, rendered from data at build time.
 - `scripts/`: site assembly, site checks, the static server and the results
   recorder.
