@@ -65,12 +65,12 @@ export const MEMBERS = [
   {
     slug: 'kernel',
     name: 'Glass Kernel',
-    status: 'planned',
+    status: 'live',
     path: 'kernel/',
     pkg: 'packages/kernel',
     milestone: 'M6',
-    summary: 'A tiny teaching OS on a simulated RISC-V machine: scheduler, page tables and faults, system calls and a file system.',
-    gradedBy: 'Known-answer tests for every system call, running Pane and Small C programs.',
+    summary: 'A RISC-V computer written from scratch in Rust: machine, supervisor and user modes, every trap and why it happened, and every page-table walk from virtual to physical address. A small teaching kernel runs on it next.',
+    gradedBy: 'The official riscv-tests: RV32IMA, machine and supervisor mode, and user programs under Sv32 paging.',
   },
   {
     slug: 'tools',

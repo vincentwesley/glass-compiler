@@ -7,5 +7,9 @@ name = "glass-console"
 version = "0.1.0"
 
 [[package]]
+name = "glass-kernel"
+version = "0.1.0"
+
+[[package]]
 name = "glass-wasm"
 version = "0.1.0"

@@ -16,7 +16,8 @@ robustness pass) is in `packages/compiler/docs/`.
 | M4 | Small C | **Done** (2026-11-26) |
 | M5a | Glass Console: CHIP-8 | **Done** (2026-12-01) |
 | M5b | Glass Console: Game Boy | **Done** (2026-12-01) |
-| M6 | Glass Kernel | Next |
+| M6a | Glass Kernel: the RISC-V machine | **Done** (2026-12-01) |
+| M6b | Glass Kernel: the kernel | Next |
 | M7–M8 | Language Tools, JIT | Planned |
 
 ## M1: what changed
@@ -182,6 +183,32 @@ robustness pass) is in `packages/compiler/docs/`.
 - **Cartridges:** Conway's Life (NovaSquirrel, zlib, built from source with a
   mechanical syntax update) and dmg-acid2 (Matt Currie, MIT).
 
+## M6a: Glass Kernel, the RISC-V machine
+
+- **The machine** (`packages/kernel/crate/src/rv/`): an RV32IMA hart with Zicsr
+  and Zifencei, machine, supervisor and user mode, delegation, Sv32 with
+  hardware accessed and dirty bits, a CLINT, a UART, the `virt` power switch and
+  riscv-tests' host interface (S26). A session keeps snapshots for exact step
+  back, breakpoints, typed input and the trap log.
+- **Grade:** riscv-tests 141 / 141 graded (rv32ui, um, ua in the p and v
+  environments, mi, si), 1 skipped (PMP). Assembled with clang at test time,
+  never shipped (S27).
+- **Page** at `/glass-compiler/kernel/`: console, speed, run/step/back, code
+  with labels and breakpoints, registers and CSRs, the trap log with jump-back,
+  a page-table walker that explains faults, memory (virtual or physical), and the
+  grade. Two demo programs in commented assembly (`programs/`), committed as
+  reproducible ELF files.
+- **Hub:** Glass Kernel is live, with its own page at `/series/kernel/`.
+
+## Verification for M6a (local, 2026-12-01)
+
+- `cargo fmt`, `cargo clippy -D warnings` (native and wasm32) and 10 crate tests
+  pass; riscv-tests 141 / 141 with 1 skip; `results.json` recorded.
+- Unit tests: Glass Kernel 4; hub's render tests updated (Glass Kernel is live,
+  Language Tools is the planned example).
+- e2e: Glass Kernel 10 pass across 1440px and 375px (2 skipped: the screenshot
+  generator).
+
 ## Verification for M5b (local, 2026-12-01)
 
 - 14 crate tests, 38 console unit tests, the CHIP-8 grade 9 / 9 and the Game Boy
@@ -280,14 +307,19 @@ robustness pass) is in `packages/compiler/docs/`.
   Wasm with exit status 0.
 - Glass Console at `/glass-compiler/console/`: the CHIP-8 (9 / 9 graded test
   ROMs) and the Game Boy at `/console/gameboy/` (109 / 126).
+- Glass Kernel's machine at `/glass-compiler/kernel/`: riscv-tests 141 / 141
+  graded, 1 skipped.
 - Series monorepo with glass-ui, the hub, per-package CI and the deploy of the
   assembled site.
 - Research, plan, decisions, acceptance checks, notices and owner steps written.
 
 ## Not done, and why
 
-- Glass Kernel (M6) is next. Language Tools and the JIT are not started; they
-  follow in order (PLAN.md).
+- Glass Kernel's kernel (M6b) is next: the machine is done, the teaching kernel
+  (processes, system calls, a file system, Small C programs on it) is not.
+  Language Tools and the JIT are not started; they follow in order (PLAN.md).
+- The RISC-V machine has no physical memory protection (PMP), no compressed
+  instructions or floating point, no PLIC and no disk yet (S26).
 - The Game Boy misses 17 graded tests: mode 3 timing to the dot (8 Mooneye PPU
   tests), the exact power-on DIV and I/O state (3), a rapid timer toggle, the
   MBC1 multicart, three dmg_sound wave-RAM tests, and nothing else. No Game Boy
@@ -313,5 +345,5 @@ robustness pass) is in `packages/compiler/docs/`.
 ## What needs Vin
 
 - Nothing is required. If `main` has branch protection, update the required
-  check names, now including **Glass Wasm** and **Small C** (NEEDS-VIN.md,
-  Recommended 1).
+  check names, now including **Glass Wasm**, **Small C**, **Glass Console** and
+  **Glass Kernel** (NEEDS-VIN.md, Recommended 1).

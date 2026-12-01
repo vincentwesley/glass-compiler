@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["packages/wasm/crate", "packages/console/crate"]
+members = ["packages/wasm/crate", "packages/console/crate", "packages/kernel/crate"]
 
 [workspace.package]
 edition = "2021"

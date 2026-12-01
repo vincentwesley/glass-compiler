@@ -422,3 +422,48 @@ Glass Compiler compiles Pane to a WebAssembly 1.0 module
   - **dmg-acid2**'s screen must equal its reference picture pixel for pixel.
 - Every test that does not pass is listed on the page with what happened. Nothing
   is skipped by hand.
+
+## S26. Glass Kernel's machine
+
+- **RV32, not RV64.** Sv32's two-level page table fits on screen and in a
+  reader's head; every address is eight hex digits. xv6's ideas carry over
+  unchanged. Extensions: I, M, A, Zicsr, Zifencei; no compressed instructions
+  (C) and no floating point, so every instruction is one aligned word.
+- **One crate, no dependencies** (`packages/kernel/crate`), like the other Rust
+  members: `rv/` the hart and board, `elf.rs` the loader, `web.rs` the browser
+  API, `main.rs` a CLI that runs a program and prints the result as JSON.
+- **The board is QEMU `virt`-shaped** so a kernel written for it reads like the
+  real thing: RAM at 0x8000_0000, CLINT (msip, mtimecmp, mtime) at 0x0200_0000,
+  a 16550-style UART at 0x1000_0000, and the `virt` test device at 0x0010_0000
+  as the power switch (0x5555 off, 0x3333 failure). No PLIC or disk yet: they
+  come with the kernel (M6b) when something needs them.
+- **Privilege:** M, S and U; medeleg and mideleg; mstatus with MPRV, SUM, MXR,
+  TVM, TW and TSR; vectored or direct trap vectors; interrupts taken in the
+  spec's priority order. Accessed and dirty bits are set by the hardware
+  (Svadu behaviour). Misaligned loads and stores are done a byte at a time
+  (allowed by the spec); atomics must be aligned.
+- **One tick, one instruction.** mtime advances once per step; WFI skips ahead
+  to the timer. Deterministic, so stepping back restores a snapshot (every
+  20 000 ticks, 32 kept) and replays, re-feeding typed keys at the ticks they
+  arrived.
+- **Demo programs are ours, in assembly,** assembled with clang and committed
+  as ELF files so the page builds without clang. The build is reproducible
+  (no build IDs, no absolute paths).
+
+## S27. How Glass Kernel is graded
+
+- **riscv-tests**, the suite RISC-V hardware and simulators are checked
+  against, pinned as a submodule (BSD-3-Clause). `scripts/grade.mjs` reads each
+  suite's own test list from its Makefrag, assembles every test with clang for
+  rv32ima and links it with the suite's own environment:
+  - `p`: physical memory, machine mode; tests switch to S and U themselves;
+  - `v`: the user tests again, in user mode under the suite's small C kernel,
+    which pages them in through Sv32 page faults.
+- A test passes when it writes 1 to `tohost` (riscv-tests' host interface,
+  served by the machine: exit codes, characters and the write system call).
+- Graded: rv32ui, rv32um, rv32ua (p and v), rv32mi (p) and rv32si (p).
+  Skipped, with the reason: rv32mi-p-pmpaddr (no physical memory protection).
+- The `v` environment needs two small adjustments that change no test: the
+  freestanding declarations its C includes (`scripts/libc-headers/`), and no
+  small-data section, so its kernel's variables do not land in the test's own
+  data page (lld places `.sbss` there; GNU ld does not).

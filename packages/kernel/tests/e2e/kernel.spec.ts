@@ -1,0 +1,99 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+function watch(page: Page) {
+  const problems: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error' || m.type() === 'warning') problems.push(m.text());
+  });
+  page.on('pageerror', (e) => problems.push(e.message));
+  page.on('request', (r) => {
+    if (!r.url().startsWith('http://localhost:')) problems.push(`off-origin request: ${r.url()}`);
+  });
+  return problems;
+}
+
+interface S {
+  pc: number;
+  prv: number;
+  ticks: number;
+  off: number | null;
+  traps: { cause: number }[];
+}
+const state = (page: Page) => page.evaluate(() => (window as unknown as { __glass: { state: S } }).__glass.state);
+
+async function open(page: Page, opts: { theme?: 'light'; program?: string } = {}) {
+  await page.addInitScript((theme) => {
+    localStorage.setItem('glass-kernel-tour-done', '1');
+    if (theme) localStorage.setItem('glass-theme', theme);
+  }, opts.theme);
+  await page.goto('./');
+  await expect(page.locator('#machine-status')).toContainText('Traps');
+  if (opts.program) {
+    await page.getByTestId('program').selectOption(opts.program);
+    await expect(page.locator('#machine-status')).toContainText(opts.program === 'paging' ? 'Paging' : 'Traps');
+  }
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`${theme}: runs the traps program to the end, no errors, no other origins, no overflow, axe clean`, async ({ page }) => {
+    const problems = watch(page);
+    await open(page, { theme: theme === 'light' ? 'light' : undefined });
+    await page.locator('#speed').selectOption('20000');
+    await expect(page.locator('#machine-status')).toContainText('Switched off', { timeout: 15_000 });
+    await expect(page.locator('#terminal')).toContainText('1 + 2 + ... + 2000 = 2001000');
+    await expect(page.locator('#traps')).toContainText('illegal instruction');
+    await expect(page.locator('#traps')).toContainText('machine timer interrupt');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const r = await new AxeBuilder({ page }).analyze();
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+}
+
+test('steps one instruction, and goes back', async ({ page }) => {
+  await open(page);
+  if ((await page.getByTestId('run').textContent()) === 'Pause') await page.getByTestId('run').click();
+  await page.getByRole('button', { name: 'Reset' }).click();
+  const before = await state(page);
+  expect(before).toMatchObject({ ticks: 0, pc: 0x80000000, prv: 3 });
+  await page.getByRole('button', { name: 'Step', exact: true }).click();
+  expect((await state(page)).ticks).toBe(1);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  expect(await state(page)).toMatchObject({ ticks: 0, pc: before.pc });
+});
+
+test('walks a virtual address through the page table', async ({ page }) => {
+  await open(page, { program: 'paging' });
+  await page.locator('#speed').selectOption('20000');
+  await expect(page.locator('#machine-status')).toContainText('Switched off', { timeout: 15_000 });
+  await expect(page.locator('#terminal')).toContainText('Page fault at 0x00802000');
+  // Go back to the first page fault: the user program is running in user mode, paging on.
+  await page.locator('.trap', { hasText: 'store page fault' }).last().getByRole('button', { name: 'Go' }).click();
+  expect((await state(page)).prv).toBe(1);
+  await page.locator('#walk-addr').fill('0x00400000');
+  await page.locator('#walk-kind').selectOption('0');
+  await page.getByRole('button', { name: 'Walk', exact: true }).click();
+  // The kernel (supervisor mode) may not run the user's code: the walk says why.
+  await expect(page.locator('#walk')).toContainText('level 0');
+  await expect(page.locator('#walk')).toContainText('supervisor mode may never run code from a user page');
+  // Its own superpage over the UART translates.
+  await page.locator('#walk-addr').fill('0x10000000');
+  await page.locator('#walk-kind').selectOption('2');
+  await page.getByRole('button', { name: 'Walk', exact: true }).click();
+  await expect(page.locator('#walk')).toContainText('4 MiB superpage');
+  await expect(page.locator('#walk')).toContainText('Physical address 10000000');
+  await page.locator('#walk-addr').fill('0x00803000');
+  await page.getByRole('button', { name: 'Walk', exact: true }).click();
+  await expect(page.locator('#walk')).toContainText('not valid: page fault');
+});
+
+test('a breakpoint stops the run', async ({ page }) => {
+  await open(page);
+  if ((await page.getByTestId('run').textContent()) === 'Pause') await page.getByTestId('run').click();
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await page.getByRole('button', { name: 'Breakpoint at 80000004' }).click();
+  await page.getByTestId('run').click();
+  await expect(page.locator('#machine-status')).toContainText('At a breakpoint');
+  expect((await state(page)).pc).toBe(0x80000004);
+});

@@ -1,0 +1,733 @@
+{
+  "member": "kernel",
+  "testsuite": "riscv-tests (fbf2e99), the RV32 ui, um, ua, mi and si suites",
+  "suites": [
+    {
+      "name": "riscv-tests: RV32IMA, machine and supervisor modes, user tests under Sv32 paging",
+      "passed": 141,
+      "failed": 0,
+      "skipped": 1,
+      "total": 142
+    },
+    {
+      "name": "Unit tests: the machine built for the browser and its demo programs",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "total": 4
+    }
+  ],
+  "results": [
+    {
+      "suite": "rv32ui-p",
+      "name": "simple",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "add",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "addi",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "and",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "andi",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "auipc",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "beq",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "bge",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "bgeu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "blt",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "bltu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "bne",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "fence_i",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "jal",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "jalr",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "lb",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "lbu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "lh",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "lhu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "lw",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "ld_st",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "lui",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "ma_data",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "or",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "ori",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "sb",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "sh",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "sw",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "st_ld",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "sll",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "slli",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "slt",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "slti",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "sltiu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "sltu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "sra",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "srai",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "srl",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "srli",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "sub",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "xor",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-p",
+      "name": "xori",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "simple",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "add",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "addi",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "and",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "andi",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "auipc",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "beq",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "bge",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "bgeu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "blt",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "bltu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "bne",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "fence_i",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "jal",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "jalr",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "lb",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "lbu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "lh",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "lhu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "lw",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "ld_st",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "lui",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "ma_data",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "or",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "ori",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "sb",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "sh",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "sw",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "st_ld",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "sll",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "slli",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "slt",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "slti",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "sltiu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "sltu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "sra",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "srai",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "srl",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "srli",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "sub",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "xor",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ui-v",
+      "name": "xori",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-p",
+      "name": "div",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-p",
+      "name": "divu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-p",
+      "name": "mul",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-p",
+      "name": "mulh",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-p",
+      "name": "mulhsu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-p",
+      "name": "mulhu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-p",
+      "name": "rem",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-p",
+      "name": "remu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-v",
+      "name": "div",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-v",
+      "name": "divu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-v",
+      "name": "mul",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-v",
+      "name": "mulh",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-v",
+      "name": "mulhsu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-v",
+      "name": "mulhu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-v",
+      "name": "rem",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32um-v",
+      "name": "remu",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-p",
+      "name": "amoadd_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-p",
+      "name": "amoand_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-p",
+      "name": "amomax_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-p",
+      "name": "amomaxu_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-p",
+      "name": "amomin_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-p",
+      "name": "amominu_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-p",
+      "name": "amoor_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-p",
+      "name": "amoxor_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-p",
+      "name": "amoswap_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-p",
+      "name": "lrsc",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-v",
+      "name": "amoadd_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-v",
+      "name": "amoand_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-v",
+      "name": "amomax_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-v",
+      "name": "amomaxu_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-v",
+      "name": "amomin_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-v",
+      "name": "amominu_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-v",
+      "name": "amoor_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-v",
+      "name": "amoxor_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-v",
+      "name": "amoswap_w",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32ua-v",
+      "name": "lrsc",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "breakpoint",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "csr",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "mcsr",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "illegal",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "ma_fetch",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "ma_addr",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "scall",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "sbreak",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "shamt",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "lw-misaligned",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "lh-misaligned",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "sh-misaligned",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "sw-misaligned",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "zicntr",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "instret_overflow",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32mi-p",
+      "name": "pmpaddr",
+      "outcome": "skip",
+      "reason": "physical memory protection is not implemented: every PMP register reads as zero and all memory is open"
+    },
+    {
+      "suite": "rv32si-p",
+      "name": "csr",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32si-p",
+      "name": "dirty",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32si-p",
+      "name": "ma_fetch",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32si-p",
+      "name": "scall",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32si-p",
+      "name": "sbreak",
+      "outcome": "pass"
+    },
+    {
+      "suite": "rv32si-p",
+      "name": "wfi",
+      "outcome": "pass"
+    }
+  ]
+}

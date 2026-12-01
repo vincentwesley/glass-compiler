@@ -6,6 +6,7 @@
 //   node scripts/record-results.mjs wasm              the WebAssembly spec testsuite pass counts
 //   node scripts/record-results.mjs small-c           c-testsuite on Node and on Glass Wasm (needs the wasm build)
 //   node scripts/record-results.mjs console           the CHIP-8 test suite, compared with its reference pictures
+//   node scripts/record-results.mjs kernel            riscv-tests on the RISC-V machine (needs clang)
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -99,7 +100,23 @@ function consoleGrade() {
   };
 }
 
+/** Grades Glass Kernel's RISC-V machine with riscv-tests. */
+function kernelGrade() {
+  const r = JSON.parse(execFileSync('node', [join(pkg, 'scripts/grade.mjs'), '--json'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] }).toString());
+  const count = (o) => r.results.filter((x) => x.outcome === o).length;
+  return {
+    member: 'kernel',
+    testsuite: `riscv-tests (${r.commit}), the RV32 ui, um, ua, mi and si suites`,
+    suites: [
+      { name: 'riscv-tests: RV32IMA, machine and supervisor modes, user tests under Sv32 paging', passed: count('pass'), failed: count('fail'), skipped: count('skip'), total: r.results.length },
+      vitestSuite('Unit tests: the machine built for the browser and its demo programs'),
+    ],
+    results: r.results,
+  };
+}
+
 const RECORDERS = {
+  kernel: kernelGrade,
   console: consoleGrade,
   'small-c': smallC,
   compiler: () => ({ member: 'compiler', suites: [vitestSuite('Unit tests: lexer, parser, compiler, VM and UI logic')] }),
