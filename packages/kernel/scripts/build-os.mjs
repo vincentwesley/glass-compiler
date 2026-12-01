@@ -49,7 +49,7 @@ console.log(`built ${progs.length} programs`);
 // machine ends up in the binary's panic messages: the build is the same anywhere.
 const home = process.env.HOME ?? '/root';
 const rustflags = [`-Clink-arg=-T${join(u, 'user.ld')}`, '-Clink-arg=--build-id=none', `--remap-path-prefix=${root}=.`, `--remap-path-prefix=${home}=~`].join(' ');
-run('cargo', ['build', '--quiet', '--release', '--target', 'riscv32im-unknown-none-elf', '--manifest-path', join(os, 'wasm/Cargo.toml'), '--target-dir', join(root, 'target/os-wasm')], {
+run('cargo', ['build', '--quiet', '--release', '--target', 'riscv32im-unknown-none-elf', '-p', 'glass-os-wasm', '--config', 'profile.release.strip=true', '--target-dir', join(root, 'target/os-wasm')], {
   env: { ...process.env, RUSTFLAGS: rustflags },
 });
 copyFileSync(join(root, 'target/os-wasm/riscv32im-unknown-none-elf/release/wasm'), join(files, 'wasm'));

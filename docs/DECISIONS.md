@@ -532,7 +532,8 @@ Glass Compiler compiles Pane to a WebAssembly 1.0 module
   testsuite still passes.
 - **The target is `riscv32im-unknown-none-elf`** (Rust ships it; there is no
   prebuilt `rv32ima` std for this toolchain), which runs on the machine's
-  RV32IMA. The program is its own Cargo workspace, linked with the C programs'
+  RV32IMA. The program is a non-default member of the root workspace (so its
+  build does not depend on where the checkout is), linked with the C programs'
   `user.ld`, and has a small size-class allocator over `sbrk`. 246 KB.
 - **The shell runs `name.wasm` when there is no program called `name`**, so
   typing `fizzbuzz` runs `wasm fizzbuzz.wasm`. The disk carries every example

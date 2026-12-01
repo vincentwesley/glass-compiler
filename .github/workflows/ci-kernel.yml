@@ -91,8 +91,8 @@ jobs:
       - name: Glass OS's wasm program (Glass Wasm for RISC-V), format and lints
         run: |
           rustup target add riscv32im-unknown-none-elf
-          cargo fmt --check --manifest-path packages/kernel/os/wasm/Cargo.toml
-          cargo clippy --release --target riscv32im-unknown-none-elf --manifest-path packages/kernel/os/wasm/Cargo.toml --target-dir target/os-wasm -- -D warnings
+          cargo fmt --check -p glass-os-wasm
+          cargo clippy --release --target riscv32im-unknown-none-elf -p glass-os-wasm --target-dir target/os-wasm -- -D warnings
 
       - name: Glass OS builds, and the committed kernel and disk image are what it builds
         run: |
