@@ -1,5 +1,6 @@
-// A small PNG reader (8-bit greyscale, RGB, RGBA or palette, not interlaced),
-// enough for the CHIP-8 test suite's reference screenshots. Uses node:zlib.
+// A small PNG reader (greyscale or palette at 1, 2, 4 or 8 bits; RGB or RGBA at
+// 8 bits; not interlaced), enough for the test suites' reference screenshots.
+// Uses node:zlib.
 import { inflateSync } from 'node:zlib';
 
 export function readPng(buf) {
@@ -23,18 +24,21 @@ export function readPng(buf) {
     else if (kind === 'IEND') break;
     pos += 12 + len;
   }
-  if (depth !== 8 || interlace) throw new Error(`unsupported PNG (depth ${depth}, interlace ${interlace})`);
   const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[type];
+  const packed = depth < 8 && (type === 0 || type === 3);
+  if ((depth !== 8 && !packed) || interlace) throw new Error(`unsupported PNG (type ${type}, depth ${depth}, interlace ${interlace})`);
   const raw = inflateSync(Buffer.concat(idat));
-  const stride = w * channels;
+  // Bytes per row, and the filter's byte step (1 for packed pixels).
+  const stride = packed ? Math.ceil((w * depth) / 8) : w * channels;
+  const bpp = packed ? 1 : channels;
   const px = Buffer.alloc(h * stride);
   for (let y = 0; y < h; y++) {
     const f = raw[y * (stride + 1)];
     for (let x = 0; x < stride; x++) {
       const cur = raw[y * (stride + 1) + 1 + x];
-      const a = x >= channels ? px[y * stride + x - channels] : 0;
+      const a = x >= bpp ? px[y * stride + x - bpp] : 0;
       const b = y > 0 ? px[(y - 1) * stride + x] : 0;
-      const c = x >= channels && y > 0 ? px[(y - 1) * stride + x - channels] : 0;
+      const c = x >= bpp && y > 0 ? px[(y - 1) * stride + x - bpp] : 0;
       let v;
       if (f === 0) v = cur;
       else if (f === 1) v = cur + a;
@@ -49,11 +53,18 @@ export function readPng(buf) {
     }
   }
   /** Brightness 0–255 of pixel (x, y). */
+  const sample = (x, y) => {
+    if (!packed) return px[y * stride + x * channels];
+    const bit = x * depth;
+    return (px[y * stride + (bit >> 3)] >> (8 - depth - (bit & 7))) & ((1 << depth) - 1);
+  };
   const lum = (x, y) => {
     const i = y * stride + x * channels;
     let r, g, b;
-    if (type === 3) [r, g, b] = [palette[px[i] * 3], palette[px[i] * 3 + 1], palette[px[i] * 3 + 2]];
-    else if (channels <= 2) r = g = b = px[i];
+    if (type === 3) {
+      const p = sample(x, y);
+      [r, g, b] = [palette[p * 3], palette[p * 3 + 1], palette[p * 3 + 2]];
+    } else if (channels <= 2) r = g = b = packed ? (sample(x, y) * 255) / ((1 << depth) - 1) : px[i];
     else [r, g, b] = [px[i], px[i + 1], px[i + 2]];
     return 0.299 * r + 0.587 * g + 0.114 * b;
   };

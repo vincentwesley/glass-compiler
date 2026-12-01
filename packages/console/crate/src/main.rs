@@ -17,6 +17,9 @@ fn num(s: &str) -> Option<u32> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("gb") && args.len() >= 2 {
+        return gb_main(&args);
+    }
     if args.first().map(String::as_str) != Some("chip8") || args.len() < 2 {
         eprintln!("usage: glass-console chip8 <rom.ch8> [--frames N] [--poke ADDR=VALUE] [--press KEY@FROM-TO] [--quirks BITS]");
         return ExitCode::from(2);
@@ -94,5 +97,87 @@ fn main() -> ExitCode {
     );
     // The buzzer, frame by frame ('1' sounding).
     println!("sound={trace}");
+    ExitCode::SUCCESS
+}
+
+/// `glass-console gb <rom.gb> [--frames N] [--screen] [--mooneye]`: runs a Game Boy ROM headless until it
+/// reports through the serial port (Blargg), hits LD B,B (Mooneye) or runs N frames. Prints
+/// the serial output, the registers and (with --screen) the screen as shades 0-3.
+fn gb_main(args: &[String]) -> ExitCode {
+    use glass_console::gb::{ppu, GameBoy};
+    let rom = match std::fs::read(&args[1]) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("{}: {e}", args[1]);
+            return ExitCode::from(2);
+        }
+    };
+    let frames = args
+        .iter()
+        .position(|a| a == "--frames")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|v| num(v))
+        .unwrap_or(3600);
+    let screen = args.iter().any(|a| a == "--screen");
+    // Mooneye's tests end with LD B,B; Blargg's print "Passed" or "Failed" (and use LD B,B themselves).
+    let mooneye = args.iter().any(|a| a == "--mooneye");
+    let mut gb = match GameBoy::new(rom) {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(1);
+        }
+    };
+    let mut ran = 0;
+    for _ in 0..frames {
+        gb.run_frame();
+        ran += 1;
+        let text = gb.serial_text();
+        // Blargg's newer tests report in cartridge RAM: DE B0 61 at A001, status at A000 (0x80 while running).
+        let ram = &gb.cart.ram;
+        let ram_done = ram.len() > 4 && ram[1..4] == [0xDE, 0xB0, 0x61] && ram[0] != 0x80;
+        if (mooneye && gb.ld_b_b)
+            || text.contains("Passed")
+            || text.contains("Failed")
+            || ram_done
+            || gb.locked.is_some()
+        {
+            // Let a few more frames draw the final screen.
+            for _ in 0..10 {
+                gb.run_frame();
+            }
+            break;
+        }
+    }
+    if screen {
+        for y in 0..ppu::LCD_H {
+            let row: String = (0..ppu::LCD_W)
+                .map(|x| char::from(b'0' + gb.ppu.frame[y * ppu::LCD_W + x]))
+                .collect();
+            println!("{row}");
+        }
+    }
+    println!("serial={:?}", gb.serial_text());
+    let ram = &gb.cart.ram;
+    if ram.len() > 4 && ram[1..4] == [0xDE, 0xB0, 0x61] {
+        let text: String = ram[4..]
+            .iter()
+            .take_while(|&&b| b != 0)
+            .map(|&b| b as char)
+            .collect();
+        println!("ram_status={:02X} ram_text={text:?}", ram[0]);
+    }
+    println!(
+        "frames={ran} ld_b_b={} regs={:02X} {:02X} {:02X} {:02X} {:02X} {:02X} pc={:04X} locked={}",
+        gb.ld_b_b,
+        gb.r.b,
+        gb.r.c,
+        gb.r.d,
+        gb.r.e,
+        gb.r.h,
+        gb.r.l,
+        gb.r.pc,
+        gb.locked.as_deref().unwrap_or("no")
+    );
     ExitCode::SUCCESS
 }

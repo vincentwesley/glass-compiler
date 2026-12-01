@@ -10,11 +10,18 @@
       "total": 10
     },
     {
-      "name": "Unit tests: the machine built for the browser, the disassembler",
-      "passed": 19,
+      "name": "Game Boy: Blargg's, Mooneye's (DMG) and dmg-acid2 test ROMs",
+      "passed": 109,
+      "failed": 17,
+      "skipped": 0,
+      "total": 126
+    },
+    {
+      "name": "Unit tests: the machine built for the browser, the disassemblers",
+      "passed": 38,
       "failed": 0,
       "skipped": 0,
-      "total": 19
+      "total": 38
     }
   ],
   "tests": [
@@ -68,5 +75,658 @@
       "outcome": "skip",
       "reason": "needs SUPER-CHIP or XO-CHIP scrolling instructions; Glass Console runs CHIP-8 (the COSMAC VIP)"
     }
-  ]
+  ],
+  "gameboy": {
+    "testsuite": "c-sp/gameboy-test-roms v7.0",
+    "notForDmg": 9,
+    "results": [
+      {
+        "suite": "blargg",
+        "name": "cpu_instrs/01-special",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "cpu_instrs/02-interrupts",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "cpu_instrs/03-op sp,hl",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "cpu_instrs/04-op r,imm",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "cpu_instrs/05-op rp",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "cpu_instrs/06-ld r,r",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "cpu_instrs/07-jr,jp,call,ret,rst",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "cpu_instrs/08-misc instrs",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "cpu_instrs/09-op r,r",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "cpu_instrs/10-bit ops",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "cpu_instrs/11-op a,(hl)",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "cpu_instrs/cpu_instrs",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "instr_timing/instr_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "mem_timing/01-read_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "mem_timing/02-write_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "mem_timing/03-modify_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "mem_timing/mem_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "dmg_sound/01-registers",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "dmg_sound/02-len ctr",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "dmg_sound/03-trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "dmg_sound/04-sweep",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "dmg_sound/05-sweep details",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "dmg_sound/06-overflow on trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "dmg_sound/07-len sweep period sync",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "dmg_sound/08-len ctr during power",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "dmg_sound/09-wave read while on",
+        "outcome": "fail",
+        "reason": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 7A75E7B6  Failed"
+      },
+      {
+        "suite": "blargg",
+        "name": "dmg_sound/10-wave trigger while on",
+        "outcome": "fail",
+        "reason": "11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF  00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF  00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF  8130733A  Failed"
+      },
+      {
+        "suite": "blargg",
+        "name": "dmg_sound/11-regs after power",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "dmg_sound/12-wave write while on",
+        "outcome": "fail",
+        "reason": "11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF  F7 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF  F7 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF  C6A5F1A5  Failed"
+      },
+      {
+        "suite": "blargg",
+        "name": "halt_bug",
+        "outcome": "pass"
+      },
+      {
+        "suite": "blargg",
+        "name": "mem_timing-2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "acid2",
+        "name": "dmg-acid2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/add_sp_e_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/bits/mem_oam",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/bits/reg_f",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/bits/unused_hwio-GS",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/boot_div-dmgABCmgb",
+        "outcome": "fail",
+        "reason": "the test reported a failure"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/boot_hwio-dmgABCmgb",
+        "outcome": "fail",
+        "reason": "the test reported a failure"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/boot_regs-dmgABC",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/call_cc_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/call_cc_timing2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/call_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/call_timing2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/di_timing-GS",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/div_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ei_sequence",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ei_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/halt_ime0_ei",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/halt_ime0_nointr_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/halt_ime1_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/halt_ime1_timing2-GS",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/if_ie_registers",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/instr/daa",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/interrupts/ie_push",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/intr_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/jp_cc_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/jp_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ld_hl_sp_e_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/oam_dma/basic",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/oam_dma/reg_read",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/oam_dma/sources-GS",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/oam_dma_restart",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/oam_dma_start",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/oam_dma_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/pop_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ppu/hblank_ly_scx_timing-GS",
+        "outcome": "fail",
+        "reason": "the test reported a failure"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ppu/intr_1_2_timing-GS",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ppu/intr_2_0_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ppu/intr_2_mode0_timing",
+        "outcome": "fail",
+        "reason": "the test reported a failure"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ppu/intr_2_mode0_timing_sprites",
+        "outcome": "fail",
+        "reason": "the test reported a failure"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ppu/intr_2_mode3_timing",
+        "outcome": "fail",
+        "reason": "the test reported a failure"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ppu/intr_2_oam_ok_timing",
+        "outcome": "fail",
+        "reason": "the test reported a failure"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ppu/lcdon_timing-GS",
+        "outcome": "fail",
+        "reason": "the test reported a failure"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ppu/lcdon_write_timing-GS",
+        "outcome": "fail",
+        "reason": "the test reported a failure"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ppu/stat_irq_blocking",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ppu/stat_lyc_onoff",
+        "outcome": "fail",
+        "reason": "the test reported a failure"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ppu/vblank_stat_intr-GS",
+        "outcome": "fail",
+        "reason": "the test reported a failure"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/push_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/rapid_di_ei",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ret_cc_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/ret_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/reti_intr_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/reti_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/rst_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/serial/boot_sclk_align-dmgABCmgb",
+        "outcome": "fail",
+        "reason": "the test reported a failure"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/timer/div_write",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/timer/rapid_toggle",
+        "outcome": "fail",
+        "reason": "the test reported a failure"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/timer/tim00",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/timer/tim00_div_trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/timer/tim01",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/timer/tim01_div_trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/timer/tim10",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/timer/tim10_div_trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/timer/tim11",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/timer/tim11_div_trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/timer/tima_reload",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/timer/tima_write_reloading",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "acceptance/timer/tma_write_reloading",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc1/bits_bank1",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc1/bits_bank2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc1/bits_mode",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc1/bits_ramg",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc1/multicart_rom_8Mb",
+        "outcome": "fail",
+        "reason": "the test reported a failure"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc1/ram_256kb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc1/ram_64kb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc1/rom_16Mb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc1/rom_1Mb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc1/rom_2Mb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc1/rom_4Mb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc1/rom_512kb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc1/rom_8Mb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc2/bits_ramg",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc2/bits_romb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc2/bits_unused",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc2/ram",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc2/rom_1Mb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc2/rom_2Mb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc2/rom_512kb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc5/rom_16Mb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc5/rom_1Mb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc5/rom_2Mb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc5/rom_32Mb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc5/rom_4Mb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc5/rom_512kb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc5/rom_64Mb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mooneye",
+        "name": "emulator-only/mbc5/rom_8Mb",
+        "outcome": "pass"
+      }
+    ]
+  }
 }

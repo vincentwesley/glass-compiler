@@ -3,6 +3,7 @@
 //! graded by Timendus's CHIP-8 test suite); a Game Boy follows.
 
 pub mod chip8;
+pub mod gb;
 pub mod json;
 
 #[cfg(target_arch = "wasm32")]

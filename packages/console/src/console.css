@@ -357,11 +357,24 @@
 
 .grade-table tbody th {
   font-weight: 400;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 @media (pointer: coarse) {
   .key {
     height: 56px;
   }
+}
+
+.grade-sub {
+  margin-top: var(--s4);
+}
+
+.grade-passes {
+  margin: var(--s3) 0;
+}
+
+.grade-passes ul {
+  columns: 3 16em;
+  font-size: var(--step--1);
 }

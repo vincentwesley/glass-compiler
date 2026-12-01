@@ -80,18 +80,22 @@ function smallC() {
   }
 }
 
-/** Grades Glass Console's CHIP-8 machine with Timendus's test suite (pictures compared pixel for pixel). */
+/** Grades Glass Console: the CHIP-8 with Timendus's suite (pictures compared pixel for pixel), the Game Boy with Blargg, Mooneye and dmg-acid2. */
 function consoleGrade() {
   const r = JSON.parse(execFileSync('node', [join(pkg, 'scripts/grade-chip8.mjs'), '--json'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] }).toString());
   const count = (o) => r.results.filter((x) => x.outcome === o).length;
+  const gb = JSON.parse(execFileSync('node', [join(pkg, 'scripts/grade-gb.mjs'), '--json'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 24 }).toString());
+  const gbPassed = gb.results.filter((x) => x.outcome === 'pass').length;
   return {
     member: 'console',
     testsuite: `Timendus's CHIP-8 test suite (${r.commit}), bin/`,
     suites: [
       { name: 'CHIP-8 test suite ROMs, final screen equal to the reference picture', passed: count('pass'), failed: count('fail'), skipped: count('skip'), total: r.results.length },
-      vitestSuite('Unit tests: the machine built for the browser, the disassembler'),
+      { name: "Game Boy: Blargg's, Mooneye's (DMG) and dmg-acid2 test ROMs", passed: gbPassed, failed: gb.results.length - gbPassed, skipped: 0, total: gb.results.length },
+      vitestSuite('Unit tests: the machine built for the browser, the disassemblers'),
     ],
     tests: r.results,
+    gameboy: { testsuite: gb.commit, notForDmg: gb.notForDmg, results: gb.results },
   };
 }
 

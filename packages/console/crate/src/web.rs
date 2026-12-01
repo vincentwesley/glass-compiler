@@ -181,3 +181,222 @@ pub extern "C" fn gc_pixel(x: u32, y: u32) -> usize {
     .unwrap_or_else(|| "null".into());
     set_out(j.into_bytes())
 }
+
+// ---------------------------------------------------------------- the Game Boy
+
+use crate::gb::session::Session as GbSession;
+
+thread_local! {
+    static GB: RefCell<Option<GbSession>> = const { RefCell::new(None) };
+}
+
+fn with_gb<R>(f: impl FnOnce(&mut GbSession) -> R) -> Option<R> {
+    GB.with(|s| s.borrow_mut().as_mut().map(f))
+}
+
+/// Loads a Game Boy cartridge. Returns 0, or 1 with an error message in the output.
+///
+/// # Safety
+/// `ptr`/`len` must describe bytes the page wrote into memory from `gc_alloc`.
+#[no_mangle]
+pub unsafe extern "C" fn gb_load(ptr: *const u8, len: usize) -> u32 {
+    let rom = if len == 0 {
+        Vec::new()
+    } else {
+        // SAFETY: the page wrote `len` bytes at `ptr`.
+        unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec()
+    };
+    match GbSession::new(rom) {
+        Ok(s) => {
+            GB.with(|x| *x.borrow_mut() = Some(s));
+            0
+        }
+        Err(e) => {
+            set_out(e.into_bytes());
+            1
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn gb_frames(n: u32) {
+    with_gb(|s| s.frames(n));
+}
+
+#[no_mangle]
+pub extern "C" fn gb_step() {
+    with_gb(|s| s.step());
+}
+
+/// Goes back one instruction (`frames == 0`) or `frames` frames. Returns 1 if it could.
+#[no_mangle]
+pub extern "C" fn gb_back(frames: u32) -> u32 {
+    with_gb(|s| {
+        if frames == 0 {
+            s.back_step() as u32
+        } else {
+            (s.back_frames(frames as usize) > 0) as u32
+        }
+    })
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn gb_reset() {
+    with_gb(|s| s.reset());
+}
+
+/// Buttons held: right, left, up, down, A, B, Select, Start as bits 0–7.
+#[no_mangle]
+pub extern "C" fn gb_buttons(mask: u32) {
+    with_gb(|s| s.gb.set_buttons(mask as u8));
+}
+
+/// Mutes sound channels (bit n = channel n+1).
+#[no_mangle]
+pub extern "C" fn gb_mute(mask: u32) {
+    with_gb(|s| s.gb.apu.muted = mask as u8);
+}
+
+/// The 160×144 screen, one byte per pixel: shade 0 (lightest) to 3.
+#[no_mangle]
+pub extern "C" fn gb_screen() -> *const u8 {
+    GB.with(|s| {
+        s.borrow()
+            .as_ref()
+            .map(|s| s.gb.ppu.frame.as_ptr())
+            .unwrap_or(std::ptr::null())
+    })
+}
+
+/// Video RAM (8 KiB) and OAM (160 bytes).
+#[no_mangle]
+pub extern "C" fn gb_vram() -> *const u8 {
+    GB.with(|s| {
+        s.borrow()
+            .as_ref()
+            .map(|s| s.gb.ppu.vram.as_ptr())
+            .unwrap_or(std::ptr::null())
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn gb_oam() -> *const u8 {
+    GB.with(|s| {
+        s.borrow()
+            .as_ref()
+            .map(|s| s.gb.ppu.oam.as_ptr())
+            .unwrap_or(std::ptr::null())
+    })
+}
+
+/// Copies `len` bytes of the address space from `addr` (as the CPU would read them) to the output.
+#[no_mangle]
+pub extern "C" fn gb_memory(addr: u32, len: u32) -> usize {
+    let bytes = with_gb(|s| {
+        (0..len)
+            .map(|i| s.gb.peek_raw((addr + i) as u16))
+            .collect::<Vec<u8>>()
+    })
+    .unwrap_or_default();
+    set_out(bytes)
+}
+
+/// Takes the audio produced so far: interleaved stereo f32 samples at 48 kHz.
+#[no_mangle]
+pub extern "C" fn gb_audio() -> usize {
+    let bytes = with_gb(|s| {
+        std::mem::take(&mut s.gb.apu.samples)
+            .iter()
+            .flat_map(|f| f.to_le_bytes())
+            .collect::<Vec<u8>>()
+    })
+    .unwrap_or_default();
+    set_out(bytes)
+}
+
+/// The CPU, timer, PPU and sound state as JSON.
+#[no_mangle]
+pub extern "C" fn gb_state() -> usize {
+    let j = with_gb(|s| {
+        let g = &s.gb;
+        let p = &g.ppu;
+        let t = &g.timer;
+        let last = match g.last_access {
+            Some((a, v, w)) => format!("{{\"addr\":{a},\"value\":{v},\"write\":{w}}}"),
+            None => "null".into(),
+        };
+        format!(
+            concat!(
+                "{{\"a\":{},\"f\":{},\"b\":{},\"c\":{},\"d\":{},\"e\":{},\"h\":{},\"l\":{},\"sp\":{},\"pc\":{},",
+                "\"ime\":{},\"halted\":{},\"ie\":{},\"if\":{},\"cycles\":{},\"steps\":{},\"frame\":{},",
+                "\"lcdc\":{},\"stat\":{},\"ly\":{},\"lyc\":{},\"scx\":{},\"scy\":{},\"wx\":{},\"wy\":{},\"bgp\":{},\"obp0\":{},\"obp1\":{},\"mode\":{},",
+                "\"div\":{},\"tima\":{},\"tma\":{},\"tac\":{},\"levels\":[{},{},{},{}],\"buttons\":{},",
+                "\"title\":{},\"mbc\":\"{:?}\",\"back\":{},\"last\":{},\"error\":{}}}"
+            ),
+            g.r.a,
+            g.r.f,
+            g.r.b,
+            g.r.c,
+            g.r.d,
+            g.r.e,
+            g.r.h,
+            g.r.l,
+            g.r.sp,
+            g.r.pc,
+            g.ime,
+            g.halted,
+            g.ie,
+            g.iflag,
+            g.cycles,
+            g.steps,
+            p.frames,
+            p.lcdc,
+            p.read(0xFF41),
+            p.ly,
+            p.lyc,
+            p.scx,
+            p.scy,
+            p.wx,
+            p.wy,
+            p.bgp,
+            p.obp0,
+            p.obp1,
+            p.mode,
+            t.read(0xFF04),
+            t.tima,
+            t.tma,
+            t.read(0xFF07),
+            g.apu.levels[0],
+            g.apu.levels[1],
+            g.apu.levels[2],
+            g.apu.levels[3],
+            g.buttons,
+            json::string(&g.cart.title),
+            g.cart.mbc,
+            s.can_go_back(),
+            last,
+            g.locked.as_deref().map(json::string).unwrap_or_else(|| "null".into())
+        )
+    })
+    .unwrap_or_else(|| "null".into());
+    set_out(j.into_bytes())
+}
+
+/// Where pixel (x, y) of the screen came from, as JSON.
+#[no_mangle]
+pub extern "C" fn gb_pixel(x: u32, y: u32) -> usize {
+    let j = with_gb(|s| {
+        let i = (y as usize).min(143) * 160 + (x as usize).min(159);
+        let shade = s.gb.ppu.frame[i];
+        match s.gb.ppu.origin.get(i) {
+            Some(o) => format!(
+                "{{\"layer\":{},\"tile\":{},\"tileAddr\":{},\"row\":{},\"col\":{},\"sprite\":{},\"color\":{},\"shade\":{shade}}}",
+                o.layer, o.tile, o.tile_addr, o.row, o.col, o.sprite, o.color
+            ),
+            None => format!("{{\"layer\":4,\"shade\":{shade}}}"),
+        }
+    })
+    .unwrap_or_else(|| "null".into());
+    set_out(j.into_bytes())
+}
