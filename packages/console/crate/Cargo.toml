@@ -1,0 +1,18 @@
+[package]
+name = "glass-console"
+version = "0.1.0"
+description = "Glass Console: a CHIP-8 machine (and later a Game Boy) written from scratch to be looked through: every register, byte and pixel on show."
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "glass-console"
+path = "src/main.rs"
+
+[dependencies]

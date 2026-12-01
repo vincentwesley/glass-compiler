@@ -1,0 +1,24 @@
+{
+  "name": "@glass/console",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Glass Console: a CHIP-8 machine written from scratch in Rust, with every register, byte and pixel on show, graded by Timendus's CHIP-8 test suite.",
+  "license": "MIT",
+  "author": "Vin, Vin's Atelier (https://vwesley.dev)",
+  "type": "module",
+  "scripts": {
+    "build:wasm": "cargo build --release --target wasm32-unknown-unknown -p glass-console && node scripts/copy-wasm.mjs",
+    "dev": "npm run build:wasm && vite",
+    "build": "npm run build:wasm && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "npm run build:wasm && vitest run",
+    "test:rust": "cargo test -p glass-console",
+    "grade": "node scripts/grade-chip8.mjs",
+    "test:e2e": "playwright test",
+    "verify": "npm run typecheck && npm run test:rust && npm test && npm run build"
+  },
+  "dependencies": {
+    "@glass/ui": "1.0.0"
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "member": "console",
+  "testsuite": "Timendus's CHIP-8 test suite (29996e2), bin/",
+  "suites": [
+    {
+      "name": "CHIP-8 test suite ROMs, final screen equal to the reference picture",
+      "passed": 9,
+      "failed": 0,
+      "skipped": 1,
+      "total": 10
+    },
+    {
+      "name": "Unit tests: the machine built for the browser, the disassembler",
+      "passed": 19,
+      "failed": 0,
+      "skipped": 0,
+      "total": 19
+    }
+  ],
+  "tests": [
+    {
+      "name": "1-chip8-logo",
+      "what": "the CHIP-8 logo: the first instructions work",
+      "outcome": "pass"
+    },
+    {
+      "name": "2-ibm-logo",
+      "what": "the IBM logo: 00E0, 6xnn, Annn, 7xnn, Dxyn, 1nnn",
+      "outcome": "pass"
+    },
+    {
+      "name": "3-corax+",
+      "what": "every arithmetic, branch and memory opcode",
+      "outcome": "pass"
+    },
+    {
+      "name": "4-flags",
+      "what": "VF after every arithmetic opcode, including VF as an operand",
+      "outcome": "pass"
+    },
+    {
+      "name": "5-quirks",
+      "what": "the six COSMAC VIP quirks, with CHIP-8 chosen",
+      "outcome": "pass"
+    },
+    {
+      "name": "6-keypad Ex9E",
+      "what": "Ex9E while keys 1 and 6 are held",
+      "outcome": "pass"
+    },
+    {
+      "name": "6-keypad ExA1",
+      "what": "ExA1 while keys 1 and 6 are held",
+      "outcome": "pass"
+    },
+    {
+      "name": "6-keypad Fx0A",
+      "what": "Fx0A waits for a key to be pressed and released",
+      "outcome": "pass"
+    },
+    {
+      "name": "7-beep",
+      "what": "the buzzer sounds the whole time B is held and stops when it is released; on its own it beeps SOS (10 10 10 30 30 30 10 10 10 frames)",
+      "outcome": "pass"
+    },
+    {
+      "name": "8-scrolling",
+      "outcome": "skip",
+      "reason": "needs SUPER-CHIP or XO-CHIP scrolling instructions; Glass Console runs CHIP-8 (the COSMAC VIP)"
+    }
+  ]
+}
