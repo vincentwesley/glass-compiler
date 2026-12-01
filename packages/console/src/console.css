@@ -180,6 +180,13 @@
   color: var(--ink-faint);
 }
 
+.crow.is-exec .addr,
+.crow.is-exec .bytes,
+.crow.is-selected .addr,
+.crow.is-selected .bytes {
+  color: var(--ink-dim);
+}
+
 .crow.is-exec {
   border-left-color: var(--peach);
   background: var(--peach-soft);

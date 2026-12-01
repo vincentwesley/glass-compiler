@@ -14,7 +14,8 @@ robustness pass) is in `packages/compiler/docs/`.
 | M2 + M2b | Glass Wasm: the whole WebAssembly 1.0 testsuite, debugger page | **Done** (2026-11-26) |
 | M3 | Pane → Wasm backend, "Open in Glass Wasm" | **Done** (2026-11-26) |
 | M4 | Small C | **Done** (2026-11-26) |
-| M5 | Glass Console | Next |
+| M5a | Glass Console: CHIP-8 | **Done** (2026-12-01) |
+| M5b | Glass Console: Game Boy | Next |
 | M6–M8 | Glass Kernel, Language Tools, JIT | Planned |
 
 ## M1: what changed
@@ -140,6 +141,38 @@ robustness pass) is in `packages/compiler/docs/`.
 - **Hub:** Small C is live, with a member page, its grade and the C row of the
   pipeline linked. CI: `ci-small-c.yml`.
 
+## M5a: Glass Console, the CHIP-8 machine
+
+- **The machine** (`packages/console/crate`, Rust, no dependencies): a COSMAC VIP
+  CHIP-8 with switchable quirks, Fx0A press-and-release, 600 frames of exact
+  rewind, and a record of which instruction last flipped each pixel. A CLI runs
+  programs headless (`glass-console chip8 …`). C-ABI exports for the page
+  (DECISIONS S21).
+- **Grade:** Timendus's CHIP-8 test suite (pinned submodule, GPL-3.0, test time
+  only). **9 of 9 graded tests pass**, each final screen equal to the suite's
+  reference picture pixel for pixel; the beep test is graded from the buzzer;
+  scrolling is skipped (needs SUPER-CHIP) (S22).
+- **Page** at `/glass-compiler/console/`: the screen with click-a-pixel, keypad
+  and keyboard, run/step/frame/back, code around the PC with explanations,
+  registers, memory with the last read and write, quirks and speed, sound off
+  until switched on, and the grade rendered at build time (works without
+  JavaScript).
+- **Programs:** seven CC0 programs from the CHIP-8 Archive, each loading with
+  the quirks and speed its author wrote it for (S23).
+- **Hub:** Glass Console is live with a member page. CI: `ci-console.yml`.
+- **Glass Wasm:** after a C program exits, the status no longer shows a "next"
+  instruction (found while checking Small C live).
+
+## Verification for M5a (local, 2026-12-01)
+
+- `cargo fmt`, `cargo clippy -D warnings` (native and wasm32) and 8 crate tests
+  pass; the grade is 9 / 9 with 1 skip; `results.json` recorded.
+- Unit tests: Glass Console 19 (and every other package's, unchanged).
+- e2e: Glass Console 16 pass (2 skipped: the screenshot generator), hub and
+  pipeline 32, Glass Wasm 25.
+- `npm run verify`, `check:site` (9 pages) and `check:results` (all four
+  members) pass.
+
 ## Verification for M4 (local, 2026-11-26)
 
 - `npm run verify` passes. Unit tests: glass-ui 11, wasm-encode 6, Glass
@@ -217,14 +250,19 @@ robustness pass) is in `packages/compiler/docs/`.
   passes (19,270 / 19,270), and it debugs compiled Pane and C programs.
 - Pane → WebAssembly in Glass Compiler (M3).
 - Small C at `/glass-compiler/small-c/`: c-testsuite 220 / 220 on two engines.
+  Verified live after the deploy: it runs, shows its grade, and opens in Glass
+  Wasm with exit status 0.
+- Glass Console (CHIP-8) at `/glass-compiler/console/`: 9 / 9 graded test ROMs.
 - Series monorepo with glass-ui, the hub, per-package CI and the deploy of the
   assembled site.
 - Research, plan, decisions, acceptance checks, notices and owner steps written.
 
 ## Not done, and why
 
-- Glass Console (M5) is next. Glass Kernel, Language Tools and the JIT are not
+- The Game Boy (M5b) is next. Glass Kernel, Language Tools and the JIT are not
   started; they follow in order (PLAN.md).
+- Glass Console runs CHIP-8 only: SUPER-CHIP and XO-CHIP (and so the scrolling
+  test) are out of scope.
 - Small C leaves out threads and atomics, `_Complex`, `setjmp`, wide-character
   library functions, computed goto and `sizeof` of a variable-length array, and
   `long double` is a `double` (DECISIONS S17). Files exist only in memory until

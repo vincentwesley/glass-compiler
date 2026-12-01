@@ -465,6 +465,11 @@ async function start() {
 
   // Motion only when asked for under reduced motion: start paused then.
   await loadGame(GAMES[0]!.id, !prefersReducedMotion());
+  if (prefersReducedMotion()) {
+    // No animation: run the first second at once, so the screen shows a still picture.
+    machine.frames(60);
+    refresh();
+  }
   Object.defineProperty(window, '__glass', { value: { get state() { return state; }, machine } });
 }
 
