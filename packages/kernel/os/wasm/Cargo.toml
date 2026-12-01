@@ -1,0 +1,30 @@
+# `wasm`, Glass OS's WebAssembly runner: Glass Wasm's VM (packages/wasm/crate,
+# without its std feature) compiled for the RISC-V machine, as a user program.
+# Built by packages/kernel/scripts/build-os.mjs for riscv32im-unknown-none-elf.
+[package]
+name = "glass-os-wasm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Vin, Vin's Atelier (https://vwesley.dev)"]
+publish = false
+
+[[bin]]
+name = "wasm"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+glass-wasm = { path = "../../../wasm/crate", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true
+
+# Its own workspace: it builds for the RISC-V machine only, never with the others.
+[workspace]

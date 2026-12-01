@@ -4,6 +4,24 @@ export interface Grade {
   member: string;
   testsuite: string;
   results: { suite: string; name: string; outcome: 'pass' | 'fail' | 'skip'; reason?: string }[];
+  /** Glass OS booted headless (scripts/record-results.mjs). */
+  os?: { systest: Outcome[]; examples: Outcome[] };
+}
+
+interface Outcome {
+  name: string;
+  outcome: 'pass' | 'fail';
+}
+
+function osHtml(os: NonNullable<Grade['os']>): string {
+  const part = (title: string, what: string, list: Outcome[]) => {
+    const p = list.filter((x) => x.outcome === 'pass').length;
+    const items = list.map((x) => `<li>${x.outcome === 'pass' ? '' : '<strong>not passing:</strong> '}${esc(x.name)}</li>`).join('');
+    return `<h3 class="pixel-label grade-sub">${esc(title)}: ${p} / ${list.length}</h3><p class="small">${what}</p><details class="grade-passes"><summary>Every check</summary><ul>${items}</ul></details>`;
+  };
+  return `<h3 class="grade-os">Glass OS, booted headless from the committed kernel and disk</h3>
+${part('Every system call', 'The <code>systest</code> program: fork, exit, wait, pipe, read, write, open, close, dup, fstat, unlink, exec, sbrk, kill, sleep, uptime, ps and trace, with bad pointers, bad descriptors and faults.', os.systest)}
+${part('Programs from the other pages', 'Each Pane and C example, compiled to WebAssembly by Glass Compiler or Small C, run on Glass OS by Glass Wasm compiled for RISC-V, prints exactly what its own page says it does.', os.examples)}`;
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -41,5 +59,6 @@ export function gradeHtml(g: Grade | null): string {
   return `<p class="grade-summary"><span class="grade-big">${passed} / ${g.results.length - skipped.length}</span> tests pass${skipped.length ? `, ${skipped.length} skipped with the reason below` : ''}.</p>
 <div class="table-wrap" role="region" aria-label="riscv-tests results by suite" tabindex="0"><table class="grade-table"><thead><tr><th scope="col">Suite</th><th scope="col">What it checks</th><th scope="col">Passed</th><th scope="col">Status</th></tr></thead><tbody>${rows}</tbody></table></div>
 ${notPassing ? `<h3 class="pixel-label grade-sub">Not passing or skipped, with the reason</h3><div class="table-wrap" role="region" aria-label="Tests that do not pass" tabindex="0"><table class="grade-table"><thead><tr><th scope="col">Test</th><th scope="col">Result</th><th scope="col">Why</th></tr></thead><tbody>${notPassing}</tbody></table></div>` : ''}
-<p class="small muted">${esc(g.testsuite)}. Every test is assembled with clang and run headless; it passes when it writes 1 to its <code>tohost</code> word.</p>`;
+<p class="small muted">${esc(g.testsuite)}. Every test is assembled with clang and run headless; it passes when it writes 1 to its <code>tohost</code> word.</p>
+${g.os ? osHtml(g.os) : ''}`;
 }

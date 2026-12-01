@@ -69,8 +69,8 @@ export const MEMBERS = [
     path: 'kernel/',
     pkg: 'packages/kernel',
     milestone: 'M6',
-    summary: 'A RISC-V computer written from scratch in Rust: machine, supervisor and user modes, every trap and why it happened, and every page-table walk from virtual to physical address. A small teaching kernel runs on it next.',
-    gradedBy: 'The official riscv-tests: RV32IMA, machine and supervisor mode, and user programs under Sv32 paging.',
+    summary: 'A RISC-V computer written from scratch in Rust, and Glass OS on it: a small Unix-like kernel in C with processes, page tables, system calls, files and a shell. Pane and C programs run inside it as WebAssembly, on Glass Wasm compiled for RISC-V.',
+    gradedBy: 'The official riscv-tests (RV32IMA, machine and supervisor mode, user programs under Sv32 paging), and known answers for every Glass OS system call.',
   },
   {
     slug: 'tools',

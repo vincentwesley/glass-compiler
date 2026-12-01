@@ -17,7 +17,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M5a | Glass Console: CHIP-8 | **Done** (2026-12-01) |
 | M5b | Glass Console: Game Boy | **Done** (2026-12-01) |
 | M6a | Glass Kernel: the RISC-V machine | **Done** (2026-12-01) |
-| M6b | Glass Kernel: the kernel | Next |
+| M6b | Glass Kernel: the kernel (Glass OS) | **Done** (2026-12-01) |
 | M7–M8 | Language Tools, JIT | Planned |
 
 ## M1: what changed
@@ -200,6 +200,43 @@ robustness pass) is in `packages/compiler/docs/`.
   reproducible ELF files.
 - **Hub:** Glass Kernel is live, with its own page at `/series/kernel/`.
 
+## M6b: Glass OS, the kernel
+
+- **The kernel** (`packages/kernel/os/kernel`, C, built with clang): a machine-mode
+  shim for the timer, the kernel in supervisor mode; processes, a round-robin
+  scheduler, a page table per process, 20 system calls (xv6's numbers), a file
+  system on the new disk device, pipes, a console with line editing and
+  Control-C (S28). Programs in `os/user`: init, sh (with `<`, `>`, `|`, `&`),
+  ls, cat, echo, wc, rm, ps, kill, sleep, strace, halt and systest.
+- **WebAssembly on the kernel** (S29): Glass Wasm's crate has a `std` feature;
+  without it the VM core is no_std, and `os/wasm` compiles it for RISC-V as the
+  `wasm` program. The disk carries every Pane and C example compiled by Glass
+  Compiler and Small C; the shell runs `fizzbuzz` as `wasm fizzbuzz.wasm`.
+- **Machine changes:** a disk controller; paged RAM and disk so snapshots share
+  pages (16 MiB of RAM for Glass OS); the UART interrupt as SEIP; a fix for
+  read-modify-writes of mip (they latched the UART's interrupt for good).
+- **Graded** (S30): systest 46 / 46; all 12 examples print exactly their pages'
+  output on Glass OS; shell, process and halt tests; all in
+  `cargo test -p glass-kernel --test os` and recorded in results.json.
+- **Page:** Glass OS is the default program; type straight into the console;
+  new panels for the process table and address spaces (decoded from RAM),
+  the files (read off the disk) and "Follow a program" from source to process.
+  The hub's Glass Kernel page and screenshot are updated.
+- **Bugs the work found and fixed:** a scheduler lost-wakeup race (wfi now runs
+  with interrupts off), the timer-off path leaving `mtimecmp`'s low word set,
+  the trap entry not passing the trapframe, and the mip latch above.
+
+## Verification for M6b (local, 2026-12-01)
+
+- `npm run verify`: pass (every package).
+- `cargo test -p glass-kernel`: 20 pass, including Glass OS's 7; `cargo test -p glass-wasm` 27 pass;
+  `npm run spec -w @glass/wasm`: 19,270 / 19,270 commands after the no_std change.
+- clippy and fmt clean: glass-wasm (std and no_std for riscv32im), glass-kernel, `os/wasm`.
+- `node packages/kernel/scripts/build-os.mjs` twice: identical `public/os/` (reproducible).
+- `npm run check:site` (12 pages) and `npm run check:results` (all five members): pass.
+- e2e: kernel 16, hub 32, wasm 25 pass; axe clean in dark and light at 1440 and 375.
+- visual-check: 0 axe violations, 0 off-origin requests, 0 animations with reduced motion.
+
 ## Verification for M6a (local, 2026-12-01)
 
 - `cargo fmt`, `cargo clippy -D warnings` (native and wasm32) and 10 crate tests
@@ -309,17 +346,23 @@ robustness pass) is in `packages/compiler/docs/`.
   ROMs) and the Game Boy at `/console/gameboy/` (109 / 126).
 - Glass Kernel's machine at `/glass-compiler/kernel/`: riscv-tests 141 / 141
   graded, 1 skipped.
+- Glass OS on it (M6b, verified locally; live once this PR deploys): systest
+  46 / 46, every Pane and C example prints its page's output inside it, and
+  "Follow a program" goes from source to a running process.
 - Series monorepo with glass-ui, the hub, per-package CI and the deploy of the
   assembled site.
 - Research, plan, decisions, acceptance checks, notices and owner steps written.
 
 ## Not done, and why
 
-- Glass Kernel's kernel (M6b) is next: the machine is done, the teaching kernel
-  (processes, system calls, a file system, Small C programs on it) is not.
-  Language Tools and the JIT are not started; they follow in order (PLAN.md).
+- Language Tools (M7) is next, then the JIT (M8); neither is started.
 - The RISC-V machine has no physical memory protection (PMP), no compressed
-  instructions or floating point, no PLIC and no disk yet (S26).
+  instructions or floating point, and no PLIC (the UART interrupt is wired
+  straight to SEIP) (S26, S28).
+- Glass OS is deliberately small: one directory, no log, no copy-on-write fork,
+  no demand paging (the stack is a fixed 64 KiB), no multiple harts, no
+  networking. WebAssembly programs get stdout and exit only: the `c` and `pane`
+  hosts have no stdin or files yet.
 - The Game Boy misses 17 graded tests: mode 3 timing to the dot (8 Mooneye PPU
   tests), the exact power-on DIV and I/O state (3), a rapid timer toggle, the
   MBC1 multicart, three dmg_sound wave-RAM tests, and nothing else. No Game Boy
@@ -328,16 +371,15 @@ robustness pass) is in `packages/compiler/docs/`.
   test) are out of scope.
 - Small C leaves out threads and atomics, `_Complex`, `setjmp`, wide-character
   library functions, computed goto and `sizeof` of a variable-length array, and
-  `long double` is a `double` (DECISIONS S17). Files exist only in memory until
-  Glass Kernel.
+  `long double` is a `double` (DECISIONS S17). Its programs have no files: the
+  `c` host gives them stdout and exit only, on Glass OS too.
 - Pane string ordering in WebAssembly is by code point. It differs from the VM's
   UTF-16 order only for characters above U+FFFF against U+E000 to U+FFFF
   (DECISIONS S16).
 - Wasm proposals beyond 1.0 (multi-value, sign extension, bulk memory, SIMD and
   so on): not attempted yet, by design (1.0 first).
-- The "follow this program" view across members is not built yet: the links
-  between pages exist (Open in Glass Wasm, Edit it in…), a single view that
-  follows one program through every stage waits for Glass Kernel (M6).
+- "Follow a program" lives on Glass Kernel's page and links out to each stage's
+  page; the other pages do not yet link forward to it.
 - e2e tests run locally, not in CI. That's a deliberate saving of Actions
   minutes (house rule); CI runs typecheck, lint, unit tests, builds and the site
   check.

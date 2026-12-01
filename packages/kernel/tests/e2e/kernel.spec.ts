@@ -28,7 +28,7 @@ async function open(page: Page, opts: { theme?: 'light'; program?: string } = {}
     if (theme) localStorage.setItem('glass-theme', theme);
   }, opts.theme);
   await page.goto('./');
-  await expect(page.locator('#machine-status')).toContainText('Traps');
+  await expect(page.locator('#machine-status')).toContainText('Glass OS');
   if (opts.program) {
     await page.getByTestId('program').selectOption(opts.program);
     await expect(page.locator('#machine-status')).toContainText(opts.program === 'paging' ? 'Paging' : 'Traps');
@@ -36,9 +36,46 @@ async function open(page: Page, opts: { theme?: 'light'; program?: string } = {}
 }
 
 for (const theme of ['dark', 'light'] as const) {
-  test(`${theme}: runs the traps program to the end, no errors, no other origins, no overflow, axe clean`, async ({ page }) => {
+  test(`${theme}: Glass OS boots to its shell, takes typed commands, and the panels read the kernel; axe clean`, async ({ page }) => {
     const problems = watch(page);
     await open(page, { theme: theme === 'light' ? 'light' : undefined });
+    await expect(page.locator('#machine-status')).toContainText('Waiting for input', { timeout: 20_000 });
+    await expect(page.locator('#terminal')).toContainText('Glass OS is booting');
+    await expect(page.locator('#procs')).toContainText('sh');
+    await expect(page.locator('#procs')).toContainText('for a line from the console');
+    await page.locator('#terminal').click();
+    await page.keyboard.type('echo through glass > note');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#files')).toContainText('note', { timeout: 20_000 });
+    await page.keyboard.type('ls');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#terminal')).toContainText('fizzbuzz.wasm', { timeout: 20_000 });
+    await page.locator('#files').getByRole('button', { name: 'note' }).click();
+    await expect(page.locator('#files .file-view')).toHaveText('through glass\n');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const r = await new AxeBuilder({ page }).analyze();
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+}
+
+test('follows a Pane program through WebAssembly and Glass Wasm into a Glass OS process', async ({ page }) => {
+  const problems = watch(page);
+  await open(page);
+  await expect(page.locator('#machine-status')).toContainText('Waiting for input', { timeout: 20_000 });
+  await page.locator('#follow-pick').selectOption('fizzbuzz');
+  await page.getByRole('button', { name: 'Run it in the shell' }).click();
+  await expect(page.locator('#follow')).toContainText('Output: the same as its own page', { timeout: 30_000 });
+  await expect(page.locator('#terminal')).toContainText('FizzBuzz');
+  await expect(page.locator('#follow a', { hasText: 'Step through it in Glass Wasm' })).toHaveAttribute('href', /^\.\.\/wasm\/#wasm=/);
+  await expect(page.locator('#follow a', { hasText: 'Open it in Glass Compiler' })).toHaveAttribute('href', /^\.\.\/#code=/);
+  expect(problems).toEqual([]);
+});
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`${theme}: runs the traps program to the end, no errors, no other origins, no overflow, axe clean`, async ({ page }) => {
+    const problems = watch(page);
+    await open(page, { theme: theme === 'light' ? 'light' : undefined, program: 'traps' });
     await page.locator('#speed').selectOption('20000');
     await expect(page.locator('#machine-status')).toContainText('Switched off', { timeout: 15_000 });
     await expect(page.locator('#terminal')).toContainText('1 + 2 + ... + 2000 = 2001000');
@@ -52,7 +89,7 @@ for (const theme of ['dark', 'light'] as const) {
 }
 
 test('steps one instruction, and goes back', async ({ page }) => {
-  await open(page);
+  await open(page, { program: 'traps' });
   if ((await page.getByTestId('run').textContent()) === 'Pause') await page.getByTestId('run').click();
   await page.getByRole('button', { name: 'Reset' }).click();
   const before = await state(page);
@@ -89,7 +126,7 @@ test('walks a virtual address through the page table', async ({ page }) => {
 });
 
 test('a breakpoint stops the run', async ({ page }) => {
-  await open(page);
+  await open(page, { program: 'traps' });
   if ((await page.getByTestId('run').textContent()) === 'Pause') await page.getByTestId('run').click();
   await page.getByRole('button', { name: 'Reset' }).click();
   await page.getByRole('button', { name: 'Breakpoint at 80000004' }).click();

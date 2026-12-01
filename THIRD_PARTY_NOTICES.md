@@ -42,7 +42,8 @@ they are added. Their licences are checked again when they land.
 | Playwright (`@playwright/test`), `@axe-core/playwright`, axe-core | Apache-2.0 (Playwright), MPL-2.0 (axe-core) |
 | Vendored skills in `.claude/skills/` (design-review references, ship-batch references) | MIT, licence files alongside each |
 | [RGBDS](https://rgbds.gbdev.io) 0.9.1, used once to assemble the bundled Conway's Life | MIT | not shipped and not needed to build the site |
-| [LLVM](https://llvm.org) clang and lld, to assemble riscv-tests and Glass Kernel's demo programs | Apache-2.0 with LLVM exceptions | not shipped and not needed to build the site |
+| [LLVM](https://llvm.org) clang and lld, to assemble riscv-tests and build Glass Kernel's demo programs and Glass OS | Apache-2.0 with LLVM exceptions | not shipped and not needed to build the site (the built kernel and disk image are committed) |
+| [xv6-riscv](https://github.com/mit-pdos/xv6-riscv) by Frans Kaashoek, Robert Morris and Russ Cox (MIT) | MIT, (c) 2006-2024 Frans Kaashoek, Robert Morris, Russ Cox, Massachusetts Institute of Technology (notice in `packages/kernel/os/LICENSE-xv6`) | Glass OS follows xv6's design, structure, function names and system call numbers, and parts of it (the console's line editing, the user-memory copy helpers, the pipe, the user library's `malloc`, which is Kernighan and Ritchie's) closely follow xv6's code. Its notice ships with the source, and the built kernel's disk carries nothing else of xv6 |
 
 ## Test suites and test data
 

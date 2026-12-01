@@ -4,6 +4,8 @@
 
 use crate::module::*;
 use crate::opcodes::{mem_op, num_op};
+#[allow(unused_imports)]
+use crate::prelude::*;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValidationError {
@@ -13,7 +15,7 @@ pub struct ValidationError {
     pub instr: Option<usize>,
 }
 
-type Result<T> = std::result::Result<T, ValidationError>;
+type Result<T> = core::result::Result<T, ValidationError>;
 
 fn err<T>(message: &str) -> Result<T> {
     Err(ValidationError {
@@ -131,7 +133,7 @@ pub fn validate(m: &Module) -> Result<()> {
             return err("start function");
         }
     }
-    let mut names = std::collections::HashSet::new();
+    let mut names = alloc::collections::BTreeSet::new();
     for e in &m.exports {
         if !names.insert(e.name.as_str()) {
             return err("duplicate export name");
@@ -510,7 +512,7 @@ mod tests {
     use super::*;
     use crate::text::parse_module_text;
 
-    fn check(src: &str) -> std::result::Result<(), String> {
+    fn check(src: &str) -> core::result::Result<(), String> {
         let m = parse_module_text(src).map_err(|e| format!("parse: {}", e.message))?;
         validate(&m).map_err(|e| e.message)
     }

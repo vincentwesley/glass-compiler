@@ -10,11 +10,25 @@
       "total": 142
     },
     {
-      "name": "Unit tests: the machine built for the browser and its demo programs",
-      "passed": 4,
+      "name": "Glass OS: known answers for every system call (systest)",
+      "passed": 46,
       "failed": 0,
       "skipped": 0,
-      "total": 4
+      "total": 46
+    },
+    {
+      "name": "Glass OS: the Pane and C examples, run as WebAssembly on Glass OS, print what their own pages do",
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0,
+      "total": 12
+    },
+    {
+      "name": "Unit tests: the machine built for the browser, its demo programs and Glass OS",
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "total": 6
     }
   ],
   "results": [
@@ -729,5 +743,243 @@
       "name": "wfi",
       "outcome": "pass"
     }
-  ]
+  ],
+  "os": {
+    "systest": [
+      {
+        "name": "getpid is a pid",
+        "outcome": "pass"
+      },
+      {
+        "name": "fork, then wait returns the child",
+        "outcome": "pass"
+      },
+      {
+        "name": "exit's status reaches wait",
+        "outcome": "pass"
+      },
+      {
+        "name": "wait with no children is -1",
+        "outcome": "pass"
+      },
+      {
+        "name": "fork leaves the parent's pid",
+        "outcome": "pass"
+      },
+      {
+        "name": "pipe",
+        "outcome": "pass"
+      },
+      {
+        "name": "write to a pipe",
+        "outcome": "pass"
+      },
+      {
+        "name": "read from a pipe",
+        "outcome": "pass"
+      },
+      {
+        "name": "a pipe carries more than it holds",
+        "outcome": "pass"
+      },
+      {
+        "name": "read is 0 once the writer has gone",
+        "outcome": "pass"
+      },
+      {
+        "name": "close",
+        "outcome": "pass"
+      },
+      {
+        "name": "close twice is -1",
+        "outcome": "pass"
+      },
+      {
+        "name": "open with O_CREATE",
+        "outcome": "pass"
+      },
+      {
+        "name": "write 10000 bytes (three blocks)",
+        "outcome": "pass"
+      },
+      {
+        "name": "fstat",
+        "outcome": "pass"
+      },
+      {
+        "name": "dup",
+        "outcome": "pass"
+      },
+      {
+        "name": "read it back",
+        "outcome": "pass"
+      },
+      {
+        "name": "read at the end is 0",
+        "outcome": "pass"
+      },
+      {
+        "name": "write to a read-only file is -1",
+        "outcome": "pass"
+      },
+      {
+        "name": "dup shares the offset",
+        "outcome": "pass"
+      },
+      {
+        "name": "O_TRUNC empties a file",
+        "outcome": "pass"
+      },
+      {
+        "name": "unlink",
+        "outcome": "pass"
+      },
+      {
+        "name": "an unlinked file is gone",
+        "outcome": "pass"
+      },
+      {
+        "name": "unlink twice is -1",
+        "outcome": "pass"
+      },
+      {
+        "name": "open a missing file is -1",
+        "outcome": "pass"
+      },
+      {
+        "name": "the directory can't be written",
+        "outcome": "pass"
+      },
+      {
+        "name": "sbrk returns the old end",
+        "outcome": "pass"
+      },
+      {
+        "name": "sbrk grows the heap",
+        "outcome": "pass"
+      },
+      {
+        "name": "sbrk shrinks it",
+        "outcome": "pass"
+      },
+      {
+        "name": "too much is -1",
+        "outcome": "pass"
+      },
+      {
+        "name": "write from an unmapped address is -1",
+        "outcome": "pass"
+      },
+      {
+        "name": "a path at a bad address is -1",
+        "outcome": "pass"
+      },
+      {
+        "name": "fstat into read-only code is -1",
+        "outcome": "pass"
+      },
+      {
+        "name": "a bad file descriptor is -1",
+        "outcome": "pass"
+      },
+      {
+        "name": "exec runs a program with its arguments",
+        "outcome": "pass"
+      },
+      {
+        "name": "exec of a missing file is -1",
+        "outcome": "pass"
+      },
+      {
+        "name": "exec of a device is -1",
+        "outcome": "pass"
+      },
+      {
+        "name": "kill",
+        "outcome": "pass"
+      },
+      {
+        "name": "a killed process exits with -1",
+        "outcome": "pass"
+      },
+      {
+        "name": "kill of no process is -1",
+        "outcome": "pass"
+      },
+      {
+        "name": "a store to address 0 kills the program",
+        "outcome": "pass"
+      },
+      {
+        "name": "a store into code kills the program",
+        "outcome": "pass"
+      },
+      {
+        "name": "sleep",
+        "outcome": "pass"
+      },
+      {
+        "name": "uptime moves on while sleeping",
+        "outcome": "pass"
+      },
+      {
+        "name": "ps lists this process, running",
+        "outcome": "pass"
+      },
+      {
+        "name": "trace",
+        "outcome": "pass"
+      }
+    ],
+    "examples": [
+      {
+        "name": "precedence (Pane)",
+        "outcome": "pass"
+      },
+      {
+        "name": "variables (Pane)",
+        "outcome": "pass"
+      },
+      {
+        "name": "countdown (Pane)",
+        "outcome": "pass"
+      },
+      {
+        "name": "fizzbuzz (Pane)",
+        "outcome": "pass"
+      },
+      {
+        "name": "fibonacci (Pane)",
+        "outcome": "pass"
+      },
+      {
+        "name": "hello (C)",
+        "outcome": "pass"
+      },
+      {
+        "name": "fib (C)",
+        "outcome": "pass"
+      },
+      {
+        "name": "list (C)",
+        "outcome": "pass"
+      },
+      {
+        "name": "strings (C)",
+        "outcome": "pass"
+      },
+      {
+        "name": "floats (C)",
+        "outcome": "pass"
+      },
+      {
+        "name": "duff (C)",
+        "outcome": "pass"
+      },
+      {
+        "name": "qsort (C)",
+        "outcome": "pass"
+      }
+    ]
+  }
 }

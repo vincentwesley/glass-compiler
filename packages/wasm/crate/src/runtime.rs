@@ -4,8 +4,10 @@
 //! frames with their locals, label stack, program counter) so the debugger can
 //! stop after any single instruction and show exactly what the machine holds.
 
-use std::collections::HashMap;
-use std::rc::Rc;
+#[allow(unused_imports)]
+use crate::prelude::*;
+use alloc::collections::BTreeMap;
+use alloc::rc::Rc;
 
 use crate::exec::{exec_num, load, store as store_mem};
 use crate::module::*;
@@ -96,13 +98,16 @@ impl ExternVal {
 }
 
 /// A module after instantiation: its index spaces mapped to store addresses.
+/// A module's exports by name.
+pub type Exports = BTreeMap<String, ExternVal>;
+
 pub struct ModuleInst {
     pub types: Vec<FuncType>,
     pub funcs: Vec<u32>,
     pub tables: Vec<u32>,
     pub memories: Vec<u32>,
     pub globals: Vec<u32>,
-    pub exports: HashMap<String, ExternVal>,
+    pub exports: BTreeMap<String, ExternVal>,
 }
 
 #[derive(Default)]
@@ -117,6 +122,9 @@ pub struct Store {
     pub pending: Vec<u8>,
     /// Set when a C program calls `exit` (see c_host.rs).
     pub exit_code: Option<i32>,
+    /// When set, program output goes here as it is written, instead of into
+    /// `output` and `pending` (Glass Kernel's `wasm` program writes it to the UART).
+    pub echo: Option<fn(&[u8])>,
 }
 
 /// `pages` of zeroed memory, or None if it doesn't fit in this machine's address space.
@@ -211,7 +219,7 @@ impl Store {
             tables: Vec::new(),
             memories: Vec::new(),
             globals: Vec::new(),
-            exports: HashMap::new(),
+            exports: BTreeMap::new(),
         };
         let bad = |what: &str| {
             Err(InstantiateError::Unlinkable(format!(

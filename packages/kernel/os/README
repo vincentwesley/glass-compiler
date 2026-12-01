@@ -1,0 +1,22 @@
+Glass OS
+========
+
+A small Unix-like teaching kernel in the spirit of MIT's xv6, written in C
+for the Glass Kernel machine: processes and a round-robin scheduler,
+an address space (Sv32 page tables) per process, system calls, a file
+system on the disk, pipes, and this shell on the UART.
+
+Try:
+  ls                 the files on the disk
+  ps                 the processes
+  echo hi | wc       a pipe between two programs
+  echo hi > note     a new file; then cat note, rm note
+  hello.c            a C program from Small C's page ... cat hello.c
+  hello              ... run as WebAssembly: Glass Wasm, compiled for
+                     this machine, interprets it (that is the wasm program)
+  fizzbuzz           a Pane program from Glass Compiler's page, the same way
+  strace hello       every system call a program makes
+  systest            the known-answer tests for every system call
+  halt               power off
+
+Control-C stops what is running; Control-D ends a program's input.

@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { Disk } from '../../src/disk';
 import { Machine, Stop } from '../../src/machine';
+import { readProcs, regions } from '../../src/os';
 import { causeName, pteFlags } from '../../src/riscv';
 
 let m: Machine;
@@ -65,5 +67,55 @@ describe('the machine built for the browser', () => {
 
   it('refuses what is not a RISC-V program', () => {
     expect(m.load(new Uint8Array([1, 2, 3]))).toMatch(/not an ELF file/);
+  });
+});
+
+describe('Glass OS in the browser build', () => {
+  const file = (name: string) => new Uint8Array(readFileSync(new URL(`../../public/os/${name}`, import.meta.url)));
+  const typeLine = (line: string) => {
+    for (const b of new TextEncoder().encode(line + '\n')) m.key(b);
+  };
+  const untilIdle = () => {
+    let s: Stop;
+    let n = 0;
+    do {
+      s = m.run(200_000);
+      n++;
+    } while (s === Stop.Done && n < 500);
+    return s;
+  };
+
+  it('boots to the shell, and the page reads its process table and disk', () => {
+    expect(m.loadOs(file('kernel.elf'), file('disk.img'))).toBeNull();
+    expect(untilIdle()).toBe(Stop.Idle);
+    expect(m.uart(0)).toMatch(/Glass OS is booting[^]*\$ $/);
+    const procs = readProcs(m, new Map(m.symbols()));
+    expect(procs.map((p) => [p.pid, p.name, p.state])).toEqual([
+      [1, 'init', 'sleeping'],
+      [2, 'sh', 'sleeping'],
+    ]);
+    expect(procs[0]!.waiting).toBe('for a child to exit (wait)');
+    expect(procs[1]!.waiting).toBe('for a line from the console');
+    expect(procs[1]!.ppid).toBe(1);
+    // The shell's address space: code, data, the stack (with a guard page below it).
+    const r = regions(m, procs[1]!);
+    expect(r[0]).toMatchObject({ from: 0x1000, perm: 'r-x', what: 'code' });
+    expect(r.find((x) => x.what === 'stack')).toMatchObject({ perm: 'rw-', pages: 16 });
+    const d = new Disk((b) => m.disk(b));
+    expect(d.superblock()).toMatchObject({ size: 2048 });
+    const names = d.list().map((e) => e.name);
+    expect(names).toEqual(expect.arrayContaining(['console', 'sh', 'wasm', 'fizzbuzz.wasm', 'fizzbuzz.pane', 'hello.c', 'README']));
+    expect(new TextDecoder().decode(d.file('README')!)).toContain('Glass OS');
+  });
+
+  it('runs a command, and a new file appears on the disk', () => {
+    typeLine('echo seen through glass > note');
+    expect(untilIdle()).toBe(Stop.Idle);
+    const d = new Disk((b) => m.disk(b));
+    expect(new TextDecoder().decode(d.file('note')!)).toBe('seen through glass\n');
+    const before = m.uart(0).length;
+    typeLine('fizzbuzz');
+    expect(untilIdle()).toBe(Stop.Idle);
+    expect(m.uart(before)).toContain('\n13\n14\nFizzBuzz\n$ ');
   });
 });

@@ -2,6 +2,8 @@
 
 use crate::float::*;
 use crate::module::Value::{self, F32, F64, I32, I64};
+#[allow(unused_imports)]
+use crate::prelude::*;
 use crate::runtime::Trap;
 
 fn trap(m: &str) -> Trap {
@@ -209,10 +211,10 @@ pub fn exec_num(s: &mut Vec<Value>, op: u8) -> Result<(), Trap> {
         // f32
         0x8b => F32(pop!(s, F32) & 0x7fff_ffff),
         0x8c => F32(pop!(s, F32) ^ 0x8000_0000),
-        0x8d => F32(unary32(pop!(s, F32), f32::ceil)),
-        0x8e => F32(unary32(pop!(s, F32), f32::floor)),
-        0x8f => F32(unary32(pop!(s, F32), f32::trunc)),
-        0x90 => F32(unary32(pop!(s, F32), f32::round_ties_even)),
+        0x8d => F32(unary32(pop!(s, F32), crate::fmath::ceil32)),
+        0x8e => F32(unary32(pop!(s, F32), crate::fmath::floor32)),
+        0x8f => F32(unary32(pop!(s, F32), crate::fmath::trunc32)),
+        0x90 => F32(unary32(pop!(s, F32), crate::fmath::nearest32)),
         0x91 => F32(sqrt32(pop!(s, F32))),
         0x92..=0x98 => {
             let y = pop!(s, F32);
@@ -230,10 +232,10 @@ pub fn exec_num(s: &mut Vec<Value>, op: u8) -> Result<(), Trap> {
         // f64
         0x99 => F64(pop!(s, F64) & 0x7fff_ffff_ffff_ffff),
         0x9a => F64(pop!(s, F64) ^ 0x8000_0000_0000_0000),
-        0x9b => F64(unary64(pop!(s, F64), f64::ceil)),
-        0x9c => F64(unary64(pop!(s, F64), f64::floor)),
-        0x9d => F64(unary64(pop!(s, F64), f64::trunc)),
-        0x9e => F64(unary64(pop!(s, F64), f64::round_ties_even)),
+        0x9b => F64(unary64(pop!(s, F64), crate::fmath::ceil64)),
+        0x9c => F64(unary64(pop!(s, F64), crate::fmath::floor64)),
+        0x9d => F64(unary64(pop!(s, F64), crate::fmath::trunc64)),
+        0x9e => F64(unary64(pop!(s, F64), crate::fmath::nearest64)),
         0x9f => F64(sqrt64(pop!(s, F64))),
         0xa0..=0xa6 => {
             let y = pop!(s, F64);
@@ -281,7 +283,7 @@ pub fn exec_num(s: &mut Vec<Value>, op: u8) -> Result<(), Trap> {
 }
 
 /// The bytes a memory access touches, or the trap if they're out of bounds.
-fn range(len: usize, addr: i32, offset: u32, n: usize) -> Result<std::ops::Range<usize>, Trap> {
+fn range(len: usize, addr: i32, offset: u32, n: usize) -> Result<core::ops::Range<usize>, Trap> {
     let ea = addr as u32 as u64 + offset as u64;
     if ea + n as u64 > len as u64 {
         return Err(trap("out of bounds memory access"));

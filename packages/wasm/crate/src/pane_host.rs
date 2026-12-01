@@ -13,12 +13,12 @@
 //! Glass Compiler's own JavaScript host (`packages/compiler/src/lang/wasm/host.ts`)
 //! implements the same five, and the tests check both against its bytecode VM.
 
-use std::collections::HashMap;
-use std::rc::Rc;
+#[allow(unused_imports)]
+use crate::prelude::*;
+use alloc::rc::Rc;
 
 use crate::module::*;
-use crate::runtime::{ExternVal, HostFn, Store, Trap};
-use crate::spec::Runner;
+use crate::runtime::{Exports, ExternVal, HostFn, Store, Trap};
 
 pub const MODULE: &str = "pane";
 /// The longest text `format_number` writes ("-1.23456789012e-308" is 19 bytes).
@@ -35,7 +35,16 @@ fn text(store: &Store, mem: u32, ptr: i32, len: i32) -> Result<String, Trap> {
 
 /// Registers the `pane` host for `module` if it imports from it, creating the
 /// memory it asks for.
-pub fn install(runner: &mut Runner, module: &Module) -> Result<(), String> {
+#[cfg(feature = "std")]
+pub fn install(runner: &mut crate::spec::Runner, module: &Module) -> Result<(), String> {
+    if let Some(exports) = exports(&mut runner.store, module)? {
+        runner.register_host(MODULE, exports);
+    }
+    Ok(())
+}
+
+/// The `pane` host's memory and functions, added to `store`, if `module` imports from it.
+pub fn exports(store: &mut Store, module: &Module) -> Result<Option<Exports>, String> {
     let wanted = module.imports.iter().filter(|i| i.module == MODULE);
     let mut limits = None;
     for imp in wanted {
@@ -44,13 +53,12 @@ pub fn install(runner: &mut Runner, module: &Module) -> Result<(), String> {
         }
     }
     if !module.imports.iter().any(|i| i.module == MODULE) {
-        return Ok(());
+        return Ok(None);
     }
-    let store = &mut runner.store;
     let mem = store
         .add_memory(limits.unwrap_or(Limits { min: 1, max: None }))
         .map_err(|t| t.0)?;
-    let mut exports = HashMap::new();
+    let mut exports = Exports::new();
     exports.insert("memory".to_string(), ExternVal::Memory(mem));
     let mut func = |name: &str, params: Vec<ValType>, results: Vec<ValType>, f: HostFn| {
         let a = store.add_host_func(&format!("{MODULE}.{name}"), FuncType { params, results }, f);
@@ -66,7 +74,13 @@ pub fn install(runner: &mut Runner, module: &Module) -> Result<(), String> {
                 unreachable!()
             };
             let line = text(s, mem, p, l)?;
-            s.output.push(line);
+            match s.echo {
+                Some(echo) => {
+                    echo(line.as_bytes());
+                    echo(b"\n");
+                }
+                None => s.output.push(line),
+            }
             Ok(vec![])
         }),
     );
@@ -113,6 +127,5 @@ pub fn install(runner: &mut Runner, module: &Module) -> Result<(), String> {
             )])
         }),
     );
-    runner.register_host(MODULE, exports);
-    Ok(())
+    Ok(Some(exports))
 }

@@ -2,6 +2,8 @@
 //! `inf`, `nan:0x…`) with correct rounding, NaN propagation, min/max with
 //! signed zeros, ties-to-even rounding and trapping conversions.
 
+#[allow(unused_imports)]
+use crate::prelude::*;
 pub const F32_QUIET: u32 = 0x0040_0000;
 pub const F64_QUIET: u64 = 0x0008_0000_0000_0000;
 pub const F32_CANON: u32 = 0x7fc0_0000;
@@ -406,7 +408,7 @@ pub fn sqrt32(bits: u32) -> u32 {
     if v.is_nan() {
         bits | F32_QUIET
     } else {
-        let r = v.sqrt();
+        let r = crate::fmath::sqrt32(v);
         if r.is_nan() {
             F32_CANON
         } else {
@@ -419,7 +421,7 @@ pub fn sqrt64(bits: u64) -> u64 {
     if v.is_nan() {
         bits | F64_QUIET
     } else {
-        let r = v.sqrt();
+        let r = crate::fmath::sqrt64(v);
         if r.is_nan() {
             F64_CANON
         } else {
@@ -464,7 +466,7 @@ fn trunc_checked(v: f64, lo_inclusive: f64, hi_exclusive: f64) -> Result<f64, Tr
     if v.is_nan() {
         return Err(TruncError::Invalid);
     }
-    let t = v.trunc();
+    let t = crate::fmath::trunc64(v);
     if t >= lo_inclusive && t < hi_exclusive {
         Ok(t)
     } else {

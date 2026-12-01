@@ -63,7 +63,10 @@ Anything that needs the owner goes in `docs/NEEDS-VIN.md`.
   its ELF loader, `riscv-tests/` the test submodule (with nested `env`; test
   time only), `programs/` the demo programs in assembly, assembled into
   `public/programs/` by `npm run programs -w @glass/kernel` (needs clang and
-  lld). `npm run grade -w @glass/kernel` grades it.
+  lld). `npm run grade -w @glass/kernel` grades it. `os/` is Glass OS (the
+  kernel and programs in C, `os/wasm` Glass Wasm for RISC-V), built into the
+  committed `public/os/` by `node packages/kernel/scripts/build-os.mjs` (needs
+  clang, lld and `rustup target add riscv32im-unknown-none-elf`).
 - `packages/hub/`: the series site, rendered from data at build time.
 - `scripts/`: site assembly, site checks, the static server and the results
   recorder.

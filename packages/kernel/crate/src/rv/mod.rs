@@ -3,18 +3,31 @@
 //! RAM at 0x8000_0000, a CLINT (timer and software interrupts) at 0x0200_0000,
 //! a UART at 0x1000_0000 and a power switch at 0x0010_0000 (write 0x5555 to
 //! power off; 0x3333 | code << 16 to power off with a failure code), as on
-//! QEMU's `virt` board.
+//! QEMU's `virt` board, and a disk controller at 0x1000_1000.
+//!
+//! Two simplifications against real hardware, both for the sake of a kernel
+//! that is short enough to read: the UART's receive interrupt arrives directly
+//! as the supervisor external interrupt (SEIP), with no interrupt controller in
+//! between, and the disk moves a whole 4 KiB block to or from RAM the moment it
+//! is asked (real disks take time and interrupt when done).
+//!
+//! The disk's registers: BLOCK (+0x0), ADDR (+0x4, a physical address), CMD
+//! (+0x8: write 1 to read BLOCK into RAM at ADDR, 2 to write it out), STATUS
+//! (+0xC: 0 done, 1 no such block or address) and BLOCKS (+0x10, the disk's size).
 //!
 //! Every step is one instruction (or one trap). Traps, page walks and memory
 //! accesses are recorded for the page, which shows them as they happen.
 
 pub mod disasm;
+pub mod paged;
 pub mod session;
 
 pub const RAM_BASE: u32 = 0x8000_0000;
 pub const CLINT_BASE: u32 = 0x0200_0000;
 pub const UART_BASE: u32 = 0x1000_0000;
 pub const POWER_BASE: u32 = 0x0010_0000;
+pub const DISK_BASE: u32 = 0x1000_1000;
+pub const BLOCK: usize = 4096;
 
 /// misa: RV32 with A, I, M, S and U.
 pub const MISA: u32 = (1 << 30) | (1 << 0) | (1 << 8) | (1 << 12) | (1 << 18) | (1 << 20);
@@ -116,7 +129,14 @@ pub struct Machine {
     pub stval: u32,
     pub scounteren: u32,
     pub satp: u32,
-    pub ram: Vec<u8>,
+    pub ram: paged::Paged,
+    /// The disk: 4 KiB blocks, read and written whole by the disk controller.
+    pub disk: paged::Paged,
+    disk_block: u32,
+    disk_addr: u32,
+    disk_status: u32,
+    /// The UART's interrupt enable register: bit 0 asks for an interrupt when a byte arrives.
+    pub uart_ier: u8,
     pub mtime: u64,
     pub mtimecmp: u64,
     msip: bool,
@@ -169,7 +189,12 @@ impl Machine {
             stval: 0,
             scounteren: 0,
             satp: 0,
-            ram: vec![0; ram_size],
+            ram: paged::Paged::new(ram_size),
+            disk: paged::Paged::default(),
+            disk_block: 0,
+            disk_addr: 0,
+            disk_status: 0,
+            uart_ier: 0,
             mtime: 0,
             mtimecmp: u64::MAX,
             msip: false,
@@ -203,8 +228,9 @@ impl Machine {
                     end - off
                 ));
             }
-            self.ram[off..off + s.data.len()].copy_from_slice(&s.data);
-            self.ram[off + s.data.len()..end].fill(0);
+            self.ram.bytes[off..off + s.data.len()].copy_from_slice(&s.data);
+            self.ram.bytes[off + s.data.len()..end].fill(0);
+            self.ram.mark(off, end - off);
         }
         self.pc = e.entry;
         self.tohost_addr = e.symbol("tohost");
@@ -220,7 +246,41 @@ impl Machine {
         if self.msip {
             v |= MSIP;
         }
+        if self.uart_ier & 1 != 0 && !self.uart_in.is_empty() {
+            v |= SEIP;
+        }
         v
+    }
+
+    /// Gives the machine a disk with these contents (padded to whole blocks).
+    pub fn set_disk(&mut self, mut data: Vec<u8>) {
+        data.resize(data.len().div_ceil(BLOCK) * BLOCK, 0);
+        self.disk = paged::Paged::new(data.len());
+        self.disk.bytes = data;
+    }
+
+    /// Runs a disk command: copies one block between the disk and RAM.
+    fn disk_command(&mut self, cmd: u32) {
+        let at = self.disk_block as usize * BLOCK;
+        let ram = self.disk_addr.wrapping_sub(RAM_BASE) as usize;
+        let ok = self.disk_addr >= RAM_BASE
+            && at + BLOCK <= self.disk.len()
+            && ram + BLOCK <= self.ram.len();
+        self.disk_status = match (ok, cmd) {
+            (true, 1) => {
+                let block = &self.disk.bytes[at..at + BLOCK];
+                self.ram.bytes[ram..ram + BLOCK].copy_from_slice(block);
+                self.ram.mark(ram, BLOCK);
+                0
+            }
+            (true, 2) => {
+                let page = &self.ram.bytes[ram..ram + BLOCK];
+                self.disk.bytes[at..at + BLOCK].copy_from_slice(page);
+                self.disk.mark(at, BLOCK);
+                0
+            }
+            _ => 1,
+        };
     }
 
     // ------------------------------------------------------------ physical memory
@@ -233,7 +293,7 @@ impl Machine {
             }
             let mut v = 0u32;
             for i in 0..size as usize {
-                v |= (self.ram[o + i] as u32) << (8 * i);
+                v |= (self.ram.bytes[o + i] as u32) << (8 * i);
             }
             return Some(v);
         }
@@ -251,7 +311,17 @@ impl Machine {
         if (UART_BASE..UART_BASE + 8).contains(&pa) {
             return Some(match pa - UART_BASE {
                 0 => self.uart_in.pop_front().unwrap_or(0) as u32,
+                1 => self.uart_ier as u32,
                 5 => 0x60 | (!self.uart_in.is_empty()) as u32, // transmitter empty; data ready
+                _ => 0,
+            });
+        }
+        if (DISK_BASE..DISK_BASE + 0x14).contains(&pa) {
+            return Some(match pa - DISK_BASE {
+                0 => self.disk_block,
+                4 => self.disk_addr,
+                0xC => self.disk_status,
+                0x10 => (self.disk.len() / BLOCK) as u32,
                 _ => 0,
             });
         }
@@ -265,8 +335,9 @@ impl Machine {
                 return false;
             }
             for i in 0..size as usize {
-                self.ram[o + i] = (v >> (8 * i)) as u8;
+                self.ram.bytes[o + i] = (v >> (8 * i)) as u8;
             }
+            self.ram.mark(o, size as usize);
             if let Some(t) = self.tohost_addr {
                 // The 64-bit tohost word is written as two halves, in either order, so
                 // the host looks at it a little later, as a real host polls it.
@@ -300,8 +371,19 @@ impl Machine {
             return true;
         }
         if (UART_BASE..UART_BASE + 8).contains(&pa) {
-            if pa == UART_BASE {
-                self.uart_out.push(v as u8);
+            match pa - UART_BASE {
+                0 => self.uart_out.push(v as u8),
+                1 => self.uart_ier = v as u8 & 0xF,
+                _ => {}
+            }
+            return true;
+        }
+        if (DISK_BASE..DISK_BASE + 0x14).contains(&pa) {
+            match pa - DISK_BASE {
+                0 => self.disk_block = v,
+                4 => self.disk_addr = v,
+                8 => self.disk_command(v),
+                _ => {}
             }
             return true;
         }
@@ -311,14 +393,16 @@ impl Machine {
     fn ram_u64(&self, pa: u32) -> u64 {
         let o = pa.wrapping_sub(RAM_BASE) as usize;
         self.ram
+            .bytes
             .get(o..o + 8)
             .map_or(0, |b| u64::from_le_bytes(b.try_into().unwrap()))
     }
 
     fn set_ram_u64(&mut self, pa: u32, v: u64) {
         let o = pa.wrapping_sub(RAM_BASE) as usize;
-        if let Some(b) = self.ram.get_mut(o..o + 8) {
+        if let Some(b) = self.ram.bytes.get_mut(o..o + 8) {
             b.copy_from_slice(&v.to_le_bytes());
+            self.ram.mark(o, 8);
         }
     }
 
@@ -342,7 +426,7 @@ impl Machine {
                 let (buf, len) = (self.ram_u64(p + 16) as u32, self.ram_u64(p + 24) as u32);
                 for k in 0..len.min(4096) {
                     let o = buf.wrapping_add(k).wrapping_sub(RAM_BASE) as usize;
-                    if let Some(&b) = self.ram.get(o) {
+                    if let Some(&b) = self.ram.bytes.get(o) {
                         self.uart_out.push(b);
                     }
                 }
@@ -460,6 +544,7 @@ impl Machine {
     fn ram_word(&self, pa: u32) -> Option<u32> {
         let o = pa.checked_sub(RAM_BASE)? as usize;
         self.ram
+            .bytes
             .get(o..o + 4)
             .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
     }
@@ -504,7 +589,10 @@ impl Machine {
     pub fn peek(&self, va: u32, a: Access) -> Option<u8> {
         let prv = self.effective_prv(a);
         let pa = self.walk(va, a, prv).0.ok()?;
-        self.ram.get(pa.checked_sub(RAM_BASE)? as usize).copied()
+        self.ram
+            .bytes
+            .get(pa.checked_sub(RAM_BASE)? as usize)
+            .copied()
     }
 
     /// An instruction word as the hart would fetch it now, changing nothing.
@@ -1044,10 +1132,20 @@ impl Machine {
             return illegal;
         };
         if writes {
+            // The privileged spec: a read-modify-write of mip (or sip) sees only the
+            // software-written SEIP bit, not the device's interrupt line, so setting
+            // another bit never latches a UART interrupt on for good.
+            let base = match csr {
+                0x344 | 0x144 => {
+                    (old & !SEIP)
+                        | (self.mip_sw & SEIP & if csr == 0x144 { self.mideleg } else { !0 })
+                }
+                _ => old,
+            };
             let v = match f3 & 3 {
                 1 => src,
-                2 => old | src,
-                _ => old & !src,
+                2 => base | src,
+                _ => base & !src,
             };
             if !self.csr_write(csr, v) {
                 return illegal;
@@ -1070,7 +1168,7 @@ mod tests {
     fn run(words: &[u32], steps: usize) -> Machine {
         let mut m = Machine::new(1 << 16);
         for (k, w) in words.iter().enumerate() {
-            m.ram[k * 4..k * 4 + 4].copy_from_slice(&w.to_le_bytes());
+            m.ram.write(k * 4, &w.to_le_bytes());
         }
         for _ in 0..steps {
             m.step();
@@ -1100,13 +1198,27 @@ mod tests {
     }
 
     #[test]
+    fn csrs_mip_does_not_latch_the_uart_interrupt() {
+        // M: csrs mip, t0 (t0 = STIP) while the UART has a byte waiting.
+        let mut m = Machine::new(1 << 16);
+        m.uart_ier = 1;
+        m.uart_in.push_back(b'x');
+        m.x[5] = STIP;
+        m.ram.write(0, &0x3442_a073u32.to_le_bytes());
+        m.step();
+        m.uart_in.clear();
+        assert_eq!(m.mip() & SEIP, 0);
+        assert_ne!(m.mip() & STIP, 0);
+    }
+
+    #[test]
     fn sv32_translation_and_faults() {
         let mut m = Machine::new(1 << 20);
         // Root table at RAM+0x1000; a 4 MiB superpage mapping VA 0x4000_0000 to RAM, readable only.
         let root = RAM_BASE + 0x1000;
         let pte = ((RAM_BASE >> 12) << 10) | 0b0001_0011; // V R U
         let at = (root - RAM_BASE) as usize + (0x4000_0000u32 >> 22) as usize * 4;
-        m.ram[at..at + 4].copy_from_slice(&pte.to_le_bytes());
+        m.ram.write(at, &pte.to_le_bytes());
         m.satp = (1 << 31) | (root >> 12);
         m.prv = PRV_U;
         assert_eq!(
@@ -1116,7 +1228,7 @@ mod tests {
         assert_eq!(m.translate(0x4000_1234, Access::Store), Err(STORE_PAGE));
         assert_eq!(m.translate(0x5000_0000, Access::Load), Err(LOAD_PAGE));
         // The accessed bit was set.
-        let now = u32::from_le_bytes(m.ram[at..at + 4].try_into().unwrap());
+        let now = u32::from_le_bytes(m.ram.bytes[at..at + 4].try_into().unwrap());
         assert_eq!(now & 0x40, 0x40);
     }
 }
