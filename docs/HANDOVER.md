@@ -15,8 +15,9 @@ robustness pass) is in `packages/compiler/docs/`.
 | M3 | Pane → Wasm backend, "Open in Glass Wasm" | **Done** (2026-11-26) |
 | M4 | Small C | **Done** (2026-11-26) |
 | M5a | Glass Console: CHIP-8 | **Done** (2026-12-01) |
-| M5b | Glass Console: Game Boy | Next |
-| M6–M8 | Glass Kernel, Language Tools, JIT | Planned |
+| M5b | Glass Console: Game Boy | **Done** (2026-12-01) |
+| M6 | Glass Kernel | Next |
+| M7–M8 | Language Tools, JIT | Planned |
 
 ## M1: what changed
 
@@ -163,6 +164,31 @@ robustness pass) is in `packages/compiler/docs/`.
 - **Glass Wasm:** after a C program exits, the status no longer shows a "next"
   instruction (found while checking Small C live).
 
+## M5b: Glass Console, the Game Boy
+
+- **The machine** (`crate/src/gb/`): the SM83 CPU with every opcode, a bus where
+  each access is a cycle, the timer, OAM DMA with bus conflicts, a line-at-a-time
+  picture processor that records each pixel's origin, four-channel sound,
+  joypad, serial, and MBC1/2/3/5. No boot ROM (S24).
+- **Grade:** 109 of 126 graded tests from the pinned c-sp/gameboy-test-roms v7.0
+  (downloaded at test time, never shipped): all Blargg CPU, timing and memory
+  tests, halt_bug, 9 / 12 dmg_sound, dmg-acid2, and 80 / 94 Mooneye DMG tests.
+  The failures are listed on the page (S25).
+- **Page** at `/glass-compiler/console/gameboy/`: screen with click-a-pixel
+  (layer, tile, sprite, colour), buttons and keyboard, run/step/frame and exact
+  step back, the next instructions, CPU and timer, picture processor settings,
+  the tile viewer and sprites, memory, the four sound channels (muted until
+  switched on, each mutable), and the grade (rendered at build time).
+- **Cartridges:** Conway's Life (NovaSquirrel, zlib, built from source with a
+  mechanical syntax update) and dmg-acid2 (Matt Currie, MIT).
+
+## Verification for M5b (local, 2026-12-01)
+
+- 14 crate tests, 38 console unit tests, the CHIP-8 grade 9 / 9 and the Game Boy
+  grade 109 / 126 recorded in `results.json`.
+- e2e: Glass Console 32 pass across both pages (3 skipped: the screenshot
+  generators).
+
 ## Verification for M5a (local, 2026-12-01)
 
 - `cargo fmt`, `cargo clippy -D warnings` (native and wasm32) and 8 crate tests
@@ -252,15 +278,20 @@ robustness pass) is in `packages/compiler/docs/`.
 - Small C at `/glass-compiler/small-c/`: c-testsuite 220 / 220 on two engines.
   Verified live after the deploy: it runs, shows its grade, and opens in Glass
   Wasm with exit status 0.
-- Glass Console (CHIP-8) at `/glass-compiler/console/`: 9 / 9 graded test ROMs.
+- Glass Console at `/glass-compiler/console/`: the CHIP-8 (9 / 9 graded test
+  ROMs) and the Game Boy at `/console/gameboy/` (109 / 126).
 - Series monorepo with glass-ui, the hub, per-package CI and the deploy of the
   assembled site.
 - Research, plan, decisions, acceptance checks, notices and owner steps written.
 
 ## Not done, and why
 
-- The Game Boy (M5b) is next. Glass Kernel, Language Tools and the JIT are not
-  started; they follow in order (PLAN.md).
+- Glass Kernel (M6) is next. Language Tools and the JIT are not started; they
+  follow in order (PLAN.md).
+- The Game Boy misses 17 graded tests: mode 3 timing to the dot (8 Mooneye PPU
+  tests), the exact power-on DIV and I/O state (3), a rapid timer toggle, the
+  MBC1 multicart, three dmg_sound wave-RAM tests, and nothing else. No Game Boy
+  Color, no link cable, no MBC3 clock.
 - Glass Console runs CHIP-8 only: SUPER-CHIP and XO-CHIP (and so the scrolling
   test) are out of scope.
 - Small C leaves out threads and atomics, `_Complex`, `setjmp`, wide-character

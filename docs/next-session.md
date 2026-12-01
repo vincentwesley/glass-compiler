@@ -31,27 +31,30 @@
 
 ## Current state
 
-- **M1 to M4, and M5a, are done.**
+- **M1 to M5 are done.**
   - Glass Compiler (`/glass-compiler/`) compiles Pane to bytecode and WebAssembly.
   - Glass Wasm (`/glass-compiler/wasm/`) passes the WebAssembly 1.0 testsuite and
     debugs compiled Pane and C.
   - Small C (`/glass-compiler/small-c/`) compiles C to WebAssembly; c-testsuite
     220 / 220 on Node and on Glass Wasm.
   - The hub is at `/glass-compiler/series/`.
-- **M5a is done:** Glass Console's CHIP-8 machine at `/glass-compiler/console/`,
-  9 / 9 graded tests of Timendus's suite.
-- Next is **M5b, the Game Boy** (PLAN.md), in the same crate and page:
-  1. Test ROMs: Blargg's (`retrio/gb-test-roms`, no licence: test time only, as
-     a submodule) and Mooneye (`Gekkio/mooneye-test-suite`, MIT, but it ships
-     sources only: built binaries come from `c-sp/gameboy-test-roms` releases;
-     check that collection's terms). Blargg's ROMs report over the serial port
-     and on screen; Mooneye's pass by putting Fibonacci numbers in B, C, D, E, H, L.
-  2. CPU (SM83) first, graded by Blargg's `cpu_instrs` (11 sub-tests) and
-     `instr_timing`; then timers and interrupts; then the PPU (tiles, sprites,
-     a tile viewer and click-a-pixel); then the APU's four channels (muted by
-     default).
-  3. Bundle only freely licensed homebrew (check each licence; for example games
-     with an explicit open licence), credited like the CHIP-8 programs.
+- **M5 is done:** Glass Console's CHIP-8 (`/console/`, 9 / 9) and Game Boy
+  (`/console/gameboy/`, 109 / 126 graded test ROMs).
+- Next is **M6, Glass Kernel** (PLAN.md): a tiny teaching OS on a simulated
+  RISC-V machine, in Rust compiled to WebAssembly.
+  1. Research first (RESEARCH.md §4: xv6-riscv, the RISC-V specs, riscv-tests).
+     Decide RV32 or RV64 (PLAN says RV32 with Sv32) and record it.
+  2. The machine: an RV32IMA hart with M/S/U modes, CSRs, traps, a CLINT timer,
+     a UART and a simple block device. Grade the CPU with riscv-tests (check
+     their licence: BSD-style) as a pinned submodule.
+  3. The kernel: boot, a scheduler, Sv32 page tables and faults, system calls,
+     a small file system. Known-answer tests for each system call.
+  4. Run Small C programs on it (Small C's `c` host becomes system calls), and
+     add the "follow this program" view.
+  5. A page with the harts, page tables, processes and the file system on show.
+- Possible Game Boy follow-ups (not blocking): mode 3 length from scroll and
+  sprites (8 Mooneye PPU tests), the power-on state of DIV and I/O, wave RAM
+  access while channel 3 plays.
 - Reusable pieces: `@glass/ui` (stepper, highlighter, tour, panels), the
   `record-results.mjs` pattern, `check-site` rules, and the c-testsuite runner as a
   model for a ROM runner.

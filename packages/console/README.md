@@ -1,13 +1,14 @@
 # Glass Console
 
-**A games machine you can see through.** First a CHIP-8, the 1977 virtual
-machine behind a generation of hobby games, written from scratch in Rust (no
-dependencies) and compiled to WebAssembly so it runs in your browser. Play a
-game, then pause it: every register, every byte of its 4 KiB, the instruction
-about to run, and which instruction drew each pixel on the screen. A Game Boy
-comes next.
+**A games machine you can see through**, in two parts, written from scratch in
+Rust (no dependencies) and compiled to WebAssembly so they run in your browser:
+a CHIP-8, the 1977 virtual machine behind a generation of hobby games, and the
+original 1989 Game Boy. Play, then pause: every register, the instruction about
+to run, memory, the Game Boy's tiles, sprites and sound channels, and where any
+pixel on the screen came from.
 
-**Try it:** https://vincentwesley.github.io/glass-compiler/console/
+**Try it:** the CHIP-8 at https://vincentwesley.github.io/glass-compiler/console/
+and the Game Boy at https://vincentwesley.github.io/glass-compiler/console/gameboy/
 
 ![Glass Console: Br8kout on the CHIP-8 screen, a pixel traced to the DRW instruction that drew it](../../docs/screenshots/console-desktop-dark.png)
 
@@ -23,6 +24,28 @@ for pixel**.
 the flags, the six COSMAC VIP quirks, all three keypad opcodes, and the beep
 (graded from the buzzer: SOS on its own, a tone exactly while B is held). The
 scrolling test is skipped because it needs SUPER-CHIP or XO-CHIP.
+
+## The Game Boy, graded by Blargg, Mooneye and dmg-acid2
+
+![The Game Boy: dmg-acid2's face, a pixel of its nose traced to sprite 1](../../docs/screenshots/gameboy-desktop-dark.png)
+
+The SM83 CPU, timer, picture processor, four-channel sound, OAM DMA, joypad,
+serial port and MBC1/2/3/5 cartridges. **109 of 126 graded test ROMs pass**
+(from the pinned collection c-sp/gameboy-test-roms v7.0, test time only):
+
+- **Blargg:** all of cpu_instrs, instr_timing, mem_timing and mem_timing-2,
+  halt_bug, and 9 of 12 dmg_sound (the three left read or write wave RAM while
+  it plays).
+- **dmg-acid2:** the screen equals the reference picture pixel for pixel.
+- **Mooneye (tests for the original Game Boy):** 80 of 94. Not yet: picture
+  processor timing to the dot (mode 3 is a fixed 172 dots), the exact power-on
+  state of DIV and some I/O, a rapid timer toggle, and the MBC1 multicart.
+
+On the page: click any pixel to see its layer, tile, sprite and colour; watch
+all 384 tiles and the sprites on screen; step one instruction back exactly
+(the machine replays from the frame's snapshot); mute any sound channel. The
+cartridges bundled are Conway's Life by NovaSquirrel (zlib) and dmg-acid2 by
+Matt Currie (MIT).
 
 ## What you can do
 
@@ -43,20 +66,24 @@ From the repository root, with Rust (pinned in `rust-toolchain.toml`) and Node 2
 ```sh
 git submodule update --init --depth 1     # the test suite
 cargo test -p glass-console               # unit tests
-npm run grade -w @glass/console           # the test suite against its pictures
+npm run grade -w @glass/console           # the CHIP-8 test suite against its pictures
+node scripts/grade-gb.mjs                 # the Game Boy test ROMs (downloads them once)
 npm run dev -w @glass/console             # the page at http://localhost:5173/glass-compiler/console/
 npm run test:e2e -w @glass/console        # Playwright + axe on the built site
 node scripts/record-results.mjs console   # re-record results.json
 ```
 
-The CLI runs any program headless and prints its screen:
-`cargo run --release -p glass-console -- chip8 game.ch8 --frames 300`.
+The CLI runs any program headless:
+`cargo run --release -p glass-console -- chip8 game.ch8 --frames 300` prints
+the CHIP-8 screen; `-- gb game.gb --frames 600 --screen` prints the Game Boy's
+serial output, registers and screen.
 
 ## Licence and credits
 
 MIT, copyright (c) 2026 Vin's Atelier (Vincent Wesley). Designed and built by
-Vin, Vin's Atelier. The bundled programs are CC0, by their authors (see
-`public/roms/CREDITS.txt`); the test suite is GPL-3.0 and is used at test time
-only, never shipped (see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)).
+Vin, Vin's Atelier. The bundled CHIP-8 programs are CC0, by their authors (see
+`public/roms/CREDITS.txt`); the Game Boy cartridges are zlib and MIT (see
+`public/gb/LICENSES.txt`); the test suites are used at test time only, never
+shipped (see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)).
 The logo (by @portus_workstation / @wason25_pz) and the credits-card art are all
 rights reserved; see [NOTICE.md](../../NOTICE.md). Provided as is, no warranty.

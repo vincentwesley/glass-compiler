@@ -90,11 +90,13 @@ Needs the test suite submodule (`git submodule update --init --depth 1`).
 | Check | Command | Pass means |
 | --- | --- | --- |
 | Rust format and lints | `cargo fmt --check -p glass-console && cargo clippy -p glass-console --all-targets -- -D warnings` | clean |
-| Rust unit tests | `cargo test -p glass-console` | 8 pass: arithmetic and flags, VF as an operand, the VIP quirks, drawing with collision and clipping, calls and errors, Fx0A press-and-release, exact rewind |
+| Rust unit tests | `cargo test -p glass-console` | 14 pass: CHIP-8 (arithmetic and flags, VF as an operand, the VIP quirks, drawing with collision and clipping, calls and errors, Fx0A press-and-release, exact rewind) and Game Boy (power-on state, flags and DAA, call timing, serial output, EI delay, exact rewind) |
 | **Timendus's CHIP-8 test suite** | `npm run grade -w @glass/console` | **9 of 9 graded tests pass** (logos, Corax+ opcodes, flags, quirks, the three keypad opcodes, beep), each final screen equal to the suite's reference picture pixel for pixel; 1 skipped with its reason (scrolling needs SUPER-CHIP) (DECISIONS S22) |
 | Recorded results are current | `npm run check:results` | `packages/console/results.json` matches a fresh run |
-| The machine built for the browser | `npm test -w @glass/console` | 19 pass: every bundled program runs 10 s without an error and draws, oversize programs are refused, step and pixel origin and exact rewind, errors are reported, keys reach Fx0A, the disassembler |
-| Page flows, both themes, 1440px and 375px | `npm run test:e2e -w @glass/console` | 16 pass: axe clean, no console errors, no other origins, no overflow; step and back; clicking a pixel names the instruction that drew it; keyboard and keypad; every bundled program runs; a broken program stops with its reason; quirks; the grade without JavaScript |
+| The machine built for the browser | `npm test -w @glass/console` | 38 pass (with the Game Boy's below): every bundled program runs 10 s without an error and draws, oversize programs are refused, step and pixel origin and exact rewind, errors are reported, keys reach Fx0A, the disassembler |
+| **The Game Boy's test ROMs** | `node packages/console/scripts/grade-gb.mjs` (downloads the pinned collection once) | **109 of 126 graded tests pass**: every Blargg CPU, instruction-timing and memory-timing test, halt_bug, 9 of 12 dmg_sound, dmg-acid2 pixel for pixel, and 80 of 94 Mooneye DMG tests; each failure listed with its reason (DECISIONS S25) |
+| The Game Boy built for the browser | `npm test -w @glass/console` (`gameboy.test.ts`) | both bundled cartridges run and draw, dmg-acid2's pixels trace to background, window and sprites, exact single-instruction rewind, a locked CPU is reported, sound samples and muting, the SM83 disassembler |
+| Page flows, both themes, 1440px and 375px | `npm run test:e2e -w @glass/console` | 32 pass across the CHIP-8 and Game Boy pages: axe clean, no console errors, no other origins, no overflow; step and back; clicking a pixel names the instruction that drew it; keyboard and keypad; every bundled program runs; a broken program stops with its reason; quirks; the grade without JavaScript |
 
 ## Later members
 
@@ -103,7 +105,6 @@ grading suite, the exact command, and what "pass" means.
 
 | Member | Grading suite |
 | --- | --- |
-| Glass Console (Game Boy, M5b) | the Blargg and Mooneye pass list |
 | Glass Kernel | known-answer system-call tests |
 | Language Tools | LSP request/response tests |
 | Wasm JIT | the spec testsuite plus benchmarks against the interpreter |
