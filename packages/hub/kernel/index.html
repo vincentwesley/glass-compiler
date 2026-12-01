@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'; worker-src 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="author" content="Vin, Vin's Atelier" />
+    <link rel="author" href="/humans.txt" />
+    <meta name="theme-color" content="#11150e" />
+    <title>Glass Kernel · the Glass series</title>
+    <meta name="description" content="Glass Kernel, part of the Glass series: a RISC-V computer written from scratch in Rust, with every privilege mode, trap and page-table walk on show, graded by the official riscv-tests." />
+    <link rel="canonical" href="https://vincentwesley.github.io/glass-compiler/series/kernel/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Glass Kernel · the Glass series" />
+    <meta property="og:description" content="Glass Kernel, part of the Glass series: a RISC-V computer written from scratch in Rust, with every privilege mode, trap and page-table walk on show, graded by the official riscv-tests." />
+    <meta property="og:url" content="https://vincentwesley.github.io/glass-compiler/series/kernel/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script src="/theme-init.js"></script>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body class="hub-page">
+    <a class="skip-link" href="#main">Skip to the content</a>
+    <header class="masthead">
+      <div class="brand">
+        <!-- glass:mark -->
+        <div>
+          <p class="title"><a class="title-link" href="/glass-compiler/series/">Glass</a></p>
+          <p class="tagline">Computers you can see through.</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="theme-toggle" type="button" class="btn" aria-pressed="false">
+          <span class="theme-icon" aria-hidden="true"></span><span class="theme-text">Light theme</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="main" class="hub hub-member" tabindex="-1">
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/glass-compiler/series/">The Glass series</a></li>
+          <li><span aria-current="page">Glass Kernel</span></li>
+        </ol>
+      </nav>
+
+      <section class="hub-intro" aria-labelledby="h-member">
+        <p class="pixel-label">05 · Live</p>
+        <h1 id="h-member" class="hub-lead">Glass Kernel</h1>
+        <p>
+          The machine an operating system runs on, made to be looked through: a RISC-V computer with one processor
+          core, RAM, a timer and a serial port, written from scratch in Rust and compiled to WebAssembly. Watch a
+          program move between machine, supervisor and user mode, see every trap arrive with the reason, and follow
+          any address through the page tables to its physical home. A small teaching kernel, with processes, system
+          calls and a file system, is the next part.
+        </p>
+        <p class="member-actions">
+          <a class="btn btn-primary" href="/glass-compiler/kernel/">Open Glass Kernel</a>
+          <a class="btn" href="https://github.com/vincentwesley/glass-compiler/tree/main/packages/kernel">Source and README</a>
+        </p>
+      </section>
+
+      <figure class="shot card">
+        <img
+          src="../../../docs/screenshots/kernel-desktop-dark.png"
+          alt="Glass Kernel on a desktop: the paging program's console output, the code around the program counter in user mode, the registers, the trap log and a page-table walk"
+          width="1440"
+          height="900"
+          loading="lazy"
+          decoding="async"
+        />
+      </figure>
+
+      <section class="hub-section" aria-labelledby="h-do">
+        <h2 id="h-do"><span class="pixel-label">01</span> What you can do</h2>
+        <ul class="how-list">
+          <li><strong>Run, step and step back.</strong> At 60 steps a second or flat out, one instruction at a time, and backwards to any earlier step.</li>
+          <li><strong>Watch the privilege modes.</strong> Machine, supervisor and user mode, the control registers that say where traps go, and mstatus field by field.</li>
+          <li><strong>Read every trap.</strong> System calls, illegal instructions, page faults and timer interrupts, with where they came from, where they went, and a button to jump back to each.</li>
+          <li><strong>Walk the page tables.</strong> Split any virtual address into its parts and follow it through the root table and the second-level table, or see exactly why it faults.</li>
+          <li><strong>Set breakpoints and open your own programs.</strong> Any 32-bit RISC-V ELF file (RV32IMA) runs from its entry point; it never leaves your browser.</li>
+        </ul>
+      </section>
+
+      <section class="hub-section" aria-labelledby="h-grade">
+        <h2 id="h-grade"><span class="pixel-label">02</span> How it's graded</h2>
+        <p class="hub-sub">
+          By the official riscv-tests: every RV32 test for the base instructions, multiply and divide, atomics, machine
+          mode and supervisor mode, plus the user-mode tests again under the suite's own small kernel, which pages them
+          in on demand. Each is assembled with clang and run headless, and passes when it reports 1. Recorded by
+          <code>scripts/record-results.mjs</code>.
+        </p>
+        <!-- hub:grade member="kernel" -->
+        <p class="small muted">
+          One test is skipped with its reason: physical memory protection (PMP) is not built, so every PMP register
+          reads as zero.
+        </p>
+      </section>
+
+      <section class="hub-section" aria-labelledby="h-next">
+        <h2 id="h-next"><span class="pixel-label">03</span> What is in the box</h2>
+        <p>
+          Two programs written for the page in commented RISC-V assembly: Traps (machine mode, user mode and every way
+          between them) and Paging (a tiny supervisor that maps pages on demand). Their sources are linked from the
+          page.
+        </p>
+      </section>
+    </main>
+
+    <footer class="credits">
+      <p>
+        <span class="pixel-label">The Glass series</span> · made by Vin, Vin's Atelier · MIT licence ·
+        <a href="https://github.com/vincentwesley/glass-compiler">source on GitHub</a> · fonts under the
+        <a href="../licenses/FONTS-OFL.txt">SIL Open Font License</a>
+      </p>
+      <!-- glass:credits project="Glass Kernel" -->
+    </footer>
+  </body>
+</html>

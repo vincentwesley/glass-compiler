@@ -18,7 +18,7 @@ before.
    - Edit the rule for `main`.
    - Under "Require status checks", remove "Typecheck, lint, test, build" and
      add **"Glass Compiler"**, **"glass-ui"**, **"Glass Wasm"**, **"Small C"**,
-     **"Glass Console"** and **"Hub and site"** (one per package workflow).
+     **"Glass Console"**, **"Glass Kernel"** and **"Hub and site"** (one per package workflow).
 
    Path filters mean a check only appears when its package changed, so mark them
    required only if you are happy for docs-only PRs to show them as "expected".

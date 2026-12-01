@@ -38,7 +38,7 @@ for (const file of files(root)) {
     // 'wasm-unsafe-eval' (compile WebAssembly, nothing else) is allowed; JavaScript eval is not.
     if (/'unsafe-inline'|'unsafe-eval'|https?:/.test(csp)) problems.push(`${rel}: CSP allows inline code, eval or another host`);
     // Pages that run WebAssembly: Glass Wasm, Small C, Glass Console, and Glass Compiler (it checks its Wasm back end in this browser).
-    const wasmPages = [`${SITE.base}wasm/`, `${SITE.base}small-c/`, `${SITE.base}console/`, `${SITE.base}index.html`];
+    const wasmPages = [`${SITE.base}wasm/`, `${SITE.base}small-c/`, `${SITE.base}console/`, `${SITE.base}kernel/`, `${SITE.base}index.html`];
     // Workers only where a page runs untrusted programs off the main thread (Small C's Run panel).
     const workerPages = [`${SITE.base}small-c/`];
     if (/worker-src (?!'none')/.test(csp) && !workerPages.some((p) => rel.startsWith(p))) problems.push(`${rel}: only Small C may allow workers`);

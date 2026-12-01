@@ -1,0 +1,18 @@
+[package]
+name = "glass-kernel"
+version = "0.1.0"
+description = "Glass Kernel: a RISC-V machine (RV32IMA, machine/supervisor/user modes, Sv32 paging) written from scratch to be looked through, and the small kernel that runs on it."
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "glass-kernel"
+path = "src/main.rs"
+
+[dependencies]

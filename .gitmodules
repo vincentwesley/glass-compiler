@@ -10,3 +10,7 @@
 	path = packages/console/chip8-test-suite
 	url = https://github.com/Timendus/chip8-test-suite
 	shallow = true
+[submodule "packages/kernel/riscv-tests"]
+	path = packages/kernel/riscv-tests
+	url = https://github.com/riscv-software-src/riscv-tests
+	shallow = true

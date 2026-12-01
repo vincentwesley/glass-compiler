@@ -31,33 +31,38 @@
 
 ## Current state
 
-- **M1 to M5 are done.**
+- **M1 to M5 and M6a are done.**
   - Glass Compiler (`/glass-compiler/`) compiles Pane to bytecode and WebAssembly.
   - Glass Wasm (`/glass-compiler/wasm/`) passes the WebAssembly 1.0 testsuite and
     debugs compiled Pane and C.
   - Small C (`/glass-compiler/small-c/`) compiles C to WebAssembly; c-testsuite
     220 / 220 on Node and on Glass Wasm.
+  - Glass Console's CHIP-8 (`/console/`, 9 / 9) and Game Boy
+    (`/console/gameboy/`, 109 / 126 graded test ROMs).
+  - Glass Kernel's RISC-V machine (`/kernel/`): riscv-tests 141 / 141, 1 skip.
   - The hub is at `/glass-compiler/series/`.
-- **M5 is done:** Glass Console's CHIP-8 (`/console/`, 9 / 9) and Game Boy
-  (`/console/gameboy/`, 109 / 126 graded test ROMs).
-- Next is **M6, Glass Kernel** (PLAN.md): a tiny teaching OS on a simulated
-  RISC-V machine, in Rust compiled to WebAssembly.
-  1. Research first (RESEARCH.md §4: xv6-riscv, the RISC-V specs, riscv-tests).
-     Decide RV32 or RV64 (PLAN says RV32 with Sv32) and record it.
-  2. The machine: an RV32IMA hart with M/S/U modes, CSRs, traps, a CLINT timer,
-     a UART and a simple block device. Grade the CPU with riscv-tests (check
-     their licence: BSD-style) as a pinned submodule.
-  3. The kernel: boot, a scheduler, Sv32 page tables and faults, system calls,
-     a small file system. Known-answer tests for each system call.
-  4. Run Small C programs on it (Small C's `c` host becomes system calls), and
-     add the "follow this program" view.
-  5. A page with the harts, page tables, processes and the file system on show.
+- Next is **M6b, the kernel** (PLAN.md) on the M6a machine:
+  1. Write it in C, built with clang for rv32ima (like the demo programs, and
+     committed as a reproducible ELF): boot in M, a small M-mode shim for the
+     timer, the kernel in S with Sv32 address spaces per process.
+  2. Processes and a round-robin scheduler on the timer; system calls (fork or
+     spawn, exit, wait, read, write, open, close, sbrk, getpid); a small
+     file system (in RAM first, a virtio-style or simple block device later).
+  3. A shell on the UART (the page's input box already sends keys; the machine
+     has `uart_in`). RAM will need to grow beyond 1 MiB: keep snapshot memory in
+     mind (S26: 32 full snapshots).
+  4. Small C programs as user programs: Small C targets WebAssembly, so either
+     run them under a tiny Wasm interpreter in user space, or add a RISC-V
+     backend to Small C. Decide and record it.
+  5. Known-answer tests for every system call (Rust tests that boot the kernel
+     and type at the shell), the "follow this program" view, and the page's
+     process, page-table and file panels.
+- Building riscv-tests needs clang and lld (`ld.lld`), and the submodule with
+  its nested `env` (`git submodule update --init --recursive --depth 1
+  packages/kernel/riscv-tests`).
 - Possible Game Boy follow-ups (not blocking): mode 3 length from scroll and
   sprites (8 Mooneye PPU tests), the power-on state of DIV and I/O, wave RAM
   access while channel 3 plays.
-- Reusable pieces: `@glass/ui` (stepper, highlighter, tour, panels), the
-  `record-results.mjs` pattern, `check-site` rules, and the c-testsuite runner as a
-  model for a ROM runner.
 
 ## Known gaps
 

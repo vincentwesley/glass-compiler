@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'; worker-src 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="author" content="Vin, Vin's Atelier" />
+    <link rel="author" href="/humans.txt" />
+    <meta name="theme-color" content="#11150e" />
+    <title>Glass Kernel · Glass</title>
+    <meta
+      name="description"
+      content="A RISC-V computer you can see through: watch a program move between machine, supervisor and user mode, every trap and why it happened, and every page-table walk from virtual to physical address. Graded by the official riscv-tests."
+    />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script src="/theme-init.js"></script>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#panel-console">Skip to the machine</a>
+
+    <header class="masthead">
+      <div class="brand">
+        <!-- glass:mark -->
+        <div>
+          <h1 class="title">Glass Kernel</h1>
+          <p class="tagline">An operating system's machine you can see through. A RISC-V computer, from the first instruction to user mode.</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <a class="btn btn-ghost" href="../series/">The Glass series</a>
+        <button id="tour-start" type="button" class="btn">Tour</button>
+        <button id="theme-toggle" type="button" class="btn" aria-pressed="false">
+          <span class="theme-icon" aria-hidden="true"></span><span class="theme-text">Light theme</span>
+        </button>
+      </div>
+    </header>
+
+    <nav class="rail" aria-label="Machine panels">
+      <ol>
+        <li><a href="#panel-console"><span class="pixel-label">00</span> Console</a></li>
+        <li><a href="#panel-code"><span class="pixel-label">01</span> Code</a></li>
+        <li><a href="#panel-hart"><span class="pixel-label">02</span> Hart</a></li>
+        <li><a href="#panel-traps"><span class="pixel-label">03</span> Traps</a></li>
+        <li><a href="#panel-paging"><span class="pixel-label">04</span> Paging</a></li>
+        <li><a href="#panel-memory"><span class="pixel-label">05</span> Memory</a></li>
+        <li><a href="#panel-grade"><span class="pixel-label">06</span> Grade</a></li>
+      </ol>
+    </nav>
+
+    <noscript>
+      <div class="card noscript">
+        <h2>JavaScript is needed</h2>
+        <p>The machine (written in Rust, compiled to WebAssembly) runs in your browser, so it needs JavaScript turned on. Nothing is sent anywhere. The test results below are shown either way.</p>
+      </div>
+    </noscript>
+
+    <main class="workspace kernel-grid">
+      <section id="panel-console" class="card panel panel-console" aria-labelledby="h-console" tabindex="-1">
+        <header class="panel-head">
+          <h2 id="h-console"><span class="pixel-label">00</span> Console</h2>
+          <span id="tick-meta" class="panel-meta"></span>
+        </header>
+        <div class="rom-bar">
+          <label class="field">
+            <span class="pixel-label">Program</span>
+            <select id="program" class="select" data-testid="program"></select>
+          </label>
+          <label class="btn btn-small file-btn">
+            Open an ELF file
+            <input id="program-file" type="file" accept=".elf,application/octet-stream" class="visually-hidden" />
+          </label>
+          <label class="field">
+            <span class="pixel-label">Speed</span>
+            <select id="speed" class="select">
+              <option value="1">60 steps a second</option>
+              <option value="10" selected>600 steps a second</option>
+              <option value="200">12 000 steps a second</option>
+              <option value="20000">As fast as it goes</option>
+            </select>
+          </label>
+        </div>
+        <p id="program-about" class="panel-sub"></p>
+        <pre id="terminal" class="terminal" role="log" aria-label="What the program printed on the UART" tabindex="0"></pre>
+        <div class="run-controls" role="group" aria-label="Machine controls">
+          <button id="run" type="button" class="btn btn-primary" data-testid="run">Run</button>
+          <button id="step" type="button" class="btn btn-small">Step</button>
+          <button id="step-100" type="button" class="btn btn-small">100 steps</button>
+          <button id="back" type="button" class="btn btn-small" title="One step back">Back</button>
+          <button id="back-100" type="button" class="btn btn-small">Back 100</button>
+          <button id="reset" type="button" class="btn btn-small btn-ghost">Reset</button>
+        </div>
+        <p id="machine-status" class="machine-status" role="status"></p>
+        <form id="type-form" class="type-form">
+          <label class="field">
+            <span class="pixel-label">Type to the UART</span>
+            <input id="type-input" class="input" type="text" autocomplete="off" spellcheck="false" />
+          </label>
+          <button type="submit" class="btn btn-small">Send</button>
+        </form>
+      </section>
+
+      <section id="panel-code" class="card panel panel-code" aria-labelledby="h-code" tabindex="-1">
+        <header class="panel-head">
+          <h2 id="h-code"><span class="pixel-label">01</span> Code</h2>
+          <span class="panel-meta">RV32IMA, fetched through the page table</span>
+        </header>
+        <div id="code" class="panel-body code-list" aria-label="The instructions around the program counter"></div>
+        <p id="code-help" class="panel-foot small" aria-live="polite"></p>
+      </section>
+
+      <section id="panel-hart" class="card panel panel-hart" aria-labelledby="h-hart" tabindex="-1">
+        <header class="panel-head">
+          <h2 id="h-hart"><span class="pixel-label">02</span> Hart</h2>
+          <span class="panel-meta">registers and control registers</span>
+        </header>
+        <div id="hart" class="panel-body"></div>
+      </section>
+
+      <section id="panel-traps" class="card panel panel-traps" aria-labelledby="h-traps" tabindex="-1">
+        <header class="panel-head">
+          <h2 id="h-traps"><span class="pixel-label">03</span> Traps</h2>
+          <span class="panel-meta">newest first</span>
+        </header>
+        <div id="traps" class="panel-body trap-list" role="region" tabindex="0" aria-label="Every trap so far"></div>
+      </section>
+
+      <section id="panel-paging" class="card panel panel-paging" aria-labelledby="h-paging" tabindex="-1">
+        <header class="panel-head">
+          <h2 id="h-paging"><span class="pixel-label">04</span> Paging</h2>
+          <span id="satp-meta" class="panel-meta"></span>
+        </header>
+        <form id="walk-form" class="walk-form">
+          <label class="field">
+            <span class="pixel-label">Translate an address</span>
+            <input id="walk-addr" class="input mono" type="text" value="0x00400000" spellcheck="false" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="pixel-label">As a</span>
+            <select id="walk-kind" class="select">
+              <option value="0">fetch</option>
+              <option value="1" selected>load</option>
+              <option value="2">store</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-small">Walk</button>
+          <button id="walk-last" type="button" class="btn btn-small btn-ghost">The hart's last walk</button>
+        </form>
+        <div id="walk" class="panel-body" aria-live="polite"></div>
+      </section>
+
+      <section id="panel-memory" class="card panel panel-memory" aria-labelledby="h-memory" tabindex="-1">
+        <header class="panel-head">
+          <h2 id="h-memory"><span class="pixel-label">05</span> Memory</h2>
+          <div class="panel-tools mem-tools" role="group" aria-label="Show memory around">
+            <button id="mem-pc" type="button" class="btn btn-small" aria-pressed="false">PC</button>
+            <button id="mem-sp" type="button" class="btn btn-small" aria-pressed="true">SP</button>
+            <button id="mem-last" type="button" class="btn btn-small" aria-pressed="false">Last access</button>
+            <button id="mem-virt" type="button" class="btn btn-small" aria-pressed="true" title="Read through the page table, as the hart would now">Virtual</button>
+          </div>
+        </header>
+        <div id="memory" class="panel-body memory-hex" role="region" tabindex="0" aria-label="128 bytes of memory"></div>
+        <p class="panel-foot small muted">Mint: the address shown. Lavender: the last read. Peach: the last write. Dots: not RAM, or not mapped.</p>
+      </section>
+    </main>
+
+    <section id="panel-grade" class="card panel grade-panel" aria-labelledby="h-grade" tabindex="-1">
+      <header class="panel-head">
+        <h2 id="h-grade"><span class="pixel-label">06</span> Graded by riscv-tests</h2>
+      </header>
+      <!-- kernel:grade -->
+    </section>
+
+    <footer class="credits">
+      <p>
+        <span class="pixel-label">Glass Kernel</span> · part of <a href="../series/">the Glass series</a> · made by Vin,
+        Vin's Atelier · MIT licence · graded by riscv-tests (BSD licence, the Regents of the University of California) ·
+        fonts under the <a href="licenses/FONTS-OFL.txt">SIL Open Font License</a>
+      </p>
+      <!-- glass:credits project="Glass Kernel" -->
+    </footer>
+  </body>
+</html>

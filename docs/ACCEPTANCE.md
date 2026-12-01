@@ -98,6 +98,22 @@ Needs the test suite submodule (`git submodule update --init --depth 1`).
 | The Game Boy built for the browser | `npm test -w @glass/console` (`gameboy.test.ts`) | both bundled cartridges run and draw, dmg-acid2's pixels trace to background, window and sprites, exact single-instruction rewind, a locked CPU is reported, sound samples and muting, the SM83 disassembler |
 | Page flows, both themes, 1440px and 375px | `npm run test:e2e -w @glass/console` | 32 pass across the CHIP-8 and Game Boy pages: axe clean, no console errors, no other origins, no overflow; step and back; clicking a pixel names the instruction that drew it; keyboard and keypad; every bundled program runs; a broken program stops with its reason; quirks; the grade without JavaScript |
 
+## Glass Kernel (`packages/kernel`)
+
+Needs the riscv-tests submodule with its nested `env`
+(`git submodule update --init --recursive --depth 1 packages/kernel/riscv-tests`),
+clang and lld.
+
+| Check | Command | Pass means |
+| --- | --- | --- |
+| Rust format and lints | `cargo fmt --check -p glass-kernel && cargo clippy -p glass-kernel --all-targets -- -D warnings` | clean |
+| Rust tests | `cargo test -p glass-kernel` | 10 pass: arithmetic, illegal-instruction traps, Sv32 translation and faults, the disassembler, the ELF loader (and its refusals), exact step-back across snapshots, breakpoints, and both demo programs' known answers |
+| **riscv-tests** | `npm run grade -w @glass/kernel` | **141 of 141 graded tests pass**: rv32ui, rv32um and rv32ua in the physical (p) and virtual-memory (v) environments, rv32mi and rv32si; 1 skipped with its reason (rv32mi-p-pmpaddr: no PMP) (DECISIONS S27) |
+| Recorded results are current | `npm run check:results` | `packages/kernel/results.json` matches a fresh run |
+| The machine built for the browser | `npm test -w @glass/kernel` | 4 pass: both demo programs run to the end through every kind of trap, page-table walks explain addresses, breakpoints and exact step back, bad files are refused |
+| Page flows, both themes, 1440px and 375px | `npm run test:e2e -w @glass/kernel` | 10 pass: axe clean, no console errors, no other origins, no overflow; the traps program runs to the end; step and back; jumping back to a trap and walking addresses; breakpoints |
+| Demo programs are reproducible | `npm run programs -w @glass/kernel` then `git diff --exit-code packages/kernel/public/programs` | no change (needs clang 18 and lld) |
+
 ## Later members
 
 Each gets its section here when its milestone starts, in the same shape: the
@@ -105,6 +121,6 @@ grading suite, the exact command, and what "pass" means.
 
 | Member | Grading suite |
 | --- | --- |
-| Glass Kernel | known-answer system-call tests |
+| Glass Kernel (M6b, the kernel) | known-answer system-call tests |
 | Language Tools | LSP request/response tests |
 | Wasm JIT | the spec testsuite plus benchmarks against the interpreter |

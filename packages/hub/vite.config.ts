@@ -49,6 +49,7 @@ export default defineConfig({
         wasm: fileURLToPath(new URL('wasm/index.html', import.meta.url)),
         'small-c': fileURLToPath(new URL('small-c/index.html', import.meta.url)),
         console: fileURLToPath(new URL('console/index.html', import.meta.url)),
+        kernel: fileURLToPath(new URL('kernel/index.html', import.meta.url)),
       },
     },
   },

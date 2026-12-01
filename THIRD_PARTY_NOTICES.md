@@ -42,6 +42,7 @@ they are added. Their licences are checked again when they land.
 | Playwright (`@playwright/test`), `@axe-core/playwright`, axe-core | Apache-2.0 (Playwright), MPL-2.0 (axe-core) |
 | Vendored skills in `.claude/skills/` (design-review references, ship-batch references) | MIT, licence files alongside each |
 | [RGBDS](https://rgbds.gbdev.io) 0.9.1, used once to assemble the bundled Conway's Life | MIT | not shipped and not needed to build the site |
+| [LLVM](https://llvm.org) clang and lld, to assemble riscv-tests and Glass Kernel's demo programs | Apache-2.0 with LLVM exceptions | not shipped and not needed to build the site |
 
 ## Test suites and test data
 
@@ -53,4 +54,5 @@ they are added. Their licences are checked again when they land.
 | [c-sp/gameboy-test-roms](https://github.com/c-sp/gameboy-test-roms) v7.0 (SHA-256 `b9a9d7a1…3832c`, downloaded by `packages/console/scripts/fetch-gb-tests.mjs` into a git-ignored folder): Blargg's tests (no licence stated), the [Mooneye test suite](https://github.com/Gekkio/mooneye-test-suite) (MIT, Joonas Javanainen) and others, each under its own terms | Glass Console: used at test time only, never copied into the repository or the site (DECISIONS S23) |
 | CHIP-8 programs from the [CHIP-8 Archive](https://github.com/JohnEarnest/chip8Archive) (commit `761e3ff`): Br8kout (SharpenedSpoon), Snek, Cave Explorer and the Octojam 1 title card (John Earnest), Super Pong (offstatic), Chipquarium (mattmik), Mini Lights Out (tobiasvl) | CC0 1.0 (the archive's `Readme.md`) | Glass Console: **bundled** in `packages/console/public/roms/`, credited in `CREDITS.txt` there and on the page |
 | Conway's Life for Game Boy by NovaSquirrel ([source](https://github.com/NovaSquirrel/GameBoyLife), commit `0a32a91`) | zlib. **Altered:** its old assembler syntax was rewritten mechanically to build with RGBDS 0.9.1 (described in `LICENSES.txt`) | Glass Console: **bundled** as `packages/console/public/gb/life.gb`, licence in `public/gb/LICENSES.txt` |
+| [riscv-tests](https://github.com/riscv-software-src/riscv-tests) (commit `fbf2e99`, shallow submodule at `packages/kernel/riscv-tests`, with its nested `env` submodule) | BSD-3-Clause, (c) 2012-2015 The Regents of the University of California (its `LICENSE`) | Glass Kernel: used at test time only. The tests are assembled into the git-ignored `target/`; nothing from the suite is copied into the repository or the site, only results are recorded (DECISIONS S27) |
 | [dmg-acid2](https://github.com/mattcurrie/dmg-acid2) by Matt Currie | MIT | Glass Console: **bundled** as `packages/console/public/gb/dmg-acid2.gb`, licence in `public/gb/LICENSES.txt` |

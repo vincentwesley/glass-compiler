@@ -1,0 +1,98 @@
+name: CI · Glass Kernel
+
+# Runs only when this package, something it depends on, or the toolchain changes
+# (docs/DECISIONS.md S7). Everything here is also verified locally before a push.
+on:
+  pull_request:
+    paths:
+      - 'packages/kernel/**'
+      - 'packages/glass-ui/**'
+      - 'scripts/record-results.mjs'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - '.gitmodules'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - 'eslint.config.js'
+      - '.nvmrc'
+      - '.github/workflows/ci-kernel.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/kernel/**'
+      - 'packages/glass-ui/**'
+      - 'scripts/record-results.mjs'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - '.gitmodules'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - 'eslint.config.js'
+      - '.nvmrc'
+      - '.github/workflows/ci-kernel.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-kernel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Glass Kernel
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Rust toolchain (pinned in rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - name: Rust format and lints
+        run: |
+          cargo fmt --check -p glass-kernel
+          cargo clippy -p glass-kernel --all-targets -- -D warnings
+
+      - name: Rust unit tests
+        run: cargo test -p glass-kernel
+
+      - name: Build the machine for the browser (the unit tests load it)
+        run: npm run build:wasm -w @glass/kernel
+
+      - name: clang and lld, to assemble riscv-tests
+        run: |
+          clang --version
+          command -v ld.lld || (sudo apt-get update && sudo apt-get install -y --no-install-recommends lld)
+
+      - name: riscv-tests on the machine, and recorded results are current
+        run: node scripts/record-results.mjs kernel --check
+
+      - name: Lint
+        run: npx eslint packages/kernel
+
+      - name: Typecheck
+        run: npm run typecheck -w @glass/kernel
+
+      - name: Unit tests (the machine built for the browser)
+        run: npm test -w @glass/kernel
+
+      - name: Build
+        run: npm run build -w @glass/kernel
