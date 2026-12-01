@@ -117,6 +117,17 @@ clang and lld.
 | Page flows, both themes, 1440px and 375px | `npm run test:e2e -w @glass/kernel` | 16 pass: axe clean, no console errors, no other origins, no overflow; Glass OS boots, takes typed commands, and the process and file panels follow; a Pane program followed from source to a Glass OS process prints what its page does; the traps program runs to the end; step and back; jumping back to a trap and walking addresses; breakpoints |
 | Demo programs are reproducible | `npm run programs -w @glass/kernel` then `git diff --exit-code packages/kernel/public/programs` | no change (needs clang 18 and lld) |
 
+## Glass Language Tools (`packages/tools`)
+
+| Check | Command | Pass means |
+| --- | --- | --- |
+| Lint and types | `npx eslint packages/tools && npm run typecheck -w @glass/tools` | clean |
+| Unit tests | `npm test -w @glass/tools` | 50 pass: the resilient parser accepts every example and keeps going after mistakes (reported once each, no overflow on deep nesting); names follow the compiler's scope rules and its compile-time errors are the compiler's own messages; run-time warnings quote the VM; rename refuses captures; the formatter leaves every example as it is and keeps comments; completion, signature help and outline; all 32 LSP sessions in memory; the VS Code extension against the real server, through a stand-in for the VS Code API |
+| **LSP known answers** | `npm run grade -w @glass/tools` | **32 / 32 sessions**: the bundled server, run over stdio as an editor runs it, sends back exactly the recorded (and hand-checked) messages and exit code: lifecycle and its error codes, diagnostics, incremental changes, hover, definition, references, highlights, rename (and its refusals), symbols, completion, signature help, formatting, folding, UTF-16 positions (DECISIONS S31) |
+| Recorded results are current | `node scripts/record-results.mjs tools --check` | `packages/tools/results.json` matches a fresh run |
+| The extension builds, the same every time | `node packages/tools/scripts/build-vsix.mjs` twice, then `unzip -t packages/tools/generated/pane-language-1.0.0.vsix` | identical bytes; the zip tests clean |
+| Page flows, both themes, 1440px and 375px | `npm run test:e2e -w @glass/tools` | 10 pass: axe clean, no console errors, no other origins, no overflow; the mistakes are reported and the rest is understood; hover, definition and references; typing fixes a problem; rename refuses a capture and then renames; formatting; the `.vsix` is served |
+
 ## Later members
 
 Each gets its section here when its milestone starts, in the same shape: the
@@ -124,5 +135,4 @@ grading suite, the exact command, and what "pass" means.
 
 | Member | Grading suite |
 | --- | --- |
-| Language Tools | LSP request/response tests |
 | Wasm JIT | the spec testsuite plus benchmarks against the interpreter |

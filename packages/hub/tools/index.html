@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'; worker-src 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="author" content="Vin, Vin's Atelier" />
+    <link rel="author" href="/humans.txt" />
+    <meta name="theme-color" content="#11150e" />
+    <title>Glass Language Tools · the Glass series</title>
+    <meta name="description" content="Glass Language Tools, part of the Glass series: a language server for Pane written over the Language Server Protocol by hand, a VS Code extension, and a playground that shows every message. Graded by known-answer LSP sessions." />
+    <link rel="canonical" href="https://vincentwesley.github.io/glass-compiler/series/tools/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Glass Language Tools · the Glass series" />
+    <meta property="og:description" content="Glass Language Tools, part of the Glass series: a language server for Pane written over the Language Server Protocol by hand, a VS Code extension, and a playground that shows every message. Graded by known-answer LSP sessions." />
+    <meta property="og:url" content="https://vincentwesley.github.io/glass-compiler/series/tools/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script src="/theme-init.js"></script>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body class="hub-page">
+    <a class="skip-link" href="#main">Skip to the content</a>
+    <header class="masthead">
+      <div class="brand">
+        <!-- glass:mark -->
+        <div>
+          <p class="title"><a class="title-link" href="/glass-compiler/series/">Glass</a></p>
+          <p class="tagline">Computers you can see through.</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="theme-toggle" type="button" class="btn" aria-pressed="false">
+          <span class="theme-icon" aria-hidden="true"></span><span class="theme-text">Light theme</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="main" class="hub hub-member" tabindex="-1">
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/glass-compiler/series/">The Glass series</a></li>
+          <li><span aria-current="page">Glass Language Tools</span></li>
+        </ol>
+      </nav>
+
+      <section class="hub-intro" aria-labelledby="h-member">
+        <p class="pixel-label">06 · Live</p>
+        <h1 id="h-member" class="hub-lead">Glass Language Tools</h1>
+        <p>
+          What an editor knows about a program, made to be looked through. A language server for Pane, the language of
+          Glass Compiler, written over the Language Server Protocol by hand with no libraries: errors as you type,
+          hover, go to definition, references, rename, an outline, completion, signature help and formatting. It runs
+          in VS Code as an extension, and in the browser in a playground that shows every message the editor and the
+          server send each other.
+        </p>
+        <p class="member-actions">
+          <a class="btn btn-primary" href="/glass-compiler/tools/">Open Glass Language Tools</a>
+          <a class="btn" href="https://github.com/vincentwesley/glass-compiler/tree/main/packages/tools">Source and README</a>
+        </p>
+      </section>
+
+      <figure class="shot card">
+        <img
+          src="../../../docs/screenshots/tools-desktop-dark.png"
+          alt="Glass Language Tools on a desktop: a Pane program with mistakes in the editor, its problems listed, the hover for a function at the cursor, and the outline"
+          width="1440"
+          height="900"
+          loading="lazy"
+          decoding="async"
+        />
+      </figure>
+
+      <section class="hub-section" aria-labelledby="h-do">
+        <h2 id="h-do"><span class="pixel-label">01</span> What you can do</h2>
+        <ul class="how-list">
+          <li><strong>Make mistakes.</strong> The parser keeps going past each one, so the rest of the program is still understood: names, scopes, hover and rename keep working.</li>
+          <li><strong>See what will fail before it runs.</strong> Besides syntax and the compiler's own errors, the server warns about names nothing declares, globals used before they exist and calls with the wrong number of arguments, in the VM's own words.</li>
+          <li><strong>Navigate and rename.</strong> Go to definition, find references and highlights follow Pane's scope rules exactly; a rename that would change what another name means is refused.</li>
+          <li><strong>Read every message.</strong> The playground logs each LSP request, response and notification as JSON-RPC, with its size on the wire.</li>
+          <li><strong>Use it in your editor.</strong> Download the VS Code extension from the page, or point any editor at the server over stdio.</li>
+        </ul>
+      </section>
+
+      <section class="hub-section" aria-labelledby="h-grade">
+        <h2 id="h-grade"><span class="pixel-label">02</span> How it's graded</h2>
+        <p class="hub-sub">
+          By known-answer sessions: the bundled server is started as an editor starts it and sent real LSP traffic
+          (initialize, open, change, hover, definition, references, rename, completion, formatting, shutdown and the
+          protocol's error cases). Every message it sends back, and its exit code, must equal the recorded answer,
+          which was checked by hand. Recorded by <code>scripts/record-results.mjs</code>.
+        </p>
+        <!-- hub:grade member="tools" -->
+      </section>
+
+      <section class="hub-section" aria-labelledby="h-next">
+        <h2 id="h-next"><span class="pixel-label">03</span> What is in the box</h2>
+        <p>
+          A resilient Pane parser, a resolver with the compiler's own scope rules, a formatter that keeps every comment,
+          the LSP server, a VS Code extension with its own small LSP client and a Pane grammar, and the playground. The
+          extension's Marketplace listing waits on an owner account; the file itself is on the page.
+        </p>
+      </section>
+    </main>
+
+    <footer class="credits">
+      <p>
+        <span class="pixel-label">The Glass series</span> · made by Vin, Vin's Atelier · MIT licence ·
+        <a href="https://github.com/vincentwesley/glass-compiler">source on GitHub</a> · fonts under the
+        <a href="../licenses/FONTS-OFL.txt">SIL Open Font License</a>
+      </p>
+      <!-- glass:credits project="Glass Language Tools" -->
+    </footer>
+  </body>
+</html>

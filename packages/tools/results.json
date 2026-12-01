@@ -1,0 +1,214 @@
+{
+  "member": "tools",
+  "testsuite": "LSP known-answer sessions (packages/tools/tests/lsp)",
+  "suites": [
+    {
+      "name": "LSP sessions over stdio: every message and the exit code equal the known answer",
+      "passed": 32,
+      "failed": 0,
+      "skipped": 0,
+      "total": 32
+    },
+    {
+      "name": "Unit tests: the resilient parser, names, formatter, the sessions in memory, and the VS Code extension against the server",
+      "passed": 50,
+      "failed": 0,
+      "skipped": 0,
+      "total": 50
+    }
+  ],
+  "results": [
+    {
+      "suite": "lsp",
+      "name": "initialize",
+      "about": "The server says what it can do.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "not-initialized",
+      "about": "A request before initialize is refused with ServerNotInitialized (-32002).",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "unknown-method",
+      "about": "An unknown request gets MethodNotFound (-32601); an unknown notification is ignored.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "shutdown",
+      "about": "shutdown answers null, and later requests are refused with InvalidRequest (-32600).",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "not-open",
+      "about": "Asking about a document that is not open is InvalidParams (-32602).",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "diagnostics-clean",
+      "about": "A correct program has no diagnostics.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "diagnostics-syntax",
+      "about": "Syntax errors are reported where they are, and the rest of the program is still read.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "diagnostics-names",
+      "about": "Names nothing declares, wrong argument counts and unused locals, in the VM's own words.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "diagnostics-compiler",
+      "about": "The compiler's own compile-time errors, with its messages.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "did-change",
+      "about": "An incremental change re-checks the document: the error goes away.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "did-close",
+      "about": "Closing a document clears its diagnostics.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "hover-function",
+      "about": "Hover on a function call: its signature and doc comment.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "hover-parameter",
+      "about": "Hover on a parameter.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "hover-keyword",
+      "about": "Hover on a keyword explains it.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "hover-nothing",
+      "about": "Hover on an operator returns null.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "definition",
+      "about": "Go to definition from a use of a local inside a block.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "references",
+      "about": "All references to the global i, with and without its declaration.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "highlight",
+      "about": "Read and write highlights of i.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "shadowing",
+      "about": "An inner local shadows the global: each use goes to the right one.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "rename",
+      "about": "prepareRename, then rename a parameter everywhere it is used.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "rename-capture",
+      "about": "A rename that would make two names one is refused (RequestFailed, -32803).",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "rename-keyword",
+      "about": "A keyword is not a name.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "rename-nothing",
+      "about": "prepareRename on something that is not a name returns null.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "document-symbol",
+      "about": "The outline: globals and functions, with parameters.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "completion",
+      "about": "Completion inside a function: its parameters, the globals and the keywords.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "completion-in-string",
+      "about": "Nothing to complete inside a string.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "signature-help",
+      "about": "Signature help in an unfinished call, on the second argument.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "formatting",
+      "about": "Formatting a messy program: one edit, the whole document, comments kept.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "formatting-clean",
+      "about": "A formatted program needs no edits.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "formatting-broken",
+      "about": "A program with syntax errors is not formatted.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "folding",
+      "about": "Folding ranges for blocks over several lines and runs of comments.",
+      "outcome": "pass"
+    },
+    {
+      "suite": "lsp",
+      "name": "unicode",
+      "about": "Positions count UTF-16 code units: a name after an emoji in a string.",
+      "outcome": "pass"
+    }
+  ]
+}

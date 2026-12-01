@@ -1,0 +1,28 @@
+{
+  "name": "pane-language",
+  "displayName": "Pane (Glass Language Tools)",
+  "description": "Pane, the small teaching language of Glass Compiler: errors as you type, hover, go to definition, references, rename, outline, completion, signature help and formatting, from the Pane language server.",
+  "version": "1.0.0",
+  "publisher": "vins-atelier",
+  "license": "MIT",
+  "author": "Vin, Vin's Atelier (https://vwesley.dev)",
+  "repository": { "type": "git", "url": "https://github.com/vincentwesley/glass-compiler" },
+  "homepage": "https://vincentwesley.github.io/glass-compiler/tools/",
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages", "Formatters"],
+  "keywords": ["pane", "glass", "teaching", "language server", "lsp"],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "pane",
+        "aliases": ["Pane", "pane"],
+        "extensions": [".pane"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [{ "language": "pane", "scopeName": "source.pane", "path": "./syntaxes/pane.tmLanguage.json" }],
+    "configurationDefaults": { "[pane]": { "editor.tabSize": 2, "editor.insertSpaces": true } }
+  }
+}

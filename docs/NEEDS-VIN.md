@@ -18,7 +18,7 @@ before.
    - Edit the rule for `main`.
    - Under "Require status checks", remove "Typecheck, lint, test, build" and
      add **"Glass Compiler"**, **"glass-ui"**, **"Glass Wasm"**, **"Small C"**,
-     **"Glass Console"**, **"Glass Kernel"** and **"Hub and site"** (one per package workflow).
+     **"Glass Console"**, **"Glass Kernel"**, **"Glass Language Tools"** and **"Hub and site"** (one per package workflow).
 
    Path filters mean a check only appears when its package changed, so mark them
    required only if you are happy for docs-only PRs to show them as "expected".
@@ -43,9 +43,20 @@ before.
 
 ## Later milestones (heads-up, nothing to do yet)
 
-- **M7 Language Tools:** publishing the VS Code extension needs your accounts:
-  - A Visual Studio Marketplace publisher at https://marketplace.visualstudio.com/manage,
-    plus a personal access token stored as an Actions secret.
-  - An Open VSX namespace at https://open-vsx.org, plus its token.
-
-  The session will build the `.vsix` and write the exact commands.
+- **M7 Language Tools (optional, whenever you like):** the extension is built
+  (`packages/tools/generated/pane-language-1.0.0.vsix`, also downloadable from
+  https://vincentwesley.github.io/glass-compiler/tools/ and kept as the
+  `pane-language-vsix` artifact of each CI run). Listing it needs your accounts:
+  1. **Try it once in VS Code** (the session cannot run VS Code): Extensions,
+     the "…" menu, **Install from VSIX…**, pick the file, open a `.pane` file.
+     Errors should appear as you type, and F12, F2 and Shift+Alt+F should work.
+  2. **Visual Studio Marketplace:** create a publisher at
+     https://marketplace.visualstudio.com/manage/createpublisher. If its ID is
+     not `vins-atelier`, change `"publisher"` in `packages/tools/vscode/package.json`.
+     Then, with a personal access token (scope *Marketplace: Manage*) from
+     https://dev.azure.com: `npx @vscode/vsce publish --packagePath packages/tools/generated/pane-language-1.0.0.vsix -p <token>`.
+  3. **Open VSX** (VSCodium, Cursor and others): sign in at https://open-vsx.org,
+     create the namespace with `npx ovsx create-namespace <publisher> -p <token>`,
+     then `npx ovsx publish packages/tools/generated/pane-language-1.0.0.vsix -p <token>`.
+  Keep both tokens out of the repository; if you want CI to publish, store them
+  as Actions secrets and say so, and a session will add a manual-dispatch job.

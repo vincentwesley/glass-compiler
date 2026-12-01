@@ -1,0 +1,80 @@
+name: CI · Glass Language Tools
+
+# Runs only when this package, something it depends on, or the toolchain changes
+# (docs/DECISIONS.md S7). Everything here is also verified locally before a push.
+on:
+  pull_request:
+    paths:
+      - 'packages/tools/**'
+      - 'packages/compiler/src/**'
+      - 'packages/glass-ui/**'
+      - 'scripts/record-results.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - 'eslint.config.js'
+      - '.nvmrc'
+      - '.github/workflows/ci-tools.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/tools/**'
+      - 'packages/compiler/src/**'
+      - 'packages/glass-ui/**'
+      - 'scripts/record-results.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - 'eslint.config.js'
+      - '.nvmrc'
+      - '.github/workflows/ci-tools.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-tools-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Glass Language Tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Lint
+        run: npx eslint packages/tools
+
+      - name: Typecheck
+        run: npm run typecheck -w @glass/tools
+
+      - name: Unit tests (and the VS Code extension against the server)
+        run: npm test -w @glass/tools
+
+      - name: LSP known-answer sessions over stdio, and recorded results are current
+        run: node scripts/record-results.mjs tools --check
+
+      - name: Build the page and the VS Code extension
+        run: npm run build -w @glass/tools
+
+      - name: Keep the .vsix for download
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pane-language-vsix
+          path: packages/tools/generated/pane-language-1.0.0.vsix
+          if-no-files-found: error
+          retention-days: 30

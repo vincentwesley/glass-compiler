@@ -562,3 +562,44 @@ Glass Compiler compiles Pane to a WebAssembly 1.0 module
   `ubuntu-24.04` (clang 18.1.3), because `ubuntu-latest` moved to 26.04 and
   clang 21, which generates different code. Moving to a newer clang means
   rebuilding `public/os/` with it and moving the runner in the same change.
+
+## S31. Glass Language Tools
+
+- **Its own parser, not Glass Compiler's.** The compiler's parser drops a
+  statement at the first mistake, which is right for a compiler and wrong for
+  an editor (a broken `let` would hide its name from hover and rename). The new
+  parser (`packages/tools/src/service/syntax.ts`) reads the compiler's tokens
+  (the same lexer) and keeps going in matklad's resilient-LL style: missing
+  pieces become `Missing` nodes, unusable tokens a `Bad` statement, each
+  mistake reported once. Tests check it accepts every example with no errors.
+- **The compiler's rules, checked against the compiler.** The resolver mirrors
+  `compiler.ts` (late-bound globals, block-scoped locals, parameters sharing the
+  body's scope) and gives its compile-time errors in its exact words; a test
+  compares the two. Warnings for what fails at run time (undeclared names, a
+  global used before its `let` has run, wrong argument counts) quote the VM's
+  own messages, so the editor and the run say the same thing.
+- **Rename is checked by re-resolving.** The renamed program is parsed and
+  resolved again, and the rename is refused unless every reference still
+  points where it did (no capture either way).
+- **The formatter works on tokens,** so it never loses a comment, and every
+  example is already formatted (a test). It refuses programs with syntax errors
+  rather than guess.
+- **LSP and JSON-RPC by hand, no libraries.** The server is about 270 lines
+  over the language service, with one transport for stdio and one in memory.
+  The VS Code extension has its own small client (no `vscode-languageclient`),
+  and the `.vsix` is zipped by a 60-line writer (no `vsce`): the build has no
+  new runtime dependencies, only `@types/vscode` for type checking. Both are
+  reproducible (fixed zip dates).
+- **Graded by known-answer sessions.** `tests/lsp/cases.mjs` scripts 32 real
+  sessions; `scripts/grade.mjs` runs each against the bundled server over stdio
+  and compares every message and the exit code with `tests/lsp/expected.json`.
+  The answers were recorded from the server and then read and checked by hand
+  (that review fixed reference order and completion details). The same cases
+  run in memory in the unit tests.
+- **VS Code itself cannot run here,** so the extension is tested against the
+  real server through a stand-in for the VS Code API that records what it
+  registers. Installing the `.vsix` in VS Code once is listed for the owner
+  (NEEDS-VIN), as is publishing, which needs their accounts.
+- **The playground runs the server in the page,** joined by an in-memory
+  channel, and logs every message with its size on the wire. No worker, so the
+  page's CSP stays as strict as the others'.

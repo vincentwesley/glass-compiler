@@ -9,7 +9,8 @@ they are added. Their licences are checked again when they land.
 
 | Item | Version | Licence | Where |
 | --- | --- | --- | --- |
-| CodeMirror (`@codemirror/state`, `view`, `commands`, `language`, `streamparser`) | 6.x | MIT | Glass Compiler's editor |
+| CodeMirror (`@codemirror/state`, `view`, `commands`, `language`, `streamparser`) | 6.x | MIT | Glass Compiler's and Glass Language Tools' editors |
+| `@types/vscode` 1.75.1 | 1.75.1 | MIT | Glass Language Tools: type definitions for the VS Code extension, at build time only (nothing from it ships) |
 | Lezer (`@lezer/common`, `highlight`, `lr`) | 1.x | MIT | CodeMirror dependencies |
 | `style-mod`, `w3c-keyname`, `crelt`, `@marijn/find-cluster-break` | see lockfile | MIT | CodeMirror dependencies |
 | Space Grotesk, Inter, Silkscreen, JetBrains Mono (via Fontsource `@fontsource/*`) | 5.x | SIL Open Font License 1.1 | Every page; licence text in `packages/glass-ui/public/licenses/FONTS-OFL.txt`, served at `/glass-compiler/licenses/FONTS-OFL.txt` |
