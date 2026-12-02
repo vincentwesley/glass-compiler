@@ -34,7 +34,9 @@ Anything that needs the owner goes in `docs/NEEDS-VIN.md`.
 - Rust (Glass Wasm, Glass Console, Glass Kernel): `git submodule update --init --recursive --depth 1` once
   for the testsuites (WebAssembly, c-testsuite, CHIP-8, riscv-tests), then `cargo test -p glass-wasm`, `npm run spec -w @glass/wasm`,
   `cargo fmt --check -p glass-wasm` and
-  `cargo clippy -p glass-wasm --all-targets -- -D warnings`. The toolchain is
+  `cargo clippy -p glass-wasm --all-targets -- -D warnings`; the JIT (x86-64
+  Linux): `cargo run --release -p glass-wasm -- spec packages/wasm/spec/test/core --jit`
+  and `-- bench`. The toolchain is
   pinned in `rust-toolchain.toml`. The page loads the VM built for
   `wasm32-unknown-unknown` (`npm run build:wasm -w @glass/wasm`).
 

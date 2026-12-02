@@ -61,6 +61,43 @@ its status.
 | `pane_host.rs`, `jsnum.rs`, `c_host.rs` | The hosts compiled Pane and C programs import |
 | `debug.rs`, `disasm.rs` | The debugger's view of a run: replay to any step, frames with named locals, the per-step trace |
 | `web.rs` | C-ABI exports for the page (no wasm-bindgen) |
+| `jit/` | The x86-64 JIT of the command-line build: `x64.rs` (an assembler), `codegen.rs` (one pass from WebAssembly to machine code), `mod.rs` (executable memory, entry and traps, the helpers) |
+| `fmath.rs` | sqrt, trunc, floor, ceil and nearest without `std`, correctly rounded, for the no_std build |
+| `bench.rs`, `bench/` | The JIT against the interpreter |
+
+## A JIT, in the command-line build
+
+On Linux x86-64 the command-line build can compile WebAssembly to machine code
+(the page stays an interpreter, so it can be stepped through):
+
+- **One pass, static slots.** Validation fixes the operand-stack height at every
+  instruction, so every value has a slot known when compiling, and
+  `i32.add` becomes three instructions. Integer arithmetic and comparisons,
+  locals, memory, branches, `br_table`, calls between compiled functions and
+  f32/f64 add, sub, mul, div and comparisons are native; everything else
+  (other float operations, conversions, globals, host and indirect calls,
+  `memory.grow`) calls the interpreter's own code through a helper, so every
+  function compiles.
+- **W^X**, through mmap and mprotect: code is never writable and executable at
+  once. No dependencies.
+- **Traps** come back to the entry with the interpreter's own messages.
+- **Hot functions:** a function is compiled once it has been called a set
+  number of times (`Jit::new(n)`); the spec run and the benchmarks compile
+  every function before its first call.
+
+**Graded by the same testsuite:** `glass-wasm spec spec/test/core --jit` passes
+**19,270 of 19,270** commands with all 2,886 functions compiled.
+
+`glass-wasm bench` (on a 4-core Intel Xeon at 2.1 GHz; your numbers will differ):
+
+| Program | Interpreter | JIT | Faster |
+| --- | --- | --- | --- |
+| fib(30), recursive: calls and i32 arithmetic | 0.21 s | 0.008 s | about 25x |
+| an i64 checksum loop, 10 million times round | 1.38 s | 0.034 s | about 40x |
+| the sieve of Eratosthenes below 2 million (memory) | 0.56 s | 0.017 s | about 30x |
+| Mandelbrot on a 200 by 200 grid (f64) | 0.18 s | 0.010 s | about 18x |
+
+Design notes: [docs/DECISIONS.md](../../docs/DECISIONS.md) S32.
 
 ## Running it yourself
 
@@ -73,6 +110,8 @@ npm run spec -w @glass/wasm             # the whole testsuite, file by file
 npm run dev -w @glass/wasm              # the debugger at http://localhost:5173/glass-compiler/wasm/
 npm run test:e2e -w @glass/wasm         # Playwright + axe on the built site
 node scripts/record-results.mjs wasm    # re-record results.json after a change
+cargo run --release -p glass-wasm -- spec packages/wasm/spec/test/core --jit   # the testsuite with the JIT
+cargo run --release -p glass-wasm -- bench                                    # the JIT against the interpreter
 ```
 
 ## Licence and credits

@@ -8,8 +8,19 @@
       "failed": 0,
       "skipped": 0,
       "total": 19270
+    },
+    {
+      "name": "The same commands with the JIT (x86-64): 2886 functions compiled, 0 left to the interpreter",
+      "passed": 19270,
+      "failed": 0,
+      "skipped": 0,
+      "total": 19270
     }
   ],
+  "jit": {
+    "compiled": 2886,
+    "notCompiled": 0
+  },
   "files": [
     {
       "file": "address.wast",

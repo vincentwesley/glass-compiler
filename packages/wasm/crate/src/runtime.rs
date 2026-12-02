@@ -68,6 +68,17 @@ pub struct MemInst {
 }
 
 impl MemInst {
+    /// memory.grow: the old size in pages, or -1 (and no change) past the limit
+    /// or when the host can't provide the memory.
+    pub fn grow(&mut self, delta: u32) -> i32 {
+        let old = self.pages();
+        let limit = self.max.unwrap_or(MAX_PAGES).min(MAX_PAGES);
+        match old.checked_add(delta) {
+            Some(new) if new <= limit && grow_to(&mut self.data, new) => old as i32,
+            _ => -1,
+        }
+    }
+
     pub fn pages(&self) -> u32 {
         (self.data.len() / PAGE) as u32
     }
@@ -125,6 +136,9 @@ pub struct Store {
     /// When set, program output goes here as it is written, instead of into
     /// `output` and `pending` (Glass Kernel's `wasm` program writes it to the UART).
     pub echo: Option<fn(&[u8])>,
+    /// When set, hot functions run as machine code (see jit/mod.rs).
+    #[cfg(all(feature = "jit", target_arch = "x86_64", target_os = "linux"))]
+    pub jit: Option<alloc::boxed::Box<crate::jit::Jit>>,
 }
 
 /// `pages` of zeroed memory, or None if it doesn't fit in this machine's address space.
@@ -422,6 +436,17 @@ impl Thread {
     }
 
     fn call(&mut self, store: &mut Store, func: u32) -> Result<(), Trap> {
+        // With the JIT on, a WebAssembly function may run as machine code instead.
+        #[cfg(all(feature = "jit", target_arch = "x86_64", target_os = "linux"))]
+        if store.jit.is_some() && matches!(store.funcs[func as usize], FuncInst::Wasm { .. }) {
+            if let Some(r) = crate::jit::try_call(store, func, &mut self.stack) {
+                return r;
+            }
+        }
+        self.call_interpreted(store, func)
+    }
+
+    fn call_interpreted(&mut self, store: &mut Store, func: u32) -> Result<(), Trap> {
         match &store.funcs[func as usize] {
             FuncInst::Host { ty, f, .. } => {
                 let n = ty.params.len();
@@ -644,14 +669,7 @@ impl Thread {
             }
             MemoryGrow => {
                 let delta = self.pop_i32() as u32;
-                let mem = &mut store.memories[module.memories[0] as usize];
-                let old = mem.pages();
-                let limit = mem.max.unwrap_or(MAX_PAGES).min(MAX_PAGES);
-                let r = match old.checked_add(delta) {
-                    // A grow the host can't satisfy fails like one past the limit.
-                    Some(new) if new <= limit && grow_to(&mut mem.data, new) => old as i32,
-                    _ => -1,
-                };
+                let r = store.memories[module.memories[0] as usize].grow(delta);
                 self.stack.push(Value::I32(r));
             }
             I32Const(v) => self.stack.push(Value::I32(*v)),

@@ -34,7 +34,12 @@ export function recordedTable(rec: SpecRecord | null): string {
       return `<tr id="${rowId(f.file)}" data-file="${esc(f.file)}" data-passed="${f.passed}" data-failed="${f.failed}"><th scope="row"><code>${esc(f.file)}</code></th><td class="num">${fmt(t)}</td><td class="num rec ${ok ? 'is-pass' : 'is-fail'}">${fmt(f.passed)}${ok ? '' : ` <span class="small">(${f.failed} failing)</span>`}</td><td class="num live" data-label="Here">–</td></tr>`;
     })
     .join('\n');
+  const jit = rec.suites.find((s) => s.name.includes('JIT'));
+  const jitLine = jit
+    ? `<p class="small">The command-line build also has a JIT that compiles WebAssembly to x86-64 machine code: with every function compiled before its first call, <strong>${fmt(jit.passed)} / ${fmt(jit.total)}</strong> commands pass. (This page runs the interpreter, so you can step through it.)</p>`
+    : '';
   return `<p class="spec-summary"><strong class="spec-big">${fmt(passed)} / ${fmt(total)}</strong> commands pass, in <strong>${clean} of ${rec.files.length}</strong> files. <span class="muted">Recorded from ${esc(rec.testsuite)}.</span></p>
+${jitLine}
 <div class="table-wrap" role="region" aria-label="Spec testsuite results per file" tabindex="0">
 <table class="spec-table">
 <thead><tr><th scope="col">File</th><th scope="col" class="num">Commands</th><th scope="col" class="num">Recorded pass</th><th scope="col" class="num">In your browser</th></tr></thead>

@@ -39,8 +39,8 @@ export const MEMBERS = [
     path: 'wasm/',
     pkg: 'packages/wasm',
     milestone: 'M2',
-    summary: 'A WebAssembly VM written from scratch in Rust, with a debugger for its value stack, locals, linear memory and call frames.',
-    gradedBy: 'The official WebAssembly spec testsuite, pass count per .wast file.',
+    summary: 'A WebAssembly VM written from scratch in Rust, with a debugger for its value stack, locals, linear memory and call frames, and an x86-64 JIT in its command-line build.',
+    gradedBy: 'The official WebAssembly spec testsuite, pass count per .wast file, interpreted and again with the JIT.',
   },
   {
     slug: 'small-c',

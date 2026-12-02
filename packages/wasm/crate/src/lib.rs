@@ -22,6 +22,8 @@ mod prelude {
     };
 }
 
+#[cfg(feature = "std")]
+pub mod bench;
 pub mod binary;
 pub mod c_host;
 #[cfg(feature = "std")]
@@ -31,6 +33,8 @@ pub mod disasm;
 pub mod exec;
 pub mod float;
 pub mod fmath;
+#[cfg(all(feature = "jit", target_arch = "x86_64", target_os = "linux"))]
+pub mod jit;
 pub mod jsnum;
 #[cfg(feature = "std")]
 pub mod json;

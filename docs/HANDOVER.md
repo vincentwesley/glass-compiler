@@ -19,7 +19,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M6a | Glass Kernel: the RISC-V machine | **Done** (2026-12-01) |
 | M6b | Glass Kernel: the kernel (Glass OS) | **Done** (2026-12-01) |
 | M7 | Glass Language Tools | **Done** (2026-12-01) |
-| M8 | Wasm JIT | Next |
+| M8 | Wasm JIT | **Done** (2026-12-02) |
 
 ## M1: what changed
 
@@ -252,6 +252,35 @@ robustness pass) is in `packages/compiler/docs/`.
   the exit code), and 50 unit tests, including the extension driven against
   the real server. The hub lists all six members as live.
 
+## M8: the Wasm JIT
+
+- **Glass Wasm's command-line build compiles WebAssembly to x86-64** (Linux,
+  feature `jit`, `packages/wasm/crate/src/jit/`). It is a one-pass template JIT
+  over static value-stack slots, with a hand-written assembler, W^X code memory
+  through mmap/mprotect, traps unwinding to the entry, and Rust helpers for
+  what is not native. Every function compiles (S32).
+- **Graded by the spec testsuite:** `spec --jit`, 19,270 / 19,270 with 2,886
+  functions compiled, recorded beside the interpreter's run (the hub and the
+  Glass Wasm page show both).
+- **Benchmarks** (`glass-wasm bench`, in the README): 18x to 40x faster than
+  the interpreter on Fibonacci, an i64 loop, a sieve and Mandelbrot, with
+  answers checked against the interpreter (also in CI).
+- **Bugs found on the way:** an aliasing bug (a `&mut` held across re-entrant
+  calls let the compiler drop a write; found by call_indirect.wast); a label
+  bound twice (found by a debug assertion); both fixed and noted in S32.
+
+## Verification for M8 (local, 2026-12-02)
+
+- `cargo test -p glass-wasm`: 32 pass. Formatting and clippy are clean, and
+  so are the no_std RISC-V build and the browser build.
+- The spec testsuite passes 19,270 / 19,270 interpreted, and with the JIT in
+  both release and debug builds. `record-results wasm --check` is current.
+- `glass-wasm bench`: every answer agrees with the interpreter.
+- `npm run verify`: pass; `npm run check:site`: 14 pages; e2e: Glass Wasm 25
+  and hub 32 pass.
+- Glass OS's disk was rebuilt (its `wasm` program is Glass Wasm's VM, which
+  changed); its 7 known-answer tests pass and the kernel's results are current.
+
 ## Verification for M7 (local, 2026-12-01)
 
 - `npm run verify`: pass (every package); `npm run check:site`: 14 pages.
@@ -384,9 +413,11 @@ robustness pass) is in `packages/compiler/docs/`.
   ROMs) and the Game Boy at `/console/gameboy/` (109 / 126).
 - Glass Kernel's machine at `/glass-compiler/kernel/`: riscv-tests 141 / 141
   graded, 1 skipped.
-- Glass Language Tools at `/glass-compiler/tools/` (M7, verified locally; live
-  once its PR deploys): 32 / 32 known-answer LSP sessions; the `.vsix` is on
-  the page.
+- Glass Language Tools at `/glass-compiler/tools/` (M7): 32 / 32
+  known-answer LSP sessions; the `.vsix` is on the page.
+- Glass Wasm's JIT (M8, command line, x86-64 Linux): the spec testsuite
+  19,270 / 19,270 with every function compiled; 18x to 40x faster than the
+  interpreter.
 - Glass OS on Glass Kernel's machine (M6b): systest
   46 / 46, every Pane and C example prints its page's output inside it, and
   "Follow a program" goes from source to a running process.
@@ -396,7 +427,11 @@ robustness pass) is in `packages/compiler/docs/`.
 
 ## Not done, and why
 
-- The JIT (M8) is next and not started.
+- The JIT has no on-stack replacement (a long loop in a function entered
+  before it was compiled stays interpreted until its next call), keeps values in
+  memory slots rather than registers, and runs only on Linux x86-64 in the
+  command-line build. Floating-point min/max, rounding and conversions go
+  through helpers.
 - The VS Code extension has not been installed in a real VS Code (impossible
   here), and is not on the Marketplace or Open VSX (that needs Vin's accounts).
   The language server has no workspace-wide features (Pane programs are one
