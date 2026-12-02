@@ -43,6 +43,16 @@ fn value_json(v: &Value) -> String {
         Value::I64(x) => ("i64", x.to_string(), format!("0x{:016x}", x as u64)),
         Value::F32(b) => ("f32", crate::float::fmt_f32(b), format!("0x{b:08x}")),
         Value::F64(b) => ("f64", crate::float::fmt_f64(b), format!("0x{b:016x}")),
+        Value::FuncRef(r) => (
+            "funcref",
+            r.map_or("null".into(), |a| format!("func {a}")),
+            r.map_or("null".into(), |a| format!("{a}")),
+        ),
+        Value::ExternRef(r) => (
+            "externref",
+            r.map_or("null".into(), |a| format!("extern {a}")),
+            r.map_or("null".into(), |a| format!("{a}")),
+        ),
     };
     format!(
         "{{\"type\":\"{ty}\",\"value\":{},\"bits\":\"{bits}\"}}",
@@ -100,6 +110,11 @@ pub fn parse_arg(text: &str, ty: ValType) -> Result<Value, String> {
             Value::F32(crate::float::parse(t, crate::float::F32).map_err(|_| bad())? as u32)
         }
         ValType::F64 => Value::F64(crate::float::parse(t, crate::float::F64).map_err(|_| bad())?),
+        // A reference argument: only null can be typed in.
+        ValType::FuncRef | ValType::ExternRef if t == "null" => Value::default_of(ty),
+        ValType::FuncRef | ValType::ExternRef => {
+            return Err(format!("only null can be given for a {ty}"))
+        }
     })
 }
 
@@ -248,7 +263,12 @@ impl Session {
             .module
             .elems
             .iter()
-            .flat_map(|e| e.init.iter().map(|&f| js(&self.func_name(f))))
+            .flat_map(|e| {
+                e.init.iter().map(|x| match x.first() {
+                    Some(Instr::RefFunc(f)) => js(&self.func_name(*f)),
+                    _ => js("null"),
+                })
+            })
             .collect();
         format!(
             "{{\"funcs\":[{}],\"exports\":[{}],\"memories\":{},\"source\":{source},\"table\":[{}]}}",

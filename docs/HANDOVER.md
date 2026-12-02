@@ -20,6 +20,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M6b | Glass Kernel: the kernel (Glass OS) | **Done** (2026-12-01) |
 | M7 | Glass Language Tools | **Done** (2026-12-01) |
 | M8 | Wasm JIT | **Done** (2026-12-02) |
+| M9 | Glass Wasm: WebAssembly 2.0 (all but SIMD) | **Done** (2026-12-02) |
 
 ## M1: what changed
 
@@ -55,7 +56,7 @@ robustness pass) is in `packages/compiler/docs/`.
 
 ## M2: Glass Wasm
 
-- **The VM.** `packages/wasm/crate` is a WebAssembly 1.0 virtual machine in Rust
+- **The VM.** `packages/wasm/crate` is a WebAssembly virtual machine (1.0 at M2, 2.0 since M9) in Rust
   with no dependencies. It has:
   - a text-format parser and a binary decoder;
   - a validator;
@@ -63,8 +64,8 @@ robustness pass) is in `packages/compiler/docs/`.
   - a `.wast` runner and a debug-session API;
   - C-ABI exports for the browser.
 - **The testsuite.** `packages/wasm/spec` is a shallow submodule of
-  WebAssembly/spec at tag `wg-1.0`. The 73 core files pass completely:
-  **19,270 / 19,270 commands**. That holds natively and when the VM itself runs
+  WebAssembly/spec, at tag `wg-1.0` until M9 (73 files, 19,270 / 19,270) and
+  `wg-2.0` since (90 files, **28,018 / 28,018 commands**). That holds natively and when the VM itself runs
   as WebAssembly in Node or the browser (about 0.5 s for the whole suite).
 - **The debugger page** at `/glass-compiler/wasm/` has:
   - a module editor and run bar;
@@ -269,6 +270,34 @@ robustness pass) is in `packages/compiler/docs/`.
   calls let the compiler drop a write; found by call_indirect.wast); a label
   bound twice (found by a debug assertion); both fixed and noted in S32.
 
+## M9: WebAssembly 2.0
+
+- **Glass Wasm is a WebAssembly 2.0 machine, all but SIMD** (DECISIONS S33):
+  sign extension, saturating truncation, multi-value, reference types and
+  several tables, bulk memory, passive and declarative segments, the data count
+  section. In the decoder, the text parser, the validator, the interpreter, the
+  debugger (reference values show as `ref.func …`, `ref.extern …`, `null`) and
+  the JIT.
+- **The testsuite submodule moved to `wg-2.0`** (`test/core`, 90 files without
+  `simd/`): **28,018 / 28,018** commands, interpreted and with the JIT, which
+  compiles all 3,580 functions. The 1.0 suite is gone: the commands of it that
+  now fail test rules 2.0 changed (S33 lists them).
+- One `runtime::exec_store_op` serves both the interpreter and the JIT's
+  helper for the table, segment and bulk-memory instructions.
+- Glass OS's disk was rebuilt, since its `wasm` program is this VM.
+
+## Verification for M9 (local, 2026-12-02)
+
+- The 2.0 spec testsuite: 28,018 / 28,018 interpreted, and with the JIT in
+  release and debug builds (3,580 functions compiled, none refused).
+- `cargo test -p glass-wasm` (32) and `-p glass-kernel` (20, Glass OS's 7
+  included) pass; fmt and clippy clean, std and no_std RISC-V.
+- `glass-wasm bench`: answers agree; 17x to 38x.
+- `npm run verify`: pass; `check:site`: 14 pages; `check:results`: all six
+  members current.
+- e2e: Glass Wasm 25 (the whole 2.0 suite run in the browser matches the
+  recorded one; axe clean in dark and light), hub 32, kernel 16, Small C 18.
+
 ## Verification for M8 (local, 2026-12-02)
 
 - `cargo test -p glass-wasm`: 32 pass. Formatting and clippy are clean, and
@@ -403,8 +432,9 @@ robustness pass) is in `packages/compiler/docs/`.
 
 - Glass Compiler live at https://vincentwesley.github.io/glass-compiler/, with all
   old links and `#code=` share links unchanged.
-- Glass Wasm live at `/glass-compiler/wasm/`: the full WebAssembly 1.0 testsuite
-  passes (19,270 / 19,270), and it debugs compiled Pane and C programs.
+- Glass Wasm live at `/glass-compiler/wasm/`: the WebAssembly 2.0 testsuite
+  (all but SIMD) passes (28,018 / 28,018), and it debugs compiled Pane and C
+  programs.
 - Pane → WebAssembly in Glass Compiler (M3).
 - Small C at `/glass-compiler/small-c/`: c-testsuite 220 / 220 on two engines.
   Verified live after the deploy: it runs, shows its grade, and opens in Glass
@@ -415,8 +445,8 @@ robustness pass) is in `packages/compiler/docs/`.
   graded, 1 skipped.
 - Glass Language Tools at `/glass-compiler/tools/` (M7): 32 / 32
   known-answer LSP sessions; the `.vsix` is on the page.
-- Glass Wasm's JIT (M8, command line, x86-64 Linux): the spec testsuite
-  19,270 / 19,270 with every function compiled; 18x to 40x faster than the
+- Glass Wasm's JIT (M8, command line, x86-64 Linux): the 2.0 spec testsuite
+  28,018 / 28,018 with every function compiled; 18x to 40x faster than the
   interpreter.
 - Glass OS on Glass Kernel's machine (M6b): systest
   46 / 46, every Pane and C example prints its page's output inside it, and

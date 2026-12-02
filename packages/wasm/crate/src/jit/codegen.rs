@@ -14,7 +14,9 @@
 //! move it). Integer arithmetic, comparisons, locals, memory, branches and calls
 //! between compiled functions of the same instance are native; everything else
 //! (floating point, conversions, globals, host and indirect calls,
-//! memory.grow) calls a Rust helper that reuses the interpreter's own code.
+//! memory.grow, and WebAssembly 2.0's table, segment and bulk-memory
+//! instructions) calls a Rust helper that reuses the interpreter's own code.
+//! References are native: a slot holds the store address plus one (0 is null).
 
 use super::x64::*;
 use super::{ctx_off, TrapCode};
@@ -30,6 +32,8 @@ pub struct Helpers {
     pub global_get: u64,
     pub global_set: u64,
     pub memory_grow: u64,
+    /// Table, segment and bulk-memory instructions, and saturating truncation.
+    pub store_op: u64,
     /// Where compiled code jumps to leave with a trap (code in ecx).
     pub trap_exit: u64,
 }
@@ -40,12 +44,14 @@ struct Ctl {
     /// Bound at the end of an if's then-branch (to its else).
     else_label: Option<Label>,
     is_loop: bool,
-    /// Values a branch carries (a loop's: none, in WebAssembly 1.0).
+    /// Values a branch carries (a loop's: its parameters).
     branch_arity: usize,
     /// Values the construct leaves when it ends.
     end_arity: usize,
-    /// Operand-stack height when it was entered.
+    /// Operand-stack height when it was entered, below its parameters.
     height: usize,
+    /// Its parameters (an else branch starts with them on the stack again).
+    params: usize,
     /// Was the code that opened it reachable?
     live_at_start: bool,
 }
@@ -112,6 +118,7 @@ pub fn compile(
         branch_arity: results,
         end_arity: results,
         height: 0,
+        params: 0,
         live_at_start: true,
     }];
     let mut h = 0usize; // operand-stack height
@@ -168,6 +175,7 @@ pub fn compile(
                 Block { ty, .. } | Loop { ty, .. } | If { ty, .. } => {
                     let l = a.label();
                     let n = block_arity(ty, types);
+                    // (Heights in dead code are never used for moves; only nesting matters.)
                     ctl.push(Ctl {
                         target: l,
                         else_label: None,
@@ -175,6 +183,7 @@ pub fn compile(
                         branch_arity: 0,
                         end_arity: n,
                         height: h,
+                        params: 0,
                         live_at_start: false,
                     });
                     continue;
@@ -191,7 +200,8 @@ pub fn compile(
             }
             Nop => {}
             Block { ty, .. } => {
-                let n = block_arity(ty, types);
+                // A block's parameters stay in their slots, inside it.
+                let (np, n) = ty.arity(types);
                 let l = a.label();
                 ctl.push(Ctl {
                     target: l,
@@ -199,20 +209,24 @@ pub fn compile(
                     is_loop: false,
                     branch_arity: n,
                     end_arity: n,
-                    height: h,
+                    height: h - np,
+                    params: np,
                     live_at_start: true,
                 });
             }
             Loop { ty, .. } => {
+                // A branch back to a loop carries its parameters.
+                let (np, n) = ty.arity(types);
                 let l = a.label();
                 a.bind(l);
                 ctl.push(Ctl {
                     target: l,
                     else_label: None,
                     is_loop: true,
-                    branch_arity: 0,
-                    end_arity: block_arity(ty, types),
-                    height: h,
+                    branch_arity: np,
+                    end_arity: n,
+                    height: h - np,
+                    params: np,
                     live_at_start: true,
                 });
             }
@@ -222,7 +236,8 @@ pub fn compile(
                 a.test_rr(false, RAX, RAX);
                 let els = a.label();
                 a.jcc(Cond::E, els);
-                let n = block_arity(ty, types);
+                // The else branch finds the parameters untouched: the then branch did not run.
+                let (np, n) = ty.arity(types);
                 let end = a.label();
                 ctl.push(Ctl {
                     target: end,
@@ -230,7 +245,8 @@ pub fn compile(
                     is_loop: false,
                     branch_arity: n,
                     end_arity: n,
-                    height: h,
+                    height: h - np,
+                    params: np,
                     live_at_start: true,
                 });
             }
@@ -242,7 +258,7 @@ pub fn compile(
                 if let Some(e) = c.else_label.take() {
                     a.bind(e);
                 }
-                h = c.height;
+                h = c.height + c.params;
                 live = c.live_at_start;
             }
             End => {
@@ -324,11 +340,11 @@ pub fn compile(
                 reload_mem(&mut a);
                 h = base + nr;
             }
-            CallIndirect(t) => {
+            CallIndirect(t, x) => {
                 let ty = &types[*t as usize];
                 let base = h - 1 - ty.params.len();
                 a.mov_rr(true, RDI, R15);
-                a.mov_imm(RSI, *t as u64);
+                a.mov_imm(RSI, *t as u64 | (*x as u64) << 32);
                 a.lea(RDX, stack(base));
                 a.mov_imm(RCX, module as *const ModuleInst as u64);
                 call_helper(&mut a, hp.call_indirect);
@@ -337,7 +353,7 @@ pub fn compile(
                 h = base + ty.results.len();
             }
             Drop => h -= 1,
-            Select => {
+            Select | SelectT(_) => {
                 a.load32(RAX, stack(h - 1));
                 a.test_rr(false, RAX, RAX);
                 let keep = a.label();
@@ -453,6 +469,45 @@ pub fn compile(
                 a.store64(stack(h), RAX);
                 h += 1;
             }
+            // Refused before code generation (see above).
+            // References are the store address plus one, so null is 0 (see to_bits).
+            RefNull(_) => {
+                a.mov_imm(RAX, 0);
+                a.store64(stack(h), RAX);
+                h += 1;
+            }
+            RefIsNull => {
+                a.load64(RAX, stack(h - 1));
+                a.test_rr(true, RAX, RAX);
+                let nonnull = a.label();
+                let done = a.label();
+                a.jcc(Cond::NE, nonnull);
+                a.mov_imm(RAX, 1);
+                a.jmp(done);
+                a.bind(nonnull);
+                a.mov_imm(RAX, 0);
+                a.bind(done);
+                a.store64(stack(h - 1), RAX);
+            }
+            RefFunc(f) => {
+                a.mov_imm(RAX, module.funcs[*f as usize] as u64 + 1);
+                a.store64(stack(h), RAX);
+                h += 1;
+            }
+            TruncSat(_) | TableGet(_) | TableSet(_) | TableSize(_) | TableGrow(_)
+            | TableFill(_) | TableCopy(..) | TableInit(..) | ElemDrop(_) | MemoryInit(_)
+            | DataDrop(_) | MemoryCopy | MemoryFill => {
+                let (pops, pushes) = store_op_arity(ins);
+                let base = h - pops;
+                a.mov_rr(true, RDI, R15);
+                a.mov_imm(RSI, ins as *const Instr as u64);
+                a.lea(RDX, stack(base));
+                a.mov_imm(RCX, module as *const ModuleInst as u64);
+                call_helper(&mut a, hp.store_op);
+                checked(&mut a);
+                reload_mem(&mut a);
+                h = base + pushes;
+            }
             Num(op) => {
                 let info = num_op(*op).ok_or("unknown numeric op")?;
                 let n = info.params.len();
@@ -497,8 +552,21 @@ pub fn compile(
     Ok(Compiled { code })
 }
 
-fn block_arity(ty: &BlockType, _types: &[crate::module::FuncType]) -> usize {
-    ty.results().len()
+/// Operands taken and results left by the instructions compiled as a call to helper_store_op.
+fn store_op_arity(ins: &Instr) -> (usize, usize) {
+    use Instr::*;
+    match ins {
+        TruncSat(_) | TableGet(_) => (1, 1),
+        TableSet(_) => (2, 0),
+        TableSize(_) => (0, 1),
+        TableGrow(_) => (2, 1),
+        ElemDrop(_) | DataDrop(_) => (0, 0),
+        _ => (3, 0), // fill, copy, init
+    }
+}
+
+fn block_arity(ty: &BlockType, types: &[crate::module::FuncType]) -> usize {
+    ty.arity(types).1
 }
 
 /// rax = the effective address of an access of `bytes` at the i32 in `at` plus

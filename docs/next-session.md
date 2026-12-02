@@ -10,6 +10,11 @@
 
 ## How to work here
 
+- **Test in one big round per milestone, not after every change** (the owner's
+  standing instruction). While developing, compile and run only what you are
+  working on; run the full suites (verify, testsuites, e2e, visual-check) once,
+  before the milestone's PR.
+
 - **Verify locally before every push.** Run `npm run verify`,
   `npm run check:site` and the e2e suites of the packages you touched. Push once
   per milestone. Docs-only pushes carry `[skip ci]`.
@@ -31,9 +36,10 @@
 
 ## Current state
 
-- **M1 to M8, the whole plan, are done.**
+- **M1 to M9 are done.**
   - Glass Compiler (`/glass-compiler/`) compiles Pane to bytecode and WebAssembly.
-  - Glass Wasm (`/wasm/`) passes the WebAssembly 1.0 testsuite and debugs
+  - Glass Wasm (`/wasm/`) passes the WebAssembly 2.0 testsuite (all but
+    SIMD; DECISIONS S33) and debugs
     compiled Pane and C. Its crate builds without std too (feature `std`).
   - Small C (`/small-c/`): c-testsuite 220 / 220 on Node and on Glass Wasm.
   - Glass Console's CHIP-8 (`/console/`, 9 / 9) and Game Boy
@@ -46,8 +52,9 @@
     message; 32 / 32 known-answer sessions. The hub is at `/series/`.
   - Glass Wasm's command-line build has an x86-64 JIT (S32): the spec
     testsuite passes with every function compiled; `glass-wasm bench`.
-- **Nothing in PLAN.md is left.** Its stretch list, for whenever the owner
-  wants more: SIMD, threads and later Wasm proposals in Glass Wasm (each graded
+- **Next: SIMD** (the rest of WebAssembly 2.0: `v128` in every layer, graded
+  by `test/core/simd/` of the same `wg-2.0` submodule). Stretch list after
+  that: threads and later Wasm proposals in Glass Wasm (each graded
   by its own spec tests); Game Boy Color; and, for the JIT, values in registers
   and on-stack replacement. Owner-only steps are in NEEDS-VIN.md (publishing
   the VS Code extension; branch protection names).

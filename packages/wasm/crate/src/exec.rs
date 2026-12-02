@@ -276,10 +276,33 @@ pub fn exec_num(s: &mut Vec<Value>, op: u8) -> Result<(), Trap> {
         0xbd => I64(pop!(s, F64) as i64),
         0xbe => F32(pop!(s, I32) as u32),
         0xbf => F64(pop!(s, I64) as u64),
+        // Sign extension (WebAssembly 2.0).
+        0xc0 => I32(pop!(s, I32) as i8 as i32),
+        0xc1 => I32(pop!(s, I32) as i16 as i32),
+        0xc2 => I64(pop!(s, I64) as i8 as i64),
+        0xc3 => I64(pop!(s, I64) as i16 as i64),
+        0xc4 => I64(pop!(s, I64) as i32 as i64),
         _ => unreachable!("not a numeric opcode: {op:#x}"),
     };
     s.push(r);
     Ok(())
+}
+
+/// The saturating float-to-int conversions (0xFC 0 to 7). Rust's `as` from a
+/// float to an integer is exactly this: it rounds toward zero, clamps to the
+/// type's range, and turns NaN into 0.
+pub fn exec_trunc_sat(s: &mut Vec<Value>, sub: u8) {
+    let r = match sub {
+        0 => I32(f32::from_bits(pop!(s, F32)) as i32),
+        1 => I32(f32::from_bits(pop!(s, F32)) as u32 as i32),
+        2 => I32(f64::from_bits(pop!(s, F64)) as i32),
+        3 => I32(f64::from_bits(pop!(s, F64)) as u32 as i32),
+        4 => I64(f32::from_bits(pop!(s, F32)) as i64),
+        5 => I64(f32::from_bits(pop!(s, F32)) as u64 as i64),
+        6 => I64(f64::from_bits(pop!(s, F64)) as i64),
+        _ => I64(f64::from_bits(pop!(s, F64)) as u64 as i64),
+    };
+    s.push(r);
 }
 
 /// The bytes a memory access touches, or the trap if they're out of bounds.
@@ -323,6 +346,9 @@ pub fn store(mem: &mut [u8], op: u8, addr: i32, offset: u32, v: Value) -> Result
         I64(x) => x as u64,
         F32(x) => x as u64,
         F64(x) => x,
+        Value::FuncRef(_) | Value::ExternRef(_) => {
+            unreachable!("validated: no reference is stored to memory")
+        }
     };
     mem[r].copy_from_slice(&raw.to_le_bytes()[..width]);
     Ok(())

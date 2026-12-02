@@ -18,7 +18,7 @@ pub mod x64;
 use alloc::boxed::Box;
 use core::ffi::c_void;
 
-use crate::module::{FuncType, ValType, Value};
+use crate::module::{FuncType, Instr, ValType, Value};
 use crate::runtime::{FuncInst, ModuleInst, Store, Trap, MAX_FRAMES};
 use x64::*;
 
@@ -211,6 +211,7 @@ impl Jit {
                 global_get: helper_global_get as *const () as usize as u64,
                 global_set: helper_global_set as *const () as usize as u64,
                 memory_grow: helper_memory_grow as *const () as usize as u64,
+                store_op: helper_store_op as *const () as usize as u64,
                 trap_exit: exit_at,
             },
             stats: Stats::default(),
@@ -275,6 +276,8 @@ pub fn to_bits(v: Value) -> u64 {
         Value::I64(x) => x as u64,
         Value::F32(x) => x as u64,
         Value::F64(x) => x,
+        // References: the address plus one, so null is 0.
+        Value::FuncRef(r) | Value::ExternRef(r) => r.map_or(0, |a| a as u64 + 1),
     }
 }
 
@@ -284,6 +287,8 @@ pub fn from_bits(t: ValType, b: u64) -> Value {
         ValType::I64 => Value::I64(b as i64),
         ValType::F32 => Value::F32(b as u32),
         ValType::F64 => Value::F64(b),
+        ValType::FuncRef => Value::FuncRef(b.checked_sub(1).map(|a| a as u32)),
+        ValType::ExternRef => Value::ExternRef(b.checked_sub(1).map(|a| a as u32)),
     }
 }
 
@@ -331,7 +336,11 @@ pub fn try_call(
             if (&(*jp).calls)[f] < (*jp).threshold {
                 return None;
             }
-            if compile(store, &mut *jp, func).is_err() {
+            if let Err(_e) = compile(store, &mut *jp, func) {
+                #[cfg(feature = "std")]
+                if std::env::var_os("GLASS_JIT_WHY").is_some() {
+                    std::eprintln!("jit: {_e}");
+                }
                 (&mut (*jp).failed)[f] = true;
                 (*jp).stats.not_compiled += 1;
                 return None;
@@ -511,9 +520,10 @@ extern "sysv64" fn helper_call_indirect(
     // SAFETY: the module outlives its compiled code (the store keeps it); the store is the running one.
     let module = unsafe { &*(module as *const ModuleInst) };
     let store = unsafe { &*(*ctx).store };
+    let (type_idx, table_idx) = (type_idx as u32, (type_idx >> 32) as u32);
     let ty = module.types[type_idx as usize].clone();
     let i = unsafe { *slots.add(ty.params.len()) } as u32 as usize;
-    let table = &store.tables[module.tables[0] as usize];
+    let table = &store.tables[module.tables[table_idx as usize] as usize];
     let Some(slot) = table.elems.get(i) else {
         return fail(ctx, Trap::new("undefined element"));
     };
@@ -552,6 +562,51 @@ extern "sysv64" fn helper_memory_grow(ctx: *mut Ctx, mem: u64, slot: *mut u64) -
         set_memory(store, &mut *ctx, mem as u32);
     }
     0
+}
+
+/// Table, segment and bulk-memory instructions and saturating truncation, by the
+/// interpreter's exec_store_op: `ins` points into the compiled function's body.
+extern "sysv64" fn helper_store_op(ctx: *mut Ctx, ins: u64, slots: *mut u64, module: u64) -> u64 {
+    use Instr::*;
+    use ValType::I32;
+    // SAFETY: the module (which owns the body `ins` points into) outlives its
+    // compiled code; the operands are slots of the caller's frame; the store is the running one.
+    unsafe {
+        let ins = &*(ins as *const Instr);
+        let module = &*(module as *const ModuleInst);
+        let store: &mut crate::runtime::Store = &mut *(*ctx).store;
+        let elem = |x: &u32| store.tables[module.tables[*x as usize] as usize].ty;
+        let (params, result): (alloc::vec::Vec<ValType>, Option<ValType>) = match ins {
+            TruncSat(k) => {
+                let (_, from, to) = crate::opcodes::TRUNC_SAT[*k as usize];
+                (alloc::vec![from], Some(to))
+            }
+            TableGet(x) => (alloc::vec![I32], Some(elem(x))),
+            TableSet(x) => (alloc::vec![I32, elem(x)], None),
+            TableSize(_) => (alloc::vec![], Some(I32)),
+            TableGrow(x) => (alloc::vec![elem(x), I32], Some(I32)),
+            TableFill(x) => (alloc::vec![I32, elem(x), I32], None),
+            ElemDrop(_) | DataDrop(_) => (alloc::vec![], None),
+            _ => (alloc::vec![I32, I32, I32], None),
+        };
+        let mut stack: alloc::vec::Vec<Value> = params
+            .iter()
+            .enumerate()
+            .map(|(k, t)| from_bits(*t, *slots.add(k)))
+            .collect();
+        let r = crate::runtime::exec_store_op(store, module, ins, &mut stack);
+        let mem = (*ctx).mem_addr;
+        set_memory(store, &mut *ctx, mem);
+        match r {
+            Ok(()) => {
+                if result.is_some() {
+                    *slots = to_bits(stack[0]);
+                }
+                0
+            }
+            Err(t) => fail(ctx, t),
+        }
+    }
 }
 
 #[cfg(test)]

@@ -126,6 +126,7 @@ sign-off sits in the card's brand slot. The card's kit token names (`--fg`,
 
 - `packages/wasm/spec` is a shallow git submodule of
   [WebAssembly/spec](https://github.com/WebAssembly/spec) pinned at tag `wg-1.0`
+  (moved to `wg-2.0` by S33)
   (977f970), and the tests are its `test/core`. (The WebAssembly/testsuite mirror
   has no tags, and its `main` mixes in 2.0 and 3.0 features; the spec repo's
   `wg-1.0` tag is the exact 1.0 snapshot the mirror copies.)
@@ -649,3 +650,39 @@ Glass Compiler compiles Pane to a WebAssembly 1.0 module
   is recorded beside the interpreter's run. `bench` compares four programs,
   checks the answers agree, and prints the times (18x to 40x here); times are
   in the README, not in results.json, since they depend on the machine.
+
+## S33. WebAssembly 2.0, and the 2.0 testsuite replaces the 1.0 one
+
+- **Scope.** Everything in WebAssembly 2.0 except SIMD: sign-extension
+  operators, non-trapping float-to-int conversion, multi-value (block types
+  that name a function type, blocks with parameters, several results),
+  reference types (`funcref`/`externref` values, several tables, `select t`,
+  `ref.*` and `table.*`), bulk memory (`memory.copy/fill/init`, `data.drop`,
+  `table.copy/init`, `elem.drop`), passive and declarative segments and the
+  data count section. In the binary and text formats, the validator, the
+  interpreter, the debugger and the JIT. Several memories stay invalid (that
+  is 3.0). SIMD is a later milestone: 128-bit values touch every layer.
+- **The testsuite submodule moves to `wg-2.0`** (fffc6e1), `test/core` without
+  its `simd/` directory: 90 files, 28,018 commands, all passing. The 1.0
+  suite is not kept beside it: 47 of its commands now fail *because* 2.0
+  changed the rules they test (multi-value results are valid; `call_indirect`'s
+  reserved byte is a table index; `(data $m …)` names a segment, not a memory;
+  out-of-bounds active segments trap after earlier segments are written
+  instead of making the module unlinkable; several tables are valid). Grading
+  against both would mean shipping two machines.
+- **Result patterns.** The spec runner's expected results are a value, a NaN
+  class, or "any non-null function reference" (`(ref.func)`).
+- **One implementation of the store instructions.** Table, segment and
+  bulk-memory instructions and saturating truncation live in
+  `runtime::exec_store_op`, used by the interpreter's `step` and by the JIT's
+  `helper_store_op`. References are native in the JIT: a slot holds the store
+  address plus one, so `ref.null` is 0 and `ref.is_null` a compare. Block
+  parameters needed no copying: they already sit in the block's first slots,
+  and an `if`'s else branch finds them untouched because the then branch did
+  not run. With the JIT, all 3,580 functions compile; none is left to the
+  interpreter.
+- **Bounds are checked before anything is written** (2.0 semantics: a
+  `memory.copy` or `table.init` that would run off the end traps and changes
+  nothing; at instantiation, segments are applied in order, so earlier ones
+  stay written when a later one traps).
+- `GLASS_JIT_WHY=1` prints why the JIT refused a function, if one ever is.

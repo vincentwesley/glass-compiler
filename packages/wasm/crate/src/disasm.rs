@@ -14,6 +14,7 @@ fn block_suffix(ty: &BlockType) -> String {
     match ty {
         BlockType::Empty => String::new(),
         BlockType::Value(t) => format!(" (result {t})"),
+        BlockType::Type(i) => format!(" (type {i})"),
     }
 }
 
@@ -47,7 +48,25 @@ pub fn instr_text(m: &Module, func: &Func, i: &Instr) -> String {
                 .join(" ")
         ),
         Call(f) => format!("{name} {}", fname(*f)),
-        CallIndirect(t) => format!("{name} (type {t})"),
+        CallIndirect(t, 0) => format!("{name} (type {t})"),
+        CallIndirect(t, x) => format!("{name} {x} (type {t})"),
+        SelectT(ts) => format!(
+            "{name} (result{})",
+            ts.iter().map(|t| format!(" {t}")).collect::<String>()
+        ),
+        RefNull(t) => format!(
+            "{name} {}",
+            if *t == ValType::ExternRef {
+                "extern"
+            } else {
+                "func"
+            }
+        ),
+        RefFunc(f) => format!("{name} {}", fname(*f)),
+        TableGet(x) | TableSet(x) | TableSize(x) | TableGrow(x) | TableFill(x) | ElemDrop(x)
+        | MemoryInit(x) | DataDrop(x) => format!("{name} {x}"),
+        TableCopy(d, s) => format!("{name} {d} {s}"),
+        TableInit(x, e) => format!("{name} {x} {e}"),
         LocalGet(x) | LocalSet(x) | LocalTee(x) => format!("{name} {}", local(*x)),
         GlobalGet(x) | GlobalSet(x) => format!("{name} {x}"),
         Load(op, a) | Store(op, a) => {

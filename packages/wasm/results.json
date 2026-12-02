@@ -1,60 +1,60 @@
 {
   "member": "wasm",
-  "testsuite": "WebAssembly/spec tag wg-1.0 (977f970), test/core",
+  "testsuite": "WebAssembly/spec tag wg-2.0 (fffc6e1), test/core",
   "suites": [
     {
-      "name": "Spec testsuite commands, 73 .wast files (WebAssembly 1.0)",
-      "passed": 19270,
+      "name": "Spec testsuite commands, 90 .wast files (WebAssembly 2.0 without SIMD)",
+      "passed": 28018,
       "failed": 0,
       "skipped": 0,
-      "total": 19270
+      "total": 28018
     },
     {
-      "name": "The same commands with the JIT (x86-64): 2886 functions compiled, 0 left to the interpreter",
-      "passed": 19270,
+      "name": "The same commands with the JIT (x86-64): 3580 functions compiled, 0 left to the interpreter",
+      "passed": 28018,
       "failed": 0,
       "skipped": 0,
-      "total": 19270
+      "total": 28018
     }
   ],
   "jit": {
-    "compiled": 2886,
+    "compiled": 3580,
     "notCompiled": 0
   },
   "files": [
     {
       "file": "address.wast",
-      "passed": 243,
+      "passed": 260,
       "failed": 0,
       "failures": []
     },
     {
       "file": "align.wast",
-      "passed": 156,
+      "passed": 162,
       "failed": 0,
       "failures": []
     },
     {
       "file": "binary-leb128.wast",
-      "passed": 81,
+      "passed": 91,
       "failed": 0,
       "failures": []
     },
     {
       "file": "binary.wast",
-      "passed": 82,
+      "passed": 136,
       "failed": 0,
       "failures": []
     },
     {
       "file": "block.wast",
-      "passed": 171,
+      "passed": 223,
       "failed": 0,
       "failures": []
     },
     {
       "file": "br.wast",
-      "passed": 84,
+      "passed": 97,
       "failed": 0,
       "failures": []
     },
@@ -66,61 +66,61 @@
     },
     {
       "file": "br_table.wast",
-      "passed": 168,
+      "passed": 174,
       "failed": 0,
       "failures": []
     },
     {
-      "file": "break-drop.wast",
-      "passed": 4,
+      "file": "bulk.wast",
+      "passed": 117,
       "failed": 0,
       "failures": []
     },
     {
       "file": "call.wast",
-      "passed": 82,
+      "passed": 91,
       "failed": 0,
       "failures": []
     },
     {
       "file": "call_indirect.wast",
-      "passed": 152,
+      "passed": 172,
       "failed": 0,
       "failures": []
     },
     {
       "file": "comments.wast",
-      "passed": 4,
+      "passed": 8,
       "failed": 0,
       "failures": []
     },
     {
       "file": "const.wast",
-      "passed": 668,
+      "passed": 778,
       "failed": 0,
       "failures": []
     },
     {
       "file": "conversions.wast",
-      "passed": 435,
+      "passed": 619,
       "failed": 0,
       "failures": []
     },
     {
       "file": "custom.wast",
-      "passed": 10,
+      "passed": 11,
       "failed": 0,
       "failures": []
     },
     {
       "file": "data.wast",
-      "passed": 45,
+      "passed": 61,
       "failed": 0,
       "failures": []
     },
     {
       "file": "elem.wast",
-      "passed": 55,
+      "passed": 98,
       "failed": 0,
       "failures": []
     },
@@ -132,13 +132,13 @@
     },
     {
       "file": "exports.wast",
-      "passed": 82,
+      "passed": 96,
       "failed": 0,
       "failures": []
     },
     {
       "file": "f32.wast",
-      "passed": 2512,
+      "passed": 2514,
       "failed": 0,
       "failures": []
     },
@@ -156,7 +156,7 @@
     },
     {
       "file": "f64.wast",
-      "passed": 2512,
+      "passed": 2514,
       "failed": 0,
       "failures": []
     },
@@ -174,19 +174,19 @@
     },
     {
       "file": "fac.wast",
-      "passed": 7,
+      "passed": 8,
       "failed": 0,
       "failures": []
     },
     {
       "file": "float_exprs.wast",
-      "passed": 900,
+      "passed": 927,
       "failed": 0,
       "failures": []
     },
     {
       "file": "float_literals.wast",
-      "passed": 161,
+      "passed": 179,
       "failed": 0,
       "failures": []
     },
@@ -198,7 +198,7 @@
     },
     {
       "file": "float_misc.wast",
-      "passed": 441,
+      "passed": 471,
       "failed": 0,
       "failures": []
     },
@@ -210,7 +210,7 @@
     },
     {
       "file": "func.wast",
-      "passed": 123,
+      "passed": 172,
       "failed": 0,
       "failures": []
     },
@@ -221,32 +221,32 @@
       "failures": []
     },
     {
-      "file": "globals.wast",
-      "passed": 78,
+      "file": "global.wast",
+      "passed": 110,
       "failed": 0,
       "failures": []
     },
     {
       "file": "i32.wast",
-      "passed": 443,
+      "passed": 460,
       "failed": 0,
       "failures": []
     },
     {
       "file": "i64.wast",
-      "passed": 389,
+      "passed": 416,
       "failed": 0,
       "failures": []
     },
     {
       "file": "if.wast",
-      "passed": 151,
+      "passed": 241,
       "failed": 0,
       "failures": []
     },
     {
       "file": "imports.wast",
-      "passed": 149,
+      "passed": 178,
       "failed": 0,
       "failures": []
     },
@@ -282,7 +282,7 @@
     },
     {
       "file": "linking.wast",
-      "passed": 118,
+      "passed": 132,
       "failed": 0,
       "failures": []
     },
@@ -312,19 +312,37 @@
     },
     {
       "file": "loop.wast",
-      "passed": 81,
+      "passed": 120,
       "failed": 0,
       "failures": []
     },
     {
       "file": "memory.wast",
-      "passed": 71,
+      "passed": 88,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "memory_copy.wast",
+      "passed": 4450,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "memory_fill.wast",
+      "passed": 100,
       "failed": 0,
       "failures": []
     },
     {
       "file": "memory_grow.wast",
-      "passed": 94,
+      "passed": 104,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "memory_init.wast",
+      "passed": 240,
       "failed": 0,
       "failures": []
     },
@@ -342,19 +360,43 @@
     },
     {
       "file": "memory_trap.wast",
-      "passed": 173,
+      "passed": 182,
       "failed": 0,
       "failures": []
     },
     {
       "file": "names.wast",
-      "passed": 483,
+      "passed": 486,
       "failed": 0,
       "failures": []
     },
     {
       "file": "nop.wast",
       "passed": 88,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "obsolete-keywords.wast",
+      "passed": 11,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "ref_func.wast",
+      "passed": 17,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "ref_is_null.wast",
+      "passed": 16,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "ref_null.wast",
+      "passed": 3,
       "failed": 0,
       "failures": []
     },
@@ -366,7 +408,7 @@
     },
     {
       "file": "select.wast",
-      "passed": 111,
+      "passed": 148,
       "failed": 0,
       "failures": []
     },
@@ -378,13 +420,13 @@
     },
     {
       "file": "stack.wast",
-      "passed": 5,
+      "passed": 7,
       "failed": 0,
       "failures": []
     },
     {
       "file": "start.wast",
-      "passed": 19,
+      "passed": 20,
       "failed": 0,
       "failures": []
     },
@@ -401,8 +443,62 @@
       "failures": []
     },
     {
-      "file": "token.wast",
+      "file": "table-sub.wast",
       "passed": 2,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "table.wast",
+      "passed": 19,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "table_copy.wast",
+      "passed": 1728,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "table_fill.wast",
+      "passed": 45,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "table_get.wast",
+      "passed": 16,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "table_grow.wast",
+      "passed": 58,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "table_init.wast",
+      "passed": 780,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "table_set.wast",
+      "passed": 26,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "table_size.wast",
+      "passed": 39,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "token.wast",
+      "passed": 58,
       "failed": 0,
       "failures": []
     },
@@ -414,19 +510,25 @@
     },
     {
       "file": "type.wast",
-      "passed": 5,
+      "passed": 3,
       "failed": 0,
       "failures": []
     },
     {
       "file": "unreachable.wast",
-      "passed": 62,
+      "passed": 64,
       "failed": 0,
       "failures": []
     },
     {
       "file": "unreached-invalid.wast",
-      "passed": 111,
+      "passed": 118,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "unreached-valid.wast",
+      "passed": 7,
       "failed": 0,
       "failures": []
     },

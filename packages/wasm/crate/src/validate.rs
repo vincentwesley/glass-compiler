@@ -1,11 +1,13 @@
-//! Module validation for WebAssembly 1.0, following the algorithm in the spec's
-//! appendix: an operand stack of (possibly unknown) types and a stack of
-//! control frames. Messages use the testsuite's wording ("type mismatch", …).
+//! Module validation for WebAssembly 2.0 (without SIMD), following the
+//! algorithm in the spec's appendix: an operand stack of (possibly unknown)
+//! types and a stack of control frames, each with its parameter and result
+//! types (multi-value). Messages use the testsuite's wording ("type mismatch", …).
 
 use crate::module::*;
-use crate::opcodes::{mem_op, num_op};
+use crate::opcodes::{mem_op, num_op, TRUNC_SAT};
 #[allow(unused_imports)]
 use crate::prelude::*;
+use alloc::collections::BTreeSet;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValidationError {
@@ -27,13 +29,37 @@ fn err<T>(message: &str) -> Result<T> {
 
 const MAX_PAGES: u32 = 65536;
 
-pub fn validate(m: &Module) -> Result<()> {
-    if m.types.iter().any(|t| t.results.len() > 1) {
-        return err("invalid result arity");
+/// The function indices named outside function bodies (in element segments,
+/// exports and global initialisers): the only ones `ref.func` may take.
+fn declared_refs(m: &Module) -> BTreeSet<u32> {
+    let mut out = BTreeSet::new();
+    let mut scan = |expr: &[Instr]| {
+        for i in expr {
+            if let Instr::RefFunc(f) = i {
+                out.insert(*f);
+            }
+        }
+    };
+    for e in &m.elems {
+        for x in &e.init {
+            scan(x);
+        }
     }
+    for g in &m.globals {
+        scan(&g.init);
+    }
+    for e in &m.exports {
+        if e.kind == ExternKind::Func {
+            out.insert(e.index);
+        }
+    }
+    out
+}
+
+pub fn validate(m: &Module) -> Result<()> {
     // Function, table, memory and global types in index order.
     let mut funcs: Vec<u32> = Vec::new();
-    let mut tables: Vec<Limits> = Vec::new();
+    let mut tables: Vec<TableType> = Vec::new();
     let mut memories: Vec<Limits> = Vec::new();
     let mut globals: Vec<GlobalType> = Vec::new();
     let mut imported_globals = 0usize;
@@ -45,7 +71,7 @@ pub fn validate(m: &Module) -> Result<()> {
                 }
                 funcs.push(t);
             }
-            ImportDesc::Table(l) => tables.push(l),
+            ImportDesc::Table(t) => tables.push(t),
             ImportDesc::Memory(l) => memories.push(l),
             ImportDesc::Global(g) => {
                 globals.push(g);
@@ -61,15 +87,12 @@ pub fn validate(m: &Module) -> Result<()> {
     }
     tables.extend(m.tables.iter().copied());
     memories.extend(m.memories.iter().copied());
-    if tables.len() > 1 {
-        return err("multiple tables");
-    }
     if memories.len() > 1 {
         return err("multiple memories");
     }
     for t in &tables {
-        if let Some(max) = t.max {
-            if t.min > max {
+        if let Some(max) = t.limits.max {
+            if t.limits.min > max {
                 return err("size minimum must not be greater than maximum");
             }
         }
@@ -87,17 +110,54 @@ pub fn validate(m: &Module) -> Result<()> {
 
     // Globals: initialisers may only read imported globals.
     for g in &m.globals {
-        const_expr(&g.init, g.ty.ty, &globals[..imported_globals])?;
+        const_expr(&g.init, g.ty.ty, &globals[..imported_globals], funcs.len())?;
         globals.push(g.ty);
     }
 
+    let refs = declared_refs(m);
     let module_ctx = ModuleCtx {
         m,
         funcs: &funcs,
-        tables: tables.len(),
+        tables: &tables,
         memories: memories.len(),
         globals: &globals,
+        refs: &refs,
     };
+    for e in &m.elems {
+        match &e.mode {
+            SegMode::Active { index, offset } => {
+                let Some(t) = tables.get(*index as usize) else {
+                    return err("unknown table");
+                };
+                const_expr(
+                    offset,
+                    ValType::I32,
+                    &globals[..imported_globals],
+                    funcs.len(),
+                )?;
+                if t.elem != e.ty {
+                    return err("type mismatch");
+                }
+            }
+            SegMode::Passive | SegMode::Declarative => {}
+        }
+        for x in &e.init {
+            const_expr(x, e.ty, &globals[..imported_globals], funcs.len())?;
+        }
+    }
+    for d in &m.datas {
+        if let SegMode::Active { index, offset } = &d.mode {
+            if *index as usize >= memories.len() {
+                return err("unknown memory");
+            }
+            const_expr(
+                offset,
+                ValType::I32,
+                &globals[..imported_globals],
+                funcs.len(),
+            )?;
+        }
+    }
     let imported_funcs = funcs.len() - m.funcs.len();
     for (i, f) in m.funcs.iter().enumerate() {
         let func_index = (imported_funcs + i) as u32;
@@ -107,23 +167,6 @@ pub fn validate(m: &Module) -> Result<()> {
         })?;
     }
 
-    for e in &m.elems {
-        if e.table as usize >= tables.len() {
-            return err("unknown table");
-        }
-        const_expr(&e.offset, ValType::I32, &globals[..imported_globals])?;
-        for &f in &e.init {
-            if f as usize >= funcs.len() {
-                return err("unknown function");
-            }
-        }
-    }
-    for d in &m.datas {
-        if d.memory as usize >= memories.len() {
-            return err("unknown memory");
-        }
-        const_expr(&d.offset, ValType::I32, &globals[..imported_globals])?;
-    }
     if let Some(s) = m.start {
         let Some(&t) = funcs.get(s as usize) else {
             return err("unknown function");
@@ -133,7 +176,7 @@ pub fn validate(m: &Module) -> Result<()> {
             return err("start function");
         }
     }
-    let mut names = alloc::collections::BTreeSet::new();
+    let mut names = BTreeSet::new();
     for e in &m.exports {
         if !names.insert(e.name.as_str()) {
             return err("duplicate export name");
@@ -151,36 +194,46 @@ pub fn validate(m: &Module) -> Result<()> {
     Ok(())
 }
 
-fn const_expr(expr: &[Instr], ty: ValType, globals: &[GlobalType]) -> Result<()> {
+fn is_const(i: &Instr) -> bool {
+    matches!(
+        i,
+        Instr::I32Const(_)
+            | Instr::I64Const(_)
+            | Instr::F32Const(_)
+            | Instr::F64Const(_)
+            | Instr::GlobalGet(_)
+            | Instr::RefNull(_)
+            | Instr::RefFunc(_)
+            | Instr::End
+    )
+}
+
+fn const_expr(expr: &[Instr], ty: ValType, globals: &[GlobalType], nfuncs: usize) -> Result<()> {
     let got = match expr {
         [Instr::I32Const(_), Instr::End] => ValType::I32,
         [Instr::I64Const(_), Instr::End] => ValType::I64,
         [Instr::F32Const(_), Instr::End] => ValType::F32,
         [Instr::F64Const(_), Instr::End] => ValType::F64,
+        [Instr::RefNull(t), Instr::End] => *t,
+        [Instr::RefFunc(f), Instr::End] => {
+            if *f as usize >= nfuncs {
+                return err("unknown function");
+            }
+            ValType::FuncRef
+        }
         [Instr::GlobalGet(x), Instr::End] => match globals.get(*x as usize) {
             Some(g) if g.mutable => return err("constant expression required"),
             Some(g) => g.ty,
             None => return err("unknown global"),
         },
         [Instr::End] => return err("type mismatch"),
+        // Anything else is either not constant, or a constant sequence of the wrong length.
         _ => {
-            // Anything else is either not constant, or a constant sequence of the wrong length.
-            let all_const = expr.iter().all(|i| {
-                matches!(
-                    i,
-                    Instr::I32Const(_)
-                        | Instr::I64Const(_)
-                        | Instr::F32Const(_)
-                        | Instr::F64Const(_)
-                        | Instr::GlobalGet(_)
-                        | Instr::End
-                )
-            });
-            return err(if all_const {
+            return err(if expr.iter().all(is_const) {
                 "type mismatch"
             } else {
                 "constant expression required"
-            });
+            })
         }
     };
     if got != ty {
@@ -192,9 +245,10 @@ fn const_expr(expr: &[Instr], ty: ValType, globals: &[GlobalType]) -> Result<()>
 struct ModuleCtx<'a> {
     m: &'a Module,
     funcs: &'a [u32],
-    tables: usize,
+    tables: &'a [TableType],
     memories: usize,
     globals: &'a [GlobalType],
+    refs: &'a BTreeSet<u32>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -207,7 +261,8 @@ enum Kind {
 
 struct Ctrl {
     kind: Kind,
-    results: &'static [ValType],
+    params: Vec<ValType>,
+    results: Vec<ValType>,
     height: usize,
     unreachable: bool,
 }
@@ -222,6 +277,12 @@ struct FuncCheck<'a> {
 impl FuncCheck<'_> {
     fn push(&mut self, t: Option<ValType>) {
         self.ops.push(t);
+    }
+
+    fn push_all(&mut self, ts: &[ValType]) {
+        for &t in ts {
+            self.ops.push(Some(t));
+        }
     }
 
     fn pop(&mut self) -> Result<Option<ValType>> {
@@ -249,13 +310,18 @@ impl FuncCheck<'_> {
         Ok(())
     }
 
-    fn label_types(&self, depth: u32) -> Result<&'static [ValType]> {
+    /// The types a branch to label `depth` carries: a loop's parameters, else the results.
+    fn label_types(&self, depth: u32) -> Result<Vec<ValType>> {
         let n = self.ctrls.len();
         if depth as usize >= n {
             return err("unknown label");
         }
         let c = &self.ctrls[n - 1 - depth as usize];
-        Ok(if c.kind == Kind::Loop { &[] } else { c.results })
+        Ok(if c.kind == Kind::Loop {
+            c.params.clone()
+        } else {
+            c.results.clone()
+        })
     }
 
     fn set_unreachable(&mut self) {
@@ -264,10 +330,23 @@ impl FuncCheck<'_> {
         c.unreachable = true;
     }
 
+    fn push_ctrl(&mut self, kind: Kind, params: Vec<ValType>, results: Vec<ValType>) {
+        let height = self.ops.len();
+        let p = params.clone();
+        self.ctrls.push(Ctrl {
+            kind,
+            params,
+            results,
+            height,
+            unreachable: false,
+        });
+        self.push_all(&p);
+    }
+
     /// Checks the stack holds exactly the frame's results, then pops the frame.
     fn end_frame(&mut self) -> Result<Ctrl> {
-        let results = self.ctrls.last().unwrap().results;
-        self.pop_all(results)?;
+        let results = self.ctrls.last().unwrap().results.clone();
+        self.pop_all(&results)?;
         if self.ops.len() != self.ctrls.last().unwrap().height {
             return err("type mismatch");
         }
@@ -279,7 +358,6 @@ fn validate_func(mc: &ModuleCtx, f: &Func) -> Result<()> {
     let ft = &mc.m.types[f.type_idx as usize];
     let mut locals = ft.params.clone();
     locals.extend_from_slice(&f.locals);
-    let func_results: &'static [ValType] = leak_results(&ft.results)?;
     let mut c = FuncCheck {
         ops: Vec::new(),
         ctrls: Vec::new(),
@@ -289,7 +367,8 @@ fn validate_func(mc: &ModuleCtx, f: &Func) -> Result<()> {
     // The function body is the outermost block.
     c.ctrls.push(Ctrl {
         kind: Kind::Block,
-        results: func_results,
+        params: vec![],
+        results: ft.results.clone(),
         height: 0,
         unreachable: false,
     });
@@ -313,18 +392,52 @@ fn validate_func(mc: &ModuleCtx, f: &Func) -> Result<()> {
     Ok(())
 }
 
-/// Result lists are at most one value in WebAssembly 1.0 blocks; functions may
-/// declare more, which is invalid ("invalid result arity").
-fn leak_results(r: &[ValType]) -> Result<&'static [ValType]> {
-    match r {
-        [] => Ok(&[]),
-        [t] => Ok(BlockType::Value(*t).results()),
-        _ => err("invalid result arity"),
+fn block_sig(mc: &ModuleCtx, ty: &BlockType) -> Result<(Vec<ValType>, Vec<ValType>)> {
+    if let BlockType::Type(i) = ty {
+        if *i as usize >= mc.m.types.len() {
+            return err("unknown type");
+        }
     }
+    Ok(ty.sig(&mc.m.types))
+}
+
+fn table(mc: &ModuleCtx, x: u32) -> Result<TableType> {
+    mc.tables
+        .get(x as usize)
+        .copied()
+        .map_or_else(|| err("unknown table"), Ok)
+}
+
+fn memory(mc: &ModuleCtx) -> Result<()> {
+    if mc.memories == 0 {
+        return err("unknown memory");
+    }
+    Ok(())
+}
+
+fn data(mc: &ModuleCtx, d: u32) -> Result<()> {
+    // Binary modules declare the count (the decoder requires it for these
+    // instructions); text modules count their data segments.
+    let n =
+        mc.m.data_count
+            .map(|n| n as usize)
+            .unwrap_or(mc.m.datas.len());
+    if d as usize >= n {
+        return err("unknown data segment");
+    }
+    Ok(())
+}
+
+fn elem(mc: &ModuleCtx, e: u32) -> Result<ValType> {
+    mc.m.elems
+        .get(e as usize)
+        .map(|e| e.ty)
+        .map_or_else(|| err("unknown elem segment"), Ok)
 }
 
 fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
     use Instr::*;
+    use ValType::I32;
     match ins {
         Unreachable => c.set_unreachable(),
         Nop => {}
@@ -334,66 +447,56 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             } else {
                 Kind::Loop
             };
-            c.ctrls.push(Ctrl {
-                kind,
-                results: ty.results(),
-                height: c.ops.len(),
-                unreachable: false,
-            });
+            let (params, results) = block_sig(mc, ty)?;
+            c.pop_all(&params)?;
+            c.push_ctrl(kind, params, results);
         }
         If { ty, .. } => {
-            c.pop_expect(ValType::I32)?;
-            c.ctrls.push(Ctrl {
-                kind: Kind::If,
-                results: ty.results(),
-                height: c.ops.len(),
-                unreachable: false,
-            });
+            c.pop_expect(I32)?;
+            let (params, results) = block_sig(mc, ty)?;
+            c.pop_all(&params)?;
+            c.push_ctrl(Kind::If, params, results);
         }
         Else { .. } => {
             if c.ctrls.last().map(|x| x.kind) != Some(Kind::If) {
                 return err("else without if");
             }
             let frame = c.end_frame()?;
-            c.ctrls.push(Ctrl {
-                kind: Kind::Else,
-                results: frame.results,
-                height: c.ops.len(),
-                unreachable: false,
-            });
+            c.push_ctrl(Kind::Else, frame.params, frame.results);
         }
         End => {
             let frame = c.end_frame()?;
-            if frame.kind == Kind::If && !frame.results.is_empty() {
-                // An `if` with a result needs an `else` to produce it.
+            if frame.kind == Kind::If && frame.params != frame.results {
+                // An `if` without `else` passes its parameters through as its results.
                 return err("type mismatch");
             }
-            for &t in frame.results {
-                c.push(Some(t));
-            }
+            c.push_all(&frame.results);
         }
         Br(l) => {
             let t = c.label_types(*l)?;
-            c.pop_all(t)?;
+            c.pop_all(&t)?;
             c.set_unreachable();
         }
         BrIf(l) => {
-            c.pop_expect(ValType::I32)?;
+            c.pop_expect(I32)?;
             let t = c.label_types(*l)?;
-            c.pop_all(t)?;
-            for &x in t {
-                c.push(Some(x));
-            }
+            c.pop_all(&t)?;
+            c.push_all(&t);
         }
         BrTable(labels, default) => {
-            c.pop_expect(ValType::I32)?;
+            c.pop_expect(I32)?;
             let t = c.label_types(*default)?;
             for &l in labels.iter() {
-                if c.label_types(l)? != t {
+                let lt = c.label_types(l)?;
+                if lt.len() != t.len() {
                     return err("type mismatch");
                 }
+                // Each target checks the operands against its own types.
+                let saved = c.ops.clone();
+                c.pop_all(&lt)?;
+                c.ops = saved;
             }
-            c.pop_all(t)?;
+            c.pop_all(&t)?;
             c.set_unreachable();
         }
         Return => {
@@ -407,35 +510,45 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             };
             let ft = &mc.m.types[t as usize];
             c.pop_all(&ft.params)?;
-            for &r in &ft.results {
-                c.push(Some(r));
-            }
+            c.push_all(&ft.results);
         }
-        CallIndirect(t) => {
-            if mc.tables == 0 {
-                return err("unknown table");
+        CallIndirect(t, x) => {
+            let tt = table(mc, *x)?;
+            if tt.elem != ValType::FuncRef {
+                return err("type mismatch");
             }
             let Some(ft) = mc.m.types.get(*t as usize) else {
                 return err("unknown type");
             };
-            c.pop_expect(ValType::I32)?;
+            c.pop_expect(I32)?;
             c.pop_all(&ft.params)?;
-            for &r in &ft.results {
-                c.push(Some(r));
-            }
+            c.push_all(&ft.results);
         }
         Drop => {
             c.pop()?;
         }
         Select => {
-            c.pop_expect(ValType::I32)?;
+            c.pop_expect(I32)?;
             let a = c.pop()?;
             let b = c.pop()?;
+            // Without a type, select only takes numbers.
+            if a.is_some_and(|t| t.is_ref()) || b.is_some_and(|t| t.is_ref()) {
+                return err("type mismatch");
+            }
             match (a, b) {
                 (Some(x), Some(y)) if x != y => return err("type mismatch"),
                 (Some(x), _) | (None, Some(x)) => c.push(Some(x)),
                 (None, None) => c.push(None),
             }
+        }
+        SelectT(ts) => {
+            let [t] = ts.as_slice() else {
+                return err("invalid result arity");
+            };
+            c.pop_expect(I32)?;
+            c.pop_expect(*t)?;
+            c.pop_expect(*t)?;
+            c.push(Some(*t));
         }
         LocalGet(x) | LocalSet(x) | LocalTee(x) => {
             let Some(&t) = c.locals.get(*x as usize) else {
@@ -466,35 +579,29 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             c.pop_expect(g.ty)?;
         }
         Load(op, arg) | Store(op, arg) => {
-            if mc.memories == 0 {
-                return err("unknown memory");
-            }
+            memory(mc)?;
             let mo = mem_op(*op).unwrap();
             if arg.align >= 32 || (1u64 << arg.align) > mo.bytes as u64 {
                 return err("alignment must not be larger than natural");
             }
             if matches!(ins, Load(..)) {
-                c.pop_expect(ValType::I32)?;
+                c.pop_expect(I32)?;
                 c.push(Some(mo.ty));
             } else {
                 c.pop_expect(mo.ty)?;
-                c.pop_expect(ValType::I32)?;
+                c.pop_expect(I32)?;
             }
         }
         MemorySize => {
-            if mc.memories == 0 {
-                return err("unknown memory");
-            }
-            c.push(Some(ValType::I32));
+            memory(mc)?;
+            c.push(Some(I32));
         }
         MemoryGrow => {
-            if mc.memories == 0 {
-                return err("unknown memory");
-            }
-            c.pop_expect(ValType::I32)?;
-            c.push(Some(ValType::I32));
+            memory(mc)?;
+            c.pop_expect(I32)?;
+            c.push(Some(I32));
         }
-        I32Const(_) => c.push(Some(ValType::I32)),
+        I32Const(_) => c.push(Some(I32)),
         I64Const(_) => c.push(Some(ValType::I64)),
         F32Const(_) => c.push(Some(ValType::F32)),
         F64Const(_) => c.push(Some(ValType::F64)),
@@ -502,6 +609,80 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             let n = num_op(*op).unwrap();
             c.pop_all(n.params)?;
             c.push(Some(n.result));
+        }
+        TruncSat(k) => {
+            let (_, from, to) = TRUNC_SAT[*k as usize];
+            c.pop_expect(from)?;
+            c.push(Some(to));
+        }
+        RefNull(t) => c.push(Some(*t)),
+        RefIsNull => {
+            if c.pop()?.is_some_and(|t| !t.is_ref()) {
+                return err("type mismatch");
+            }
+            c.push(Some(I32));
+        }
+        RefFunc(f) => {
+            if *f as usize >= mc.funcs.len() {
+                return err("unknown function");
+            }
+            if !mc.refs.contains(f) {
+                return err("undeclared function reference");
+            }
+            c.push(Some(ValType::FuncRef));
+        }
+        TableGet(x) => {
+            let t = table(mc, *x)?;
+            c.pop_expect(I32)?;
+            c.push(Some(t.elem));
+        }
+        TableSet(x) => {
+            let t = table(mc, *x)?;
+            c.pop_expect(t.elem)?;
+            c.pop_expect(I32)?;
+        }
+        TableSize(x) => {
+            table(mc, *x)?;
+            c.push(Some(I32));
+        }
+        TableGrow(x) => {
+            let t = table(mc, *x)?;
+            c.pop_expect(I32)?;
+            c.pop_expect(t.elem)?;
+            c.push(Some(I32));
+        }
+        TableFill(x) => {
+            let t = table(mc, *x)?;
+            c.pop_expect(I32)?;
+            c.pop_expect(t.elem)?;
+            c.pop_expect(I32)?;
+        }
+        TableCopy(d, s) => {
+            let (td, ts) = (table(mc, *d)?, table(mc, *s)?);
+            if td.elem != ts.elem {
+                return err("type mismatch");
+            }
+            c.pop_all(&[I32, I32, I32])?;
+        }
+        TableInit(x, e) => {
+            let t = table(mc, *x)?;
+            if elem(mc, *e)? != t.elem {
+                return err("type mismatch");
+            }
+            c.pop_all(&[I32, I32, I32])?;
+        }
+        ElemDrop(e) => {
+            elem(mc, *e)?;
+        }
+        MemoryInit(d) => {
+            memory(mc)?;
+            data(mc, *d)?;
+            c.pop_all(&[I32, I32, I32])?;
+        }
+        DataDrop(d) => data(mc, *d)?,
+        MemoryCopy | MemoryFill => {
+            memory(mc)?;
+            c.pop_all(&[I32, I32, I32])?;
         }
     }
     Ok(())

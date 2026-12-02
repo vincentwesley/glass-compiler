@@ -1,7 +1,7 @@
 # Glass Wasm
 
-**A WebAssembly machine you can see through.** A WebAssembly 1.0 virtual
-machine written from scratch in Rust, with no dependencies. It is compiled to
+**A WebAssembly machine you can see through.** A WebAssembly 2.0 virtual
+machine (everything but SIMD) written from scratch in Rust, with no dependencies. It is compiled to
 WebAssembly itself, so its debugger runs in your browser: the value stack, call
 frames and their locals, open blocks and linear memory are on show at every
 step.
@@ -13,12 +13,13 @@ step.
 ## Graded by the official testsuite
 
 Glass Wasm runs the WebAssembly working group's own testsuite: every `.wast`
-file in `test/core` of [WebAssembly/spec at tag `wg-1.0`](https://github.com/WebAssembly/spec/tree/wg-1.0/test/core),
+file in `test/core` of [WebAssembly/spec at tag `wg-2.0`](https://github.com/WebAssembly/spec/tree/wg-2.0/test/core)
+(all but the `simd/` directory),
 a shallow git submodule at `packages/wasm/spec`.
 
-**19,270 of 19,270 commands pass, in all 73 files.** The page shows the
+**28,018 of 28,018 commands pass, in all 90 files.** The page shows the
 recorded count per file and can run the same files again in your browser
-(about 4 seconds on the live site, fetching the 73 files included).
+(about 4 seconds on the live site, fetching the 90 files included).
 
 How it's graded:
 
@@ -86,7 +87,8 @@ On Linux x86-64 the command-line build can compile WebAssembly to machine code
   every function before its first call.
 
 **Graded by the same testsuite:** `glass-wasm spec spec/test/core --jit` passes
-**19,270 of 19,270** commands with all 2,886 functions compiled.
+**28,018 of 28,018** commands with all 3,580 functions compiled, none left to
+the interpreter.
 
 `glass-wasm bench` (on a 4-core Intel Xeon at 2.1 GHz; your numbers will differ):
 

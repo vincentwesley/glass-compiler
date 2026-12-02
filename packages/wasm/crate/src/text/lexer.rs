@@ -82,7 +82,7 @@ pub fn parse_sexps(src: &str) -> Result<Vec<Sexp>, LexError> {
         match c {
             b' ' | b'\t' | b'\n' | b'\r' => i += 1,
             b';' if b.get(i + 1) == Some(&b';') => {
-                while i < b.len() && b[i] != b'\n' {
+                while i < b.len() && b[i] != b'\n' && b[i] != b'\r' {
                     i += 1;
                 }
             }
@@ -195,6 +195,11 @@ pub fn parse_sexps(src: &str) -> Result<Vec<Sexp>, LexError> {
                     .unwrap()
                     .0
                     .push(Sexp::Tok(Tok::Str(s), start));
+                if b.get(i).is_some_and(|c| {
+                    !matches!(c, b' ' | b'\t' | b'\n' | b'\r' | b'(' | b')' | b';')
+                }) {
+                    return err("unknown operator", i);
+                }
             }
             _ if is_idchar(c) => {
                 let start = i;

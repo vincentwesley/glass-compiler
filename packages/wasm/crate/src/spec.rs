@@ -90,6 +90,8 @@ impl Runner {
             tables: vec![],
             memories: vec![],
             globals: vec![],
+            elems: vec![],
+            datas: vec![],
             exports,
         };
         self.registry.insert(name.to_string(), Rc::new(inst));
@@ -167,9 +169,12 @@ impl Runner {
         );
         exports.insert(
             "table".into(),
-            ExternVal::Table(s.add_table(Limits {
-                min: 10,
-                max: Some(20),
+            ExternVal::Table(s.add_table(TableType {
+                elem: ValType::FuncRef,
+                limits: Limits {
+                    min: 10,
+                    max: Some(20),
+                },
             })),
         );
         exports.insert(
@@ -188,6 +193,8 @@ impl Runner {
             tables: vec![],
             memories: vec![],
             globals: vec![],
+            elems: vec![],
+            datas: vec![],
             exports,
         };
         self.registry.insert("spectest".into(), Rc::new(inst));
@@ -368,7 +375,7 @@ impl Runner {
                     .map_err(|t| format!("unexpected trap: {}", t.0))?;
                 let mut want = Vec::new();
                 for e in &l[2..] {
-                    want.push(const_value(e)?);
+                    want.push(expected(e)?);
                 }
                 if got.len() != want.len() {
                     return Err(format!(
@@ -378,10 +385,8 @@ impl Runner {
                     ));
                 }
                 for (g, w) in got.iter().zip(&want) {
-                    match w {
-                        Some(w) if g == w => {}
-                        Some(w) => return Err(format!("expected {w}, got {g}")),
-                        None => {}
+                    if !w.accepts(g) {
+                        return Err(format!("expected {}, got {g}", w.describe()));
                     }
                 }
                 Ok(())
@@ -519,29 +524,81 @@ fn module_of(form: &Sexp, src: &str) -> Result<(Option<String>, Module), Reject>
 
 /// `(i32.const 1)` etc. `Ok(None)` is a NaN pattern that matches any NaN of that type.
 fn const_value(s: &Sexp) -> Result<Option<Value>, String> {
+    Ok(match expected(s)? {
+        Expected::Exact(v) => Some(v),
+        _ => None,
+    })
+}
+
+/// What a result must be: a value, or (2.0 result patterns) a kind of NaN or any function reference.
+enum Expected {
+    Exact(Value),
+    CanonicalNan(bool),
+    ArithmeticNan(bool),
+    AnyFuncRef,
+}
+
+impl Expected {
+    fn accepts(&self, v: &Value) -> bool {
+        match (self, v) {
+            (Expected::Exact(w), g) => w == g,
+            (Expected::CanonicalNan(false), Value::F32(b)) => float::is_canonical_nan32(*b),
+            (Expected::CanonicalNan(true), Value::F64(b)) => float::is_canonical_nan64(*b),
+            (Expected::ArithmeticNan(false), Value::F32(b)) => float::is_arithmetic_nan32(*b),
+            (Expected::ArithmeticNan(true), Value::F64(b)) => float::is_arithmetic_nan64(*b),
+            (Expected::AnyFuncRef, Value::FuncRef(Some(_))) => true,
+            _ => false,
+        }
+    }
+
+    fn describe(&self) -> String {
+        match self {
+            Expected::Exact(v) => v.to_string(),
+            Expected::CanonicalNan(d) => {
+                format!("{}:nan:canonical", if *d { "f64" } else { "f32" })
+            }
+            Expected::ArithmeticNan(d) => {
+                format!("{}:nan:arithmetic", if *d { "f64" } else { "f32" })
+            }
+            Expected::AnyFuncRef => "ref.func".into(),
+        }
+    }
+}
+
+fn expected(s: &Sexp) -> Result<Expected, String> {
     let l = s.list().ok_or("expected a constant")?;
-    let (Some(op), Some(arg)) = (l.first().and_then(|h| h.atom()), l.get(1)) else {
-        return Err("expected a constant".into());
-    };
-    let text = match arg {
-        Sexp::Tok(Tok::Atom(a), _) => a.as_str(),
-        _ => return Err("expected a number".into()),
-    };
-    Ok(Some(match op {
-        "i32.const" => Value::I32(parse_int(text, 32)? as u32 as i32),
-        "i64.const" => Value::I64(parse_int(text, 64)? as i64),
-        "f32.const" => {
-            if text.starts_with("nan:") && !text.starts_with("nan:0x") {
-                return Ok(None);
-            }
-            Value::F32(float::parse(text, float::F32).map_err(|e| format!("{e:?}"))? as u32)
+    let op = l
+        .first()
+        .and_then(|h| h.atom())
+        .ok_or("expected a constant")?;
+    let arg = l.get(1);
+    let text = || -> Result<&str, String> {
+        match arg {
+            Some(Sexp::Tok(Tok::Atom(a), _)) => Ok(a.as_str()),
+            _ => Err("expected a number".into()),
         }
-        "f64.const" => {
-            if text.starts_with("nan:") && !text.starts_with("nan:0x") {
-                return Ok(None);
+    };
+    Ok(Expected::Exact(match op {
+        "i32.const" => Value::I32(parse_int(text()?, 32)? as u32 as i32),
+        "i64.const" => Value::I64(parse_int(text()?, 64)? as i64),
+        "f32.const" | "f64.const" => {
+            let double = op == "f64.const";
+            match text()? {
+                "nan:canonical" => return Ok(Expected::CanonicalNan(double)),
+                "nan:arithmetic" => return Ok(Expected::ArithmeticNan(double)),
+                t if double => {
+                    Value::F64(float::parse(t, float::F64).map_err(|e| format!("{e:?}"))?)
+                }
+                t => Value::F32(float::parse(t, float::F32).map_err(|e| format!("{e:?}"))? as u32),
             }
-            Value::F64(float::parse(text, float::F64).map_err(|e| format!("{e:?}"))?)
         }
+        "ref.null" => match arg.and_then(|a| a.atom()) {
+            Some("func" | "funcref") => Value::FuncRef(None),
+            Some("extern" | "externref") => Value::ExternRef(None),
+            _ => return Err("expected a heap type".into()),
+        },
+        "ref.extern" => Value::ExternRef(Some(parse_int(text()?, 32)? as u32)),
+        "ref.func" if arg.is_none() => return Ok(Expected::AnyFuncRef),
         _ => return Err(format!("unknown constant {op}")),
     }))
 }
