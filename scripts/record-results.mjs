@@ -42,11 +42,23 @@ function wasmSpec() {
     maxBuffer: 64 * 1024 * 1024,
   }).toString();
   const r = JSON.parse(out);
+  // The same testsuite with the JIT (x86-64 Linux), every function compiled before its first call.
+  const j = JSON.parse(
+    execFileSync('cargo', ['run', '--quiet', '--release', '-p', 'glass-wasm', '--', 'spec', join(pkg, 'spec/test/core'), '--json', '--jit'], {
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'inherit'],
+      maxBuffer: 64 * 1024 * 1024,
+    }).toString(),
+  );
   const spec = execFileSync('git', ['-C', join(pkg, 'spec'), 'rev-parse', '--short', 'HEAD']).toString().trim();
   return {
     member: 'wasm',
     testsuite: `WebAssembly/spec tag wg-1.0 (${spec}), test/core`,
-    suites: [{ name: `Spec testsuite commands, ${r.files.length} .wast files (WebAssembly 1.0)`, passed: r.passed, failed: r.total - r.passed, skipped: 0, total: r.total }],
+    suites: [
+      { name: `Spec testsuite commands, ${r.files.length} .wast files (WebAssembly 1.0)`, passed: r.passed, failed: r.total - r.passed, skipped: 0, total: r.total },
+      { name: `The same commands with the JIT (x86-64): ${j.jit.compiled} functions compiled, ${j.jit.not_compiled} left to the interpreter`, passed: j.passed, failed: j.total - j.passed, skipped: 0, total: j.total },
+    ],
+    jit: { compiled: j.jit.compiled, notCompiled: j.jit.not_compiled },
     files: r.files,
   };
 }

@@ -31,7 +31,7 @@
 
 ## Current state
 
-- **M1 to M7 are done.**
+- **M1 to M8, the whole plan, are done.**
   - Glass Compiler (`/glass-compiler/`) compiles Pane to bytecode and WebAssembly.
   - Glass Wasm (`/wasm/`) passes the WebAssembly 1.0 testsuite and debugs
     compiled Pane and C. Its crate builds without std too (feature `std`).
@@ -44,11 +44,13 @@
   - Glass Language Tools (`/tools/`): a Pane language server over LSP, a VS
     Code extension (`.vsix` on the page) and a playground showing every
     message; 32 / 32 known-answer sessions. The hub is at `/series/`.
-- Next is **M8, the Wasm JIT** (PLAN.md): an x86-64 JIT for hot functions in
-  Glass Wasm's CLI build, graded by the same spec tests and benchmarked against
-  the interpreter. It is a CLI feature (the page stays an interpreter); decide
-  and record how machine code is emitted and mapped executable (W^X, no new
-  dependencies if possible) before writing it.
+  - Glass Wasm's command-line build has an x86-64 JIT (S32): the spec
+    testsuite passes with every function compiled; `glass-wasm bench`.
+- **Nothing in PLAN.md is left.** Its stretch list, for whenever the owner
+  wants more: SIMD, threads and later Wasm proposals in Glass Wasm (each graded
+  by its own spec tests); Game Boy Color; and, for the JIT, values in registers
+  and on-stack replacement. Owner-only steps are in NEEDS-VIN.md (publishing
+  the VS Code extension; branch protection names).
 - Glass OS: rebuild with `node packages/kernel/scripts/build-os.mjs` (clang
   18, lld, `rustup target add riscv32im-unknown-none-elf`); commit
   `public/os/`, which CI checks is reproducible. Its known answers are

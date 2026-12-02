@@ -21,13 +21,90 @@ fn wast_files(p: &Path) -> Vec<PathBuf> {
     }
 }
 
+#[derive(Default)]
+struct JitStats {
+    compiled: u64,
+    not_compiled: u64,
+    bytes: u64,
+    entries: u64,
+}
+
+#[cfg(all(feature = "jit", target_arch = "x86_64", target_os = "linux"))]
+fn enable_jit(r: &mut Runner) {
+    r.store.jit = Some(glass_wasm::jit::Jit::new(1).expect("the JIT could not map code memory"));
+}
+#[cfg(not(all(feature = "jit", target_arch = "x86_64", target_os = "linux")))]
+fn enable_jit(_: &mut Runner) {
+    eprintln!("the JIT is only built for Linux on x86-64");
+    std::process::exit(2);
+}
+
+impl JitStats {
+    #[cfg(all(feature = "jit", target_arch = "x86_64", target_os = "linux"))]
+    fn add(&mut self, r: &Runner) {
+        if let Some(j) = &r.store.jit {
+            self.compiled += j.stats.compiled as u64;
+            self.not_compiled += j.stats.not_compiled as u64;
+            self.bytes += j.stats.code_bytes as u64;
+            self.entries += j.stats.native_entries;
+        }
+    }
+    #[cfg(not(all(feature = "jit", target_arch = "x86_64", target_os = "linux")))]
+    fn add(&mut self, _: &Runner) {}
+}
+
+/// The JIT against the interpreter (src/bench.rs).
+fn bench(json_out: bool) -> ExitCode {
+    let mut rows = Vec::new();
+    for b in glass_wasm::bench::BENCHES {
+        let run =
+            |jit| glass_wasm::bench::run(b, jit).unwrap_or_else(|e| panic!("{}: {e}", b.name));
+        let i = run(false);
+        let j = run(true);
+        if i.result != j.result {
+            eprintln!(
+                "{}: the JIT gave {} and the interpreter {}",
+                b.name, j.result, i.result
+            );
+            return ExitCode::FAILURE;
+        }
+        if !json_out {
+            println!(
+                "{:<7} {:>8.3} s interpreted {:>8.3} s with the JIT  {:>6.1}x   {}",
+                b.name,
+                i.seconds,
+                j.seconds,
+                i.seconds / j.seconds,
+                b.what
+            );
+        }
+        rows.push(format!(
+            "{{\"name\":{},\"result\":{},\"interpreter_s\":{:.4},\"jit_s\":{:.4}}}",
+            json::string(b.name),
+            i.result,
+            i.seconds,
+            j.seconds
+        ));
+    }
+    if json_out {
+        println!("[{}]", rows.join(","));
+    }
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let json_out = args.iter().any(|a| a == "--json");
     let verbose = args.iter().any(|a| a == "-v" || a == "--verbose");
+    // --jit: run with the JIT, compiling every function before its first call.
+    let jit = args.iter().any(|a| a == "--jit");
+    let mut stats = JitStats::default();
     let paths: Vec<&String> = args.iter().filter(|a| !a.starts_with('-')).collect();
+    if paths.first().map(|s| s.as_str()) == Some("bench") {
+        return bench(json_out);
+    }
     if paths.first().map(|s| s.as_str()) != Some("spec") || paths.len() < 2 {
-        eprintln!("usage: glass-wasm spec <file.wast|dir>... [--json] [-v]");
+        eprintln!("usage: glass-wasm spec <file.wast|dir>... [--json] [-v] [--jit]\n       glass-wasm bench [--json]");
         return ExitCode::from(2);
     }
     let mut results: Vec<(String, FileResult)> = Vec::new();
@@ -41,7 +118,12 @@ fn main() -> ExitCode {
                 }
             };
             // Each script gets a fresh runner, as in the reference interpreter.
-            let r = Runner::new().run_script(&src);
+            let mut runner = Runner::new();
+            if jit {
+                enable_jit(&mut runner);
+            }
+            let r = runner.run_script(&src);
+            stats.add(&runner);
             let name = f.file_name().unwrap().to_string_lossy().into_owned();
             if !json_out {
                 println!(
@@ -88,8 +170,16 @@ fn main() -> ExitCode {
                 )
             })
             .collect();
+        let jit_json = if jit {
+            format!(
+                ",\"jit\":{{\"compiled\":{},\"not_compiled\":{},\"code_bytes\":{},\"native_entries\":{}}}",
+                stats.compiled, stats.not_compiled, stats.bytes, stats.entries
+            )
+        } else {
+            String::new()
+        };
         println!(
-            "{{\"passed\":{passed},\"total\":{total},\"files\":[{}]}}",
+            "{{\"passed\":{passed},\"total\":{total}{jit_json},\"files\":[{}]}}",
             files.join(",")
         );
     } else {
@@ -97,6 +187,12 @@ fn main() -> ExitCode {
             "\n{passed} / {total} commands pass; {clean} / {} files fully pass",
             results.len()
         );
+        if jit {
+            println!(
+                "JIT: {} functions compiled ({} bytes of x86-64), {} not compiled, {} entries into machine code",
+                stats.compiled, stats.bytes, stats.not_compiled, stats.entries
+            );
+        }
     }
     // With --json the numbers are the output, failures included; the exit status is for humans and CI.
     if json_out || passed == total {

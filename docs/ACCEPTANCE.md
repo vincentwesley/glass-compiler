@@ -53,7 +53,9 @@ Needs the testsuite submodule: `git submodule update --init --depth 1`.
 | Check | Command | Pass means |
 | --- | --- | --- |
 | Rust format and lints | `cargo fmt --check -p glass-wasm && cargo clippy -p glass-wasm --all-targets -- -D warnings` | clean |
-| Rust unit tests | `cargo test -p glass-wasm` | 22 pass: float literals and rounding, LEB128 and binary errors, lexer, text parser (names, folding, abbreviations, malformed cases), validator, debugger sessions, a small spec script |
+| Rust unit tests | `cargo test -p glass-wasm` | 32 pass: float literals and rounding, the no_std float maths against std, LEB128 and binary errors, lexer, text parser (names, folding, abbreviations, malformed cases), validator, debugger sessions, a small spec script; the JIT's encoder byte patterns, a script of every kind of instruction and trap compiled from the first call and mixed with the interpreter at several thresholds, and the benchmarks agreeing with the interpreter |
+| **The spec testsuite with the JIT** (x86-64 Linux) | `cargo run --release -p glass-wasm -- spec packages/wasm/spec/test/core --jit` | **19,270 of 19,270 commands pass with every function compiled** (2,886, none left to the interpreter) (DECISIONS S32) |
+| The JIT against the interpreter | `cargo run --release -p glass-wasm -- bench` | every benchmark gives the interpreter's answer; the times are printed (no fixed threshold: they depend on the machine) |
 | **The WebAssembly 1.0 spec testsuite** (WebAssembly/spec `wg-1.0`, `test/core`, 73 files) | `npm run spec -w @glass/wasm` | **19,270 of 19,270 commands pass, 73 of 73 files** (grading rules: DECISIONS S14) |
 | Recorded results are current | `npm run check:results` | `packages/wasm/results.json` matches a fresh CLI run |
 | The VM built for the browser | `npm test -w @glass/wasm` | 11 pass: spec scripts run, errors are explained, every example gives its known answer (120, 55, "ssalg" in memory, five printed squares, a jump-table result, a divide-by-zero trap), and replaying to any step agrees with the trace |

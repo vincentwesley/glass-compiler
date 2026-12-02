@@ -81,8 +81,11 @@ jobs:
       - name: Rust unit tests
         run: cargo test -p glass-wasm
 
-      - name: Spec testsuite (WebAssembly 1.0) and recorded results are current
+      - name: Spec testsuite (WebAssembly 1.0), interpreted and with the JIT, and recorded results are current
         run: node scripts/record-results.mjs wasm --check
+
+      - name: The JIT's benchmarks agree with the interpreter
+        run: cargo run --quiet --release -p glass-wasm -- bench
 
       - name: Lint
         run: npx eslint packages/wasm

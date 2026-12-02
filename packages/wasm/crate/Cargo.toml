@@ -17,9 +17,11 @@ path = "src/main.rs"
 required-features = ["std"]
 
 [features]
-default = ["std"]
+default = ["std", "jit"]
 # The CLI, the text format, the spec runner and the debugger. Without it the
 # crate is no_std + alloc (see src/lib.rs).
 std = []
+# The x86-64 JIT (Linux only; elsewhere this feature does nothing). See src/jit/mod.rs.
+jit = ["std"]
 
 [dependencies]

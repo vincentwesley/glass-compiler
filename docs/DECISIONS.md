@@ -603,3 +603,49 @@ Glass Compiler compiles Pane to a WebAssembly 1.0 module
 - **The playground runs the server in the page,** joined by an in-memory
   channel, and logs every message with its size on the wire. No worker, so the
   page's CSP stays as strict as the others'.
+
+## S32. Glass Wasm's JIT
+
+- **In the command-line build, on Linux x86-64 only.** The page stays an
+  interpreter: being stepped through is its point, and a browser cannot run
+  machine code we write. The feature is `jit` (on by default; elsewhere it
+  builds to nothing).
+- **One pass, static slots, a template JIT.** WebAssembly validation fixes the
+  operand-stack height at every instruction, so every operand lives in a slot of
+  a separate value stack whose offset is known while compiling. No register
+  allocation, no intermediate form: each instruction is a few moves and one
+  operation. A call's arguments already sit where the callee's locals begin, so
+  calls between compiled functions copy nothing.
+- **Native where it is simple, the interpreter's code where it is subtle.**
+  Integer arithmetic (with explicit checks where x86 would fault and WebAssembly
+  traps: division by zero, MIN / -1), comparisons, locals, memory with bounds
+  checks, branches, `br_table`, direct calls, and f32/f64 add, sub, mul, div and
+  comparisons (SSE2 rounds as IEEE 754 does; NaN comparisons through the parity
+  flag) are native. Everything else (min/max, rounding, float conversions,
+  globals, host and indirect calls, `memory.grow`) calls a Rust helper that runs
+  the interpreter's own code, so every function compiles and nothing is
+  reimplemented twice.
+- **W^X without dependencies.** Code memory is mapped with `mmap` and switched
+  between writable and executable with `mprotect` (declared from libc, which
+  `std` links already); it is never both.
+- **Traps unwind to the entry.** The entry stub saves the stack pointer; a trap
+  jumps to an exit stub that restores it and returns a code, which becomes the
+  interpreter's own `Trap` with its message. Helpers keep their trap aside.
+  Call depth is limited as the interpreter's is ("call stack exhausted").
+- **Hot functions.** The interpreter counts calls and compiles a function at
+  the threshold given to `Jit::new`. The grading run and the benchmarks use 1
+  (compile before the first call) so every function is exercised; tests also
+  run with thresholds of 2, 3 and 5, mixing compiled and interpreted calls both
+  ways. There is no on-stack replacement: a long loop in a function called once
+  runs compiled only if that function was compiled before it was entered.
+- **Re-entrancy and Rust's aliasing rules.** Compiled code calls helpers, which
+  run the interpreter, which runs compiled code. The JIT's state is therefore
+  reached through raw pointers, one statement at a time, never through a `&mut`
+  held across such a call. An early version held one; the compiler then
+  assumed a value it could not see change did not change and dropped a write,
+  and the spec testsuite caught it (call_indirect.wast).
+- **Graded by the same testsuite:** `spec --jit` passes 19,270 / 19,270 with
+  2,886 functions compiled and none refused, in release and debug builds, and
+  is recorded beside the interpreter's run. `bench` compares four programs,
+  checks the answers agree, and prints the times (18x to 40x here); times are
+  in the README, not in results.json, since they depend on the machine.
