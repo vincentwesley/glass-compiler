@@ -16,6 +16,8 @@ pub const PAGE: usize = 65536;
 pub const MAX_PAGES: u32 = 65536;
 /// Deep enough for real programs, shallow enough to stop runaway recursion quickly.
 pub const MAX_FRAMES: usize = 1024;
+/// The most elements a table may grow to (the spec's limit is 2^32 - 1; growing past this fails, as a host may).
+pub const MAX_TABLE: u32 = 10_000_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Trap(pub String);
@@ -57,9 +59,59 @@ impl FuncInst {
     }
 }
 
+/// A table of references: function addresses (funcref) or host references
+/// (externref), each possibly null.
 pub struct TableInst {
+    pub ty: ValType,
     pub elems: Vec<Option<u32>>,
     pub max: Option<u32>,
+}
+
+impl TableInst {
+    pub fn get(&self, i: usize) -> Option<Value> {
+        self.elems.get(i).map(|r| ref_value(self.ty, *r))
+    }
+}
+
+/// A reference of type `ty` as a value.
+pub fn ref_value(ty: ValType, r: Option<u32>) -> Value {
+    if ty == ValType::ExternRef {
+        Value::ExternRef(r)
+    } else {
+        Value::FuncRef(r)
+    }
+}
+
+/// The reference inside a reference value.
+pub fn ref_of(v: Value) -> Option<u32> {
+    match v {
+        Value::FuncRef(r) | Value::ExternRef(r) => r,
+        _ => unreachable!("validated: a reference"),
+    }
+}
+
+/// table.init: copies `n` references from `seg[s..]` to `table[d..]`, or fails if either range is out of bounds.
+pub fn table_init(
+    table: &mut TableInst,
+    seg: &ElemInst,
+    d: u32,
+    s: u32,
+    n: u32,
+) -> Result<(), Trap> {
+    let (d, s, n) = (d as usize, s as usize, n as usize);
+    if s.checked_add(n).is_none_or(|e| e > seg.items.len())
+        || d.checked_add(n).is_none_or(|e| e > table.elems.len())
+    {
+        return Err(Trap::new("out of bounds table access"));
+    }
+    table.elems[d..d + n].copy_from_slice(&seg.items[s..s + n]);
+    Ok(())
+}
+
+/// An element segment's references, until `elem.drop` (or instantiation, for active and declarative ones) empties it.
+pub struct ElemInst {
+    pub ty: ValType,
+    pub items: Vec<Option<u32>>,
 }
 
 pub struct MemInst {
@@ -118,6 +170,8 @@ pub struct ModuleInst {
     pub tables: Vec<u32>,
     pub memories: Vec<u32>,
     pub globals: Vec<u32>,
+    pub elems: Vec<u32>,
+    pub datas: Vec<u32>,
     pub exports: BTreeMap<String, ExternVal>,
 }
 
@@ -127,6 +181,9 @@ pub struct Store {
     pub tables: Vec<TableInst>,
     pub memories: Vec<MemInst>,
     pub globals: Vec<GlobalInst>,
+    pub elems: Vec<ElemInst>,
+    /// Data segments' bytes, until `data.drop` (or instantiation, for active ones) empties them.
+    pub datas: Vec<Vec<u8>>,
     /// Lines printed by host functions (the spectest `print*` imports, `pane.print`, `c.write`).
     pub output: Vec<String>,
     /// Bytes written after the last newline (`c.write`).
@@ -165,10 +222,11 @@ fn grow_to(data: &mut Vec<u8>, pages: u32) -> bool {
     true
 }
 
-fn table_fits(have: &TableInst, want: Limits) -> bool {
+fn table_fits(have: &TableInst, want: TableType) -> bool {
     let len = have.elems.len() as u32;
-    len >= want.min
-        && match want.max {
+    have.ty == want.elem
+        && len >= want.limits.min
+        && match want.limits.max {
             None => true,
             Some(wmax) => have.max.is_some_and(|m| m <= wmax),
         }
@@ -192,10 +250,11 @@ impl Store {
         self.funcs.len() as u32 - 1
     }
 
-    pub fn add_table(&mut self, limits: Limits) -> u32 {
+    pub fn add_table(&mut self, t: TableType) -> u32 {
         self.tables.push(TableInst {
-            elems: vec![None; limits.min as usize],
-            max: limits.max,
+            ty: t.elem,
+            elems: vec![None; t.limits.min as usize],
+            max: t.limits.max,
         });
         self.tables.len() as u32 - 1
     }
@@ -233,6 +292,8 @@ impl Store {
             tables: Vec::new(),
             memories: Vec::new(),
             globals: Vec::new(),
+            elems: Vec::new(),
+            datas: Vec::new(),
             exports: BTreeMap::new(),
         };
         let bad = |what: &str| {
@@ -248,8 +309,8 @@ impl Store {
                     }
                     inst.funcs.push(a);
                 }
-                (ImportDesc::Table(l), ExternVal::Table(a)) => {
-                    if !table_fits(&self.tables[a as usize], *l) {
+                (ImportDesc::Table(t), ExternVal::Table(a)) => {
+                    if !table_fits(&self.tables[a as usize], *t) {
                         return bad("table limits");
                     }
                     inst.tables.push(a);
@@ -286,6 +347,20 @@ impl Store {
             let v = self.eval_const(&inst, &g.init);
             inst.globals.push(self.add_global(g.ty, v));
         }
+        // Segment instances (their expressions may name the instance's functions).
+        for e in &m.elems {
+            let items = e
+                .init
+                .iter()
+                .map(|x| ref_of(self.eval_const(&inst, x)))
+                .collect();
+            self.elems.push(ElemInst { ty: e.ty, items });
+            inst.elems.push(self.elems.len() as u32 - 1);
+        }
+        for d in &m.datas {
+            self.datas.push(d.bytes.clone());
+            inst.datas.push(self.datas.len() as u32 - 1);
+        }
         for e in &m.exports {
             let v = match e.kind {
                 ExternKind::Func => ExternVal::Func(inst.funcs[e.index as usize]),
@@ -305,41 +380,41 @@ impl Store {
             });
         }
 
-        // WebAssembly 1.0: check that every segment fits before writing any of them.
-        let mut elem_at = Vec::new();
-        for e in &m.elems {
-            let off = self.eval_const(&inst, &e.offset);
-            let Value::I32(off) = off else { unreachable!() };
-            let table = &self.tables[inst.tables[e.table as usize] as usize];
-            if off as u32 as u64 + e.init.len() as u64 > table.elems.len() as u64 {
-                return Err(InstantiateError::Unlinkable(
-                    "elements segment does not fit".into(),
-                ));
-            }
-            elem_at.push(off as u32 as usize);
-        }
-        let mut data_at = Vec::new();
-        for d in &m.datas {
-            let Value::I32(off) = self.eval_const(&inst, &d.offset) else {
-                unreachable!()
-            };
-            let mem = &self.memories[inst.memories[d.memory as usize] as usize];
-            if off as u32 as u64 + d.bytes.len() as u64 > mem.data.len() as u64 {
-                return Err(InstantiateError::Unlinkable(
-                    "data segment does not fit".into(),
-                ));
-            }
-            data_at.push(off as u32 as usize);
-        }
-        for (e, at) in m.elems.iter().zip(elem_at) {
-            let table = &mut self.tables[inst.tables[e.table as usize] as usize];
-            for (i, f) in e.init.iter().enumerate() {
-                table.elems[at + i] = Some(inst.funcs[*f as usize]);
+        // In order, active segments are copied in (as table.init / memory.init
+        // would: one that does not fit traps, the earlier ones already written)
+        // and then dropped, as declarative ones are.
+        let trap = |m: &str| InstantiateError::Trap(Trap::new(m));
+        for (i, e) in m.elems.iter().enumerate() {
+            let a = inst.elems[i] as usize;
+            match &e.mode {
+                SegMode::Active { index, offset } => {
+                    let Value::I32(off) = self.eval_const(&inst, offset) else {
+                        unreachable!()
+                    };
+                    let n = self.elems[a].items.len();
+                    let t = inst.tables[*index as usize] as usize;
+                    table_init(&mut self.tables[t], &self.elems[a], off as u32, 0, n as u32)
+                        .map_err(|_| trap("out of bounds table access"))?;
+                    self.elems[a].items.clear();
+                }
+                SegMode::Declarative => self.elems[a].items.clear(),
+                SegMode::Passive => {}
             }
         }
-        for (d, at) in m.datas.iter().zip(data_at) {
-            let mem = &mut self.memories[inst.memories[d.memory as usize] as usize];
-            mem.data[at..at + d.bytes.len()].copy_from_slice(&d.bytes);
+        for (i, d) in m.datas.iter().enumerate() {
+            let a = inst.datas[i] as usize;
+            if let SegMode::Active { index, offset } = &d.mode {
+                let Value::I32(off) = self.eval_const(&inst, offset) else {
+                    unreachable!()
+                };
+                let mem = &mut self.memories[inst.memories[*index as usize] as usize];
+                let (at, n) = (off as u32 as usize, self.datas[a].len());
+                if at as u64 + n as u64 > mem.data.len() as u64 {
+                    return Err(trap("out of bounds memory access"));
+                }
+                mem.data[at..at + n].copy_from_slice(&self.datas[a]);
+                self.datas[a].clear();
+            }
         }
         if let Some(s) = m.start {
             self.invoke(inst.funcs[s as usize], &[])
@@ -355,6 +430,8 @@ impl Store {
             Instr::F32Const(v) => Value::F32(v),
             Instr::F64Const(v) => Value::F64(v),
             Instr::GlobalGet(x) => self.globals[inst.globals[x as usize] as usize].value,
+            Instr::RefNull(t) => Value::default_of(t),
+            Instr::RefFunc(f) => Value::FuncRef(Some(inst.funcs[f as usize])),
             _ => unreachable!("validated constant expression"),
         }
     }
@@ -542,27 +619,36 @@ impl Thread {
         match ins {
             Unreachable => return Err(Trap::new("unreachable")),
             Nop => {}
-            Block { ty, end } => self.labels.push(Label {
-                arity: ty.results().len(),
-                target: *end as usize,
-                is_loop: false,
-                height: self.stack.len(),
-                start: pc,
-            }),
-            Loop { .. } => self.labels.push(Label {
-                arity: 0,
-                target: pc,
-                is_loop: true,
-                height: self.stack.len(),
-                start: pc,
-            }),
-            If { ty, else_, end } => {
-                let c = self.pop_i32();
-                let label = Label {
-                    arity: ty.results().len(),
+            Block { ty, end } => {
+                // A block's parameters stay on the stack, inside it.
+                let (np, nr) = ty.arity(&module.types);
+                self.labels.push(Label {
+                    arity: nr,
                     target: *end as usize,
                     is_loop: false,
-                    height: self.stack.len(),
+                    height: self.stack.len() - np,
+                    start: pc,
+                })
+            }
+            Loop { ty, .. } => {
+                // A branch back to a loop carries its parameters.
+                let (np, _) = ty.arity(&module.types);
+                self.labels.push(Label {
+                    arity: np,
+                    target: pc,
+                    is_loop: true,
+                    height: self.stack.len() - np,
+                    start: pc,
+                })
+            }
+            If { ty, else_, end } => {
+                let c = self.pop_i32();
+                let (np, nr) = ty.arity(&module.types);
+                let label = Label {
+                    arity: nr,
+                    target: *end as usize,
+                    is_loop: false,
+                    height: self.stack.len() - np,
                     start: pc,
                 };
                 if c != 0 {
@@ -599,9 +685,9 @@ impl Thread {
             }
             Return => self.return_from(),
             Call(x) => self.call(store, module.funcs[*x as usize])?,
-            CallIndirect(t) => {
+            CallIndirect(t, x) => {
                 let i = self.pop_i32() as u32 as usize;
-                let table = &store.tables[module.tables[0] as usize];
+                let table = &store.tables[module.tables[*x as usize] as usize];
                 let Some(slot) = table.elems.get(i) else {
                     return Err(Trap::new("undefined element"));
                 };
@@ -616,7 +702,7 @@ impl Thread {
             Drop => {
                 self.pop();
             }
-            Select => {
+            Select | SelectT(_) => {
                 let c = self.pop_i32();
                 let b = self.pop();
                 let a = self.pop();
@@ -676,8 +762,164 @@ impl Thread {
             I64Const(v) => self.stack.push(Value::I64(*v)),
             F32Const(v) => self.stack.push(Value::F32(*v)),
             F64Const(v) => self.stack.push(Value::F64(*v)),
+            RefNull(t) => self.stack.push(Value::default_of(*t)),
+            RefIsNull => {
+                let null = ref_of(self.pop()).is_none();
+                self.stack.push(Value::I32(null as i32));
+            }
+            RefFunc(f) => self
+                .stack
+                .push(Value::FuncRef(Some(module.funcs[*f as usize]))),
+            TruncSat(_) | TableGet(_) | TableSet(_) | TableSize(_) | TableGrow(_)
+            | TableFill(_) | TableCopy(..) | TableInit(..) | ElemDrop(_) | MemoryInit(_)
+            | DataDrop(_) | MemoryCopy | MemoryFill => {
+                exec_store_op(store, &module, ins, &mut self.stack)?
+            }
             Num(op) => exec_num(&mut self.stack, *op)?,
         }
         Ok(())
     }
+}
+
+/// The WebAssembly 2.0 instructions that work on the store (tables, segments,
+/// bulk memory) and saturating truncation, on an operand stack: shared by the
+/// interpreter and the JIT's helper.
+pub(crate) fn exec_store_op(
+    store: &mut Store,
+    module: &ModuleInst,
+    ins: &Instr,
+    stack: &mut Vec<Value>,
+) -> Result<(), Trap> {
+    use Instr::*;
+    fn pop(stack: &mut Vec<Value>) -> Value {
+        stack.pop().expect("validated: operand stack underflow")
+    }
+    fn pop_i32(stack: &mut Vec<Value>) -> i32 {
+        match pop(stack) {
+            Value::I32(v) => v,
+            v => unreachable!("validated: expected i32, got {v}"),
+        }
+    }
+    match ins {
+        TruncSat(k) => crate::exec::exec_trunc_sat(stack, *k),
+        TableGet(x) => {
+            let i = pop_i32(stack) as u32 as usize;
+            let t = &store.tables[module.tables[*x as usize] as usize];
+            let v = t
+                .get(i)
+                .ok_or_else(|| Trap::new("out of bounds table access"))?;
+            stack.push(v);
+        }
+        TableSet(x) => {
+            let v = ref_of(pop(stack));
+            let i = pop_i32(stack) as u32 as usize;
+            let t = &mut store.tables[module.tables[*x as usize] as usize];
+            *t.elems
+                .get_mut(i)
+                .ok_or_else(|| Trap::new("out of bounds table access"))? = v;
+        }
+        TableSize(x) => {
+            let n = store.tables[module.tables[*x as usize] as usize]
+                .elems
+                .len();
+            stack.push(Value::I32(n as i32));
+        }
+        TableGrow(x) => {
+            let n = pop_i32(stack) as u32;
+            let v = ref_of(pop(stack));
+            let t = &mut store.tables[module.tables[*x as usize] as usize];
+            let old = t.elems.len() as u32;
+            let limit = t.max.unwrap_or(MAX_TABLE).min(MAX_TABLE);
+            let r = match old.checked_add(n) {
+                Some(new) if new <= limit => {
+                    t.elems.resize(new as usize, v);
+                    old as i32
+                }
+                _ => -1,
+            };
+            stack.push(Value::I32(r));
+        }
+        TableFill(x) => {
+            let n = pop_i32(stack) as u32 as usize;
+            let v = ref_of(pop(stack));
+            let i = pop_i32(stack) as u32 as usize;
+            let t = &mut store.tables[module.tables[*x as usize] as usize];
+            if i.checked_add(n).is_none_or(|e| e > t.elems.len()) {
+                return Err(Trap::new("out of bounds table access"));
+            }
+            t.elems[i..i + n].fill(v);
+        }
+        TableCopy(dx, sx) => {
+            let n = pop_i32(stack) as u32 as usize;
+            let s = pop_i32(stack) as u32 as usize;
+            let d = pop_i32(stack) as u32 as usize;
+            let (da, sa) = (
+                module.tables[*dx as usize] as usize,
+                module.tables[*sx as usize] as usize,
+            );
+            let (dl, sl) = (store.tables[da].elems.len(), store.tables[sa].elems.len());
+            if s.checked_add(n).is_none_or(|e| e > sl) || d.checked_add(n).is_none_or(|e| e > dl) {
+                return Err(Trap::new("out of bounds table access"));
+            }
+            let src: Vec<Option<u32>> = store.tables[sa].elems[s..s + n].to_vec();
+            store.tables[da].elems[d..d + n].copy_from_slice(&src);
+        }
+        TableInit(x, e) => {
+            let n = pop_i32(stack) as u32;
+            let s = pop_i32(stack) as u32;
+            let d = pop_i32(stack) as u32;
+            let ta = module.tables[*x as usize] as usize;
+            let ea = module.elems[*e as usize] as usize;
+            let seg = ElemInst {
+                ty: store.elems[ea].ty,
+                items: core::mem::take(&mut store.elems[ea].items),
+            };
+            let r = table_init(&mut store.tables[ta], &seg, d, s, n);
+            store.elems[ea].items = seg.items;
+            r?;
+        }
+        ElemDrop(e) => store.elems[module.elems[*e as usize] as usize]
+            .items
+            .clear(),
+        MemoryInit(x) => {
+            let n = pop_i32(stack) as u32 as usize;
+            let s = pop_i32(stack) as u32 as usize;
+            let d = pop_i32(stack) as u32 as usize;
+            let da = module.datas[*x as usize] as usize;
+            let ma = module.memories[0] as usize;
+            if s.checked_add(n).is_none_or(|e| e > store.datas[da].len())
+                || d.checked_add(n)
+                    .is_none_or(|e| e > store.memories[ma].data.len())
+            {
+                return Err(Trap::new("out of bounds memory access"));
+            }
+            let bytes = &store.datas[da][s..s + n];
+            store.memories[ma].data[d..d + n].copy_from_slice(bytes);
+        }
+        DataDrop(x) => store.datas[module.datas[*x as usize] as usize].clear(),
+        MemoryCopy => {
+            let n = pop_i32(stack) as u32 as usize;
+            let s = pop_i32(stack) as u32 as usize;
+            let d = pop_i32(stack) as u32 as usize;
+            let mem = &mut store.memories[module.memories[0] as usize].data;
+            if s.checked_add(n).is_none_or(|e| e > mem.len())
+                || d.checked_add(n).is_none_or(|e| e > mem.len())
+            {
+                return Err(Trap::new("out of bounds memory access"));
+            }
+            mem.copy_within(s..s + n, d);
+        }
+        MemoryFill => {
+            let n = pop_i32(stack) as u32 as usize;
+            let v = pop_i32(stack) as u8;
+            let d = pop_i32(stack) as u32 as usize;
+            let mem = &mut store.memories[module.memories[0] as usize].data;
+            if d.checked_add(n).is_none_or(|e| e > mem.len()) {
+                return Err(Trap::new("out of bounds memory access"));
+            }
+            mem[d..d + n].fill(v);
+        }
+        _ => unreachable!("not a store instruction"),
+    }
+    Ok(())
 }

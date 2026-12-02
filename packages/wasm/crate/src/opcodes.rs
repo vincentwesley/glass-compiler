@@ -144,10 +144,27 @@ ops! {
     0xbd "i64.reinterpret_f64" [F64] I64;
     0xbe "f32.reinterpret_i32" [I32] F32;
     0xbf "f64.reinterpret_i64" [I64] F64;
+    0xc0 "i32.extend8_s" [I32] I32;
+    0xc1 "i32.extend16_s" [I32] I32;
+    0xc2 "i64.extend8_s" [I64] I64;
+    0xc3 "i64.extend16_s" [I64] I64;
+    0xc4 "i64.extend32_s" [I64] I64;
 }
 
+/// The saturating conversions (0xFC 0 to 7): `(name, param, result)`.
+pub const TRUNC_SAT: [(&str, ValType, ValType); 8] = [
+    ("i32.trunc_sat_f32_s", F32, I32),
+    ("i32.trunc_sat_f32_u", F32, I32),
+    ("i32.trunc_sat_f64_s", F64, I32),
+    ("i32.trunc_sat_f64_u", F64, I32),
+    ("i64.trunc_sat_f32_s", F32, I64),
+    ("i64.trunc_sat_f32_u", F32, I64),
+    ("i64.trunc_sat_f64_s", F64, I64),
+    ("i64.trunc_sat_f64_u", F64, I64),
+];
+
 pub const NUM_FIRST: u8 = 0x45;
-pub const NUM_LAST: u8 = 0xbf;
+pub const NUM_LAST: u8 = 0xc4;
 
 pub fn num_op(code: u8) -> Option<&'static NumOp> {
     if (NUM_FIRST..=NUM_LAST).contains(&code) {
@@ -342,9 +359,9 @@ pub fn instr_name(i: &crate::module::Instr) -> &'static str {
         BrTable(..) => "br_table",
         Return => "return",
         Call(_) => "call",
-        CallIndirect(_) => "call_indirect",
+        CallIndirect(..) => "call_indirect",
         Drop => "drop",
-        Select => "select",
+        Select | SelectT(_) => "select",
         LocalGet(_) => "local.get",
         LocalSet(_) => "local.set",
         LocalTee(_) => "local.tee",
@@ -358,6 +375,22 @@ pub fn instr_name(i: &crate::module::Instr) -> &'static str {
         F32Const(_) => "f32.const",
         F64Const(_) => "f64.const",
         Num(c) => num_op(*c).map(|n| n.name).unwrap_or("?"),
+        TruncSat(k) => TRUNC_SAT.get(*k as usize).map(|t| t.0).unwrap_or("?"),
+        RefNull(_) => "ref.null",
+        RefIsNull => "ref.is_null",
+        RefFunc(_) => "ref.func",
+        TableGet(_) => "table.get",
+        TableSet(_) => "table.set",
+        TableSize(_) => "table.size",
+        TableGrow(_) => "table.grow",
+        TableFill(_) => "table.fill",
+        TableCopy(..) => "table.copy",
+        TableInit(..) => "table.init",
+        ElemDrop(_) => "elem.drop",
+        MemoryInit(_) => "memory.init",
+        DataDrop(_) => "data.drop",
+        MemoryCopy => "memory.copy",
+        MemoryFill => "memory.fill",
     }
 }
 

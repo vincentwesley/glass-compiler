@@ -139,7 +139,17 @@ impl<'a> Reader<'a> {
             0x7e => Ok(ValType::I64),
             0x7d => Ok(ValType::F32),
             0x7c => Ok(ValType::F64),
-            _ => self.err("invalid value type"),
+            0x70 => Ok(ValType::FuncRef),
+            0x6f => Ok(ValType::ExternRef),
+            _ => self.err("malformed value type"),
+        }
+    }
+
+    fn reftype(&mut self) -> Result<ValType> {
+        match self.byte()? {
+            0x70 => Ok(ValType::FuncRef),
+            0x6f => Ok(ValType::ExternRef),
+            _ => self.err("malformed reference type"),
         }
     }
 
@@ -160,11 +170,12 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn table_type(&mut self) -> Result<Limits> {
-        if self.byte()? != 0x70 {
-            return self.err("malformed element type");
-        }
-        self.limits()
+    fn table_type(&mut self) -> Result<TableType> {
+        let elem = self.reftype()?;
+        Ok(TableType {
+            elem,
+            limits: self.limits()?,
+        })
     }
 
     fn global_type(&mut self) -> Result<GlobalType> {
@@ -190,19 +201,77 @@ impl<'a> Reader<'a> {
         Ok(v)
     }
 
+    /// A block type: 0x40, a value type, or (multi-value) a type index as a signed 33-bit LEB.
     fn block_type(&mut self) -> Result<BlockType> {
-        match self.byte()? {
-            0x40 => Ok(BlockType::Empty),
-            0x7f => Ok(BlockType::Value(ValType::I32)),
-            0x7e => Ok(BlockType::Value(ValType::I64)),
-            0x7d => Ok(BlockType::Value(ValType::F32)),
-            0x7c => Ok(BlockType::Value(ValType::F64)),
-            _ => self.err("invalid value type"),
+        let b = *self.bytes.get(self.pos).ok_or_else(|| DecodeError {
+            message: self.eof_message().into(),
+            offset: self.pos,
+        })?;
+        match b {
+            0x40 => {
+                self.pos += 1;
+                Ok(BlockType::Empty)
+            }
+            0x7f | 0x7e | 0x7d | 0x7c | 0x70 | 0x6f => Ok(BlockType::Value(self.valtype()?)),
+            _ => {
+                let i = self.sleb(33)?;
+                if i < 0 {
+                    return self.err("malformed value type");
+                }
+                Ok(BlockType::Type(i as u32))
+            }
+        }
+    }
+
+    /// An element segment, in any of its eight encodings (flags 0 to 7: bit 0
+    /// passive or declarative, bit 1 an explicit table or declarative, bit 2
+    /// expressions instead of function indices).
+    fn elem(&mut self) -> Result<Elem> {
+        let flags = self.u32()?;
+        if flags > 7 {
+            return self.err("malformed elements segment kind");
+        }
+        let mode = if flags & 1 == 0 {
+            let index = if flags & 2 != 0 { self.u32()? } else { 0 };
+            SegMode::Active {
+                index,
+                offset: self.expr()?.0,
+            }
+        } else if flags & 2 != 0 {
+            SegMode::Declarative
+        } else {
+            SegMode::Passive
+        };
+        let explicit_kind = flags & 3 != 0;
+        if flags & 4 == 0 {
+            if explicit_kind && self.byte()? != 0x00 {
+                return self.err("malformed element kind");
+            }
+            let funcs = self.vec(|r| r.u32())?;
+            Ok(Elem {
+                ty: ValType::FuncRef,
+                mode,
+                init: funcs
+                    .into_iter()
+                    .map(|f| vec![Instr::RefFunc(f), Instr::End])
+                    .collect(),
+            })
+        } else {
+            let ty = if explicit_kind {
+                self.reftype()?
+            } else {
+                ValType::FuncRef
+            };
+            let init = self.vec(|r| Ok(r.expr()?.0))?;
+            Ok(Elem { ty, mode, init })
         }
     }
 
     fn memarg(&mut self) -> Result<MemArg> {
         let align = self.u32()?;
+        if align >= 32 {
+            return self.err("malformed memop flags");
+        }
         let offset = self.u32()?;
         Ok(MemArg { align, offset })
     }
@@ -253,13 +322,13 @@ impl<'a> Reader<'a> {
                 0x10 => Instr::Call(self.u32()?),
                 0x11 => {
                     let t = self.u32()?;
-                    if self.byte()? != 0 {
-                        return self.err("zero flag expected");
-                    }
-                    Instr::CallIndirect(t)
+                    Instr::CallIndirect(t, self.u32()?)
                 }
                 0x1a => Instr::Drop,
                 0x1b => Instr::Select,
+                0x1c => Instr::SelectT(self.vec(|r| r.valtype())?),
+                0x25 => Instr::TableGet(self.u32()?),
+                0x26 => Instr::TableSet(self.u32()?),
                 0x20 => Instr::LocalGet(self.u32()?),
                 0x21 => Instr::LocalSet(self.u32()?),
                 0x22 => Instr::LocalTee(self.u32()?),
@@ -281,10 +350,54 @@ impl<'a> Reader<'a> {
                 0x42 => Instr::I64Const(self.sleb(64)?),
                 0x43 => Instr::F32Const(u32::from_le_bytes(self.take(4)?.try_into().unwrap())),
                 0x44 => Instr::F64Const(u64::from_le_bytes(self.take(8)?.try_into().unwrap())),
-                0x45..=0xbf => {
+                0x45..=0xc4 => {
                     debug_assert!(num_op(op).is_some() && mem_op(op).is_none());
                     Instr::Num(op)
                 }
+                0xd0 => Instr::RefNull(self.reftype()?),
+                0xd1 => Instr::RefIsNull,
+                0xd2 => Instr::RefFunc(self.u32()?),
+                0xfc => match self.u32()? {
+                    sub @ 0..=7 => Instr::TruncSat(sub as u8),
+                    8 => {
+                        let d = self.u32()?;
+                        if self.byte()? != 0 {
+                            return self.err("zero byte expected");
+                        }
+                        Instr::MemoryInit(d)
+                    }
+                    9 => Instr::DataDrop(self.u32()?),
+                    10 => {
+                        if self.byte()? != 0 || self.byte()? != 0 {
+                            return self.err("zero byte expected");
+                        }
+                        Instr::MemoryCopy
+                    }
+                    11 => {
+                        if self.byte()? != 0 {
+                            return self.err("zero byte expected");
+                        }
+                        Instr::MemoryFill
+                    }
+                    12 => {
+                        let e = self.u32()?;
+                        Instr::TableInit(self.u32()?, e)
+                    }
+                    13 => Instr::ElemDrop(self.u32()?),
+                    14 => {
+                        let d = self.u32()?;
+                        Instr::TableCopy(d, self.u32()?)
+                    }
+                    15 => Instr::TableGrow(self.u32()?),
+                    16 => Instr::TableSize(self.u32()?),
+                    17 => Instr::TableFill(self.u32()?),
+                    _ => {
+                        return Err(DecodeError {
+                            message: "illegal opcode".into(),
+                            offset: at as usize,
+                        })
+                    }
+                },
                 _ => {
                     return Err(DecodeError {
                         message: "illegal opcode".into(),
@@ -347,13 +460,20 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
         let section_end = r.pos + size;
         r.end = section_end;
         if id != 0 {
-            if id > 11 {
-                return r.err("invalid section id");
+            if id > 12 {
+                return r.err("malformed section id");
             }
-            if id <= last_id {
+            // The data count section (12) sits between elements (9) and code (10).
+            let rank = match id {
+                12 => 10,
+                10 => 11,
+                11 => 12,
+                x => x,
+            };
+            if rank <= last_id {
                 return r.err("unexpected content after last section");
             }
-            last_id = id;
+            last_id = rank;
         }
         match id {
             0 => {
@@ -413,18 +533,8 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
                 })?
             }
             8 => m.start = Some(r.u32()?),
-            9 => {
-                m.elems = r.vec(|r| {
-                    let table = r.u32()?;
-                    let (offset, _) = r.expr()?;
-                    let init = r.vec(|r| r.u32())?;
-                    Ok(Elem {
-                        table,
-                        offset,
-                        init,
-                    })
-                })?
-            }
+            9 => m.elems = r.vec(|r| r.elem())?,
+            12 => m.data_count = Some(r.u32()?),
             10 => {
                 let bodies = r.vec(|r| {
                     let size = r.u32()? as usize;
@@ -467,15 +577,24 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
             }
             11 => {
                 m.datas = r.vec(|r| {
-                    let memory = r.u32()?;
-                    let (offset, _) = r.expr()?;
+                    let mode = match r.u32()? {
+                        0 => SegMode::Active {
+                            index: 0,
+                            offset: r.expr()?.0,
+                        },
+                        1 => SegMode::Passive,
+                        2 => {
+                            let index = r.u32()?;
+                            SegMode::Active {
+                                index,
+                                offset: r.expr()?.0,
+                            }
+                        }
+                        _ => return r.err("malformed data segment kind"),
+                    };
                     let len = r.u32()? as usize;
                     let bytes = r.take(len)?.to_vec();
-                    Ok(Data {
-                        memory,
-                        offset,
-                        bytes,
-                    })
+                    Ok(Data { mode, bytes })
                 })?
             }
             _ => unreachable!(),
@@ -486,6 +605,26 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
         r.end = bytes.len();
     }
 
+    if let Some(n) = m.data_count {
+        if n as usize != m.datas.len() {
+            return Err(DecodeError {
+                message: "data count and data section have inconsistent lengths".into(),
+                offset: bytes.len(),
+            });
+        }
+    }
+    if m.data_count.is_none()
+        && m.funcs.iter().any(|f| {
+            f.body
+                .iter()
+                .any(|i| matches!(i, Instr::MemoryInit(_) | Instr::DataDrop(_)))
+        })
+    {
+        return Err(DecodeError {
+            message: "data count section required".into(),
+            offset: bytes.len(),
+        });
+    }
     if func_types.len() != code_count.unwrap_or(0) {
         return Err(DecodeError {
             message: "function and code section have inconsistent lengths".into(),

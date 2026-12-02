@@ -189,6 +189,17 @@ fn valtype(s: &Sexp) -> Result<ValType> {
         Some("i64") => Ok(ValType::I64),
         Some("f32") => Ok(ValType::F32),
         Some("f64") => Ok(ValType::F64),
+        Some("funcref") => Ok(ValType::FuncRef),
+        Some("externref") => Ok(ValType::ExternRef),
+        _ => fail("unexpected token", s),
+    }
+}
+
+/// `funcref` / `externref`, or the heap type `func` / `extern` (as in `ref.null func`).
+fn reftype(s: &Sexp) -> Result<ValType> {
+    match s.atom() {
+        Some("funcref" | "func") => Ok(ValType::FuncRef),
+        Some("externref" | "extern") => Ok(ValType::ExternRef),
         _ => fail("unexpected token", s),
     }
 }
@@ -220,6 +231,8 @@ struct Ctx {
     tables: Space,
     memories: Space,
     globals: Space,
+    elems: Space,
+    datas: Space,
 }
 
 /// A function's parsed `typeuse`: optional `(type x)`, then params (with names) and results.
@@ -288,7 +301,7 @@ fn resolve_typeuse(tu: &TypeUse, types: &mut Vec<FuncType>, at: &Sexp) -> Result
                 match types.get(idx as usize) {
                     Some(t) if *t == inline => {}
                     Some(_) => return fail("inline function type", at),
-                    None => {} // an unknown index is the validator's "unknown type"
+                    None => return fail("unknown type", at),
                 }
             }
             Ok(idx)
@@ -390,6 +403,8 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
         tables: Space::default(),
         memories: Space::default(),
         globals: Space::default(),
+        elems: Space::default(),
+        datas: Space::default(),
     };
 
     // Pass 1: explicit types, and every index space's names, in order.
@@ -483,7 +498,13 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                 let (_, import, _) = inline_exports_imports(rest)?;
                 note(kind, import.is_some(), &mut ctx)?;
             }
-            "export" | "start" | "elem" | "data" => {}
+            "elem" => {
+                ctx.elems.add(id, f, "elem segment")?;
+            }
+            "data" => {
+                ctx.datas.add(id, f, "data segment")?;
+            }
+            "export" | "start" => {}
             _ => return fail("unexpected token", f),
         }
     }
@@ -549,29 +570,31 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                     });
                 }
                 if let Some((module, name)) = import {
-                    let lim = table_type(rest, f)?;
+                    let t = table_type(rest, f)?;
                     m.imports.push(Import {
                         module,
                         name,
-                        desc: ImportDesc::Table(lim),
+                        desc: ImportDesc::Table(t),
                     });
-                } else if rest.len() == 2
-                    && rest[0].atom() == Some("funcref")
-                    && rest[1].is_form("elem")
-                {
-                    let elems = &rest[1].list().unwrap()[1..];
-                    let mut init = Vec::new();
-                    for e in elems {
-                        init.push(ctx.funcs.resolve(e, "function")?);
-                    }
+                } else if rest.len() == 2 && rest[1].is_form("elem") {
+                    // (table reftype (elem …)): a table exactly as big as its active segment.
+                    let ty = reftype(&rest[0])?;
+                    let items = &rest[1].list().unwrap()[1..];
+                    let init = elem_items(items, ty, &mut ctx)?;
                     let n = init.len() as u32;
-                    m.tables.push(Limits {
-                        min: n,
-                        max: Some(n),
+                    m.tables.push(TableType {
+                        elem: ty,
+                        limits: Limits {
+                            min: n,
+                            max: Some(n),
+                        },
                     });
                     m.elems.push(Elem {
-                        table: my_index,
-                        offset: vec![Instr::I32Const(0), Instr::End],
+                        ty,
+                        mode: SegMode::Active {
+                            index: my_index,
+                            offset: vec![Instr::I32Const(0), Instr::End],
+                        },
                         init,
                     });
                 } else {
@@ -608,8 +631,10 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                         max: Some(pages),
                     });
                     m.datas.push(Data {
-                        memory: my_index,
-                        offset: vec![Instr::I32Const(0), Instr::End],
+                        mode: SegMode::Active {
+                            index: my_index,
+                            offset: vec![Instr::I32Const(0), Instr::End],
+                        },
                         bytes,
                     });
                 } else {
@@ -671,53 +696,92 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                 m.start = Some(ctx.funcs.resolve(x, "function")?);
             }
             "elem" => {
-                let mut rest = items;
-                let table = match rest.first() {
-                    Some(s) if is_index(s) => {
-                        rest = &rest[1..];
-                        ctx.tables.resolve(s, "table")?
-                    }
-                    _ => 0,
-                };
-                let Some(off) = rest.first() else {
-                    return fail("unexpected token", f);
-                };
-                let offset = offset_expr(off, &mut ctx)?;
-                let mut init = Vec::new();
-                for s in &rest[1..] {
-                    init.push(ctx.funcs.resolve(s, "function")?);
+                // (elem $id? declare? (table x)? (offset …)? elemlist), and 1.0's (elem x? (offset) f*).
+                let mut r = rest;
+                let mut declare = false;
+                if r.first().and_then(|x| x.atom()) == Some("declare") {
+                    declare = true;
+                    r = &r[1..];
                 }
-                m.elems.push(Elem {
-                    table,
-                    offset,
-                    init,
-                });
+                let mut table = None;
+                if let Some(x) = r.first().filter(|x| x.is_form("table")) {
+                    let l = x.list().unwrap();
+                    if l.len() != 2 {
+                        return fail("unexpected token", x);
+                    }
+                    table = Some(ctx.tables.resolve(&l[1], "table")?);
+                    r = &r[1..];
+                } else if let Some(x) = r.first().filter(|x| is_index(x)) {
+                    table = Some(ctx.tables.resolve(x, "table")?);
+                    r = &r[1..];
+                }
+                let mut offset = None;
+                if let Some(x) = r
+                    .first()
+                    .filter(|x| x.list().is_some() && !x.is_form("item"))
+                {
+                    offset = Some(offset_expr(x, &mut ctx)?);
+                    r = &r[1..];
+                }
+                let (ty, init) = match r.first().and_then(|x| x.atom()) {
+                    Some("func") => (
+                        ValType::FuncRef,
+                        elem_items(&r[1..], ValType::FuncRef, &mut ctx)?,
+                    ),
+                    Some("funcref" | "externref") => {
+                        let ty = reftype(&r[0])?;
+                        (ty, elem_items(&r[1..], ty, &mut ctx)?)
+                    }
+                    // 1.0: plain function indices
+                    _ => (ValType::FuncRef, elem_items(r, ValType::FuncRef, &mut ctx)?),
+                };
+                let mode = match (declare, offset) {
+                    (true, None) => SegMode::Declarative,
+                    (false, Some(offset)) => SegMode::Active {
+                        index: table.unwrap_or(0),
+                        offset,
+                    },
+                    (false, None) if table.is_none() => SegMode::Passive,
+                    _ => return fail("unexpected token", f),
+                };
+                m.elems.push(Elem { ty, mode, init });
             }
             "data" => {
-                let mut rest = items;
-                let memory = match rest.first() {
-                    Some(s) if is_index(s) => {
-                        rest = &rest[1..];
-                        ctx.memories.resolve(s, "memory")?
+                // (data $id? (memory x)? (offset …)? string*): passive when there is no offset.
+                let mut r = rest;
+                let mut memory = None;
+                if let Some(x) = r.first().filter(|x| x.is_form("memory")) {
+                    let l = x.list().unwrap();
+                    if l.len() != 2 {
+                        return fail("unexpected token", x);
                     }
-                    _ => 0,
-                };
-                let Some(off) = rest.first() else {
-                    return fail("unexpected token", f);
-                };
-                let offset = offset_expr(off, &mut ctx)?;
+                    memory = Some(ctx.memories.resolve(&l[1], "memory")?);
+                    r = &r[1..];
+                } else if let Some(x) = r.first().filter(|x| is_index(x)) {
+                    memory = Some(ctx.memories.resolve(x, "memory")?);
+                    r = &r[1..];
+                }
+                let mut offset = None;
+                if let Some(x) = r.first().filter(|x| x.list().is_some()) {
+                    offset = Some(offset_expr(x, &mut ctx)?);
+                    r = &r[1..];
+                }
                 let mut bytes = Vec::new();
-                for s in &rest[1..] {
-                    match s.string() {
+                for x in r {
+                    match x.string() {
                         Some(b) => bytes.extend_from_slice(b),
-                        None => return fail("unexpected token", s),
+                        None => return fail("unexpected token", x),
                     }
                 }
-                m.datas.push(Data {
-                    memory,
-                    offset,
-                    bytes,
-                });
+                let mode = match offset {
+                    Some(offset) => SegMode::Active {
+                        index: memory.unwrap_or(0),
+                        offset,
+                    },
+                    None if memory.is_none() => SegMode::Passive,
+                    None => return fail("unexpected token", f),
+                };
+                m.datas.push(Data { mode, bytes });
             }
             _ => unreachable!(),
         }
@@ -726,11 +790,38 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
     Ok(m)
 }
 
-fn table_type(items: &[Sexp], at: &Sexp) -> Result<Limits> {
+fn table_type(items: &[Sexp], at: &Sexp) -> Result<TableType> {
     match items.split_last() {
-        Some((last, lim)) if last.atom() == Some("funcref") => limits(lim, at),
+        Some((last, lim)) if matches!(last.atom(), Some("funcref" | "externref")) => {
+            Ok(TableType {
+                elem: reftype(last)?,
+                limits: limits(lim, at)?,
+            })
+        }
         _ => fail("unexpected token", at),
     }
+}
+
+/// An element list's items: function indices (each becomes `ref.func f`), or
+/// expressions, each `(item instr*)` or one folded instruction.
+fn elem_items(items: &[Sexp], ty: ValType, ctx: &mut Ctx) -> Result<Vec<Vec<Instr>>> {
+    let mut out = Vec::new();
+    for x in items {
+        if x.list().is_none() {
+            if ty != ValType::FuncRef {
+                return fail("unexpected token", x);
+            }
+            out.push(vec![
+                Instr::RefFunc(ctx.funcs.resolve(x, "function")?),
+                Instr::End,
+            ]);
+        } else if x.is_form("item") {
+            out.push(const_expr(&x.list().unwrap()[1..], ctx, x)?);
+        } else {
+            out.push(const_expr(core::slice::from_ref(x), ctx, x)?);
+        }
+    }
+    Ok(out)
 }
 
 fn import_desc(kind: &str, items: &[Sexp], at: &Sexp, ctx: &mut Ctx) -> Result<ImportDesc> {
@@ -898,29 +989,29 @@ impl<'c> Body<'c> {
         }
     }
 
-    /// `$label? (result t)*`, returning the label and block type and how many items were used.
-    fn block_header(&self, items: &[Sexp]) -> Result<(Option<String>, BlockType, usize)> {
+    /// `$label? (type x)? (param t*)* (result t*)*`, returning the label, the block
+    /// type and how many items were used. One result and nothing else is the short
+    /// form; anything more names (or adds) a function type: multi-value.
+    fn block_header(
+        &mut self,
+        op: &Sexp,
+        items: &[Sexp],
+    ) -> Result<(Option<String>, BlockType, usize)> {
         let mut i = 0;
         let label = items.first().and_then(|s| s.id()).map(String::from);
         if label.is_some() {
             i += 1;
         }
-        let mut results = Vec::new();
-        while let Some(s) = items.get(i).filter(|s| s.is_form("result")) {
-            for t in &s.list().unwrap()[1..] {
-                results.push(valtype(t)?);
+        let (tu, used) = parse_typeuse(&items[i..], self.ctx, false)?;
+        let at = items.get(i).unwrap_or(op);
+        i += used;
+        let ty = if tu.index.is_none() && tu.params.is_empty() && tu.results.len() <= 1 {
+            match tu.results.first() {
+                None => BlockType::Empty,
+                Some(t) => BlockType::Value(*t),
             }
-            i += 1;
-        }
-        let ty = match results.as_slice() {
-            [] => BlockType::Empty,
-            [t] => BlockType::Value(*t),
-            _ => {
-                return fail(
-                    "multiple block results are not supported in WebAssembly 1.0",
-                    &items[i - 1],
-                )
-            }
+        } else {
+            BlockType::Type(resolve_typeuse(&tu, &mut self.ctx.types, at)?)
         };
         Ok((label, ty, i))
     }
@@ -944,7 +1035,7 @@ impl<'c> Body<'c> {
             i += 1;
             match op {
                 "block" | "loop" | "if" => {
-                    let (label, ty, used) = self.block_header(&items[i..])?;
+                    let (label, ty, used) = self.block_header(s, &items[i..])?;
                     i += used;
                     let ins = match op {
                         "block" => Instr::Block { ty, end: UNLINKED },
@@ -1016,7 +1107,7 @@ impl<'c> Body<'c> {
         let rest = &l[1..];
         match op {
             "block" | "loop" => {
-                let (label, ty, used) = self.block_header(rest)?;
+                let (label, ty, used) = self.block_header(head, rest)?;
                 self.emit(
                     if op == "block" {
                         Instr::Block { ty, end: UNLINKED }
@@ -1036,7 +1127,7 @@ impl<'c> Body<'c> {
                 self.emit(Instr::End, end_at);
             }
             "if" => {
-                let (label, ty, used) = self.block_header(rest)?;
+                let (label, ty, used) = self.block_header(head, rest)?;
                 let mut j = used;
                 while let Some(c) = rest
                     .get(j)
@@ -1082,12 +1173,14 @@ impl<'c> Body<'c> {
                 // Immediates are the leading non-list items; the rest are folded operands.
                 let n_imm = rest.iter().take_while(|x| x.list().is_none()).count();
                 // call_indirect's typeuse is made of lists; it is part of the immediates.
-                let typeuse_len = if op == "call_indirect" {
-                    rest.iter()
-                        .take_while(|x| {
-                            x.is_form("type") || x.is_form("param") || x.is_form("result")
-                        })
-                        .count()
+                let typeuse_len = if op == "call_indirect" || op == "select" {
+                    n_imm
+                        + rest[n_imm..]
+                            .iter()
+                            .take_while(|x| {
+                                x.is_form("type") || x.is_form("param") || x.is_form("result")
+                            })
+                            .count()
                 } else {
                     0
                 };
@@ -1121,9 +1214,11 @@ impl<'c> Body<'c> {
             "nop" => Some(Instr::Nop),
             "return" => Some(Instr::Return),
             "drop" => Some(Instr::Drop),
-            "select" => Some(Instr::Select),
             "memory.size" => Some(Instr::MemorySize),
             "memory.grow" => Some(Instr::MemoryGrow),
+            "ref.is_null" => Some(Instr::RefIsNull),
+            "memory.copy" => Some(Instr::MemoryCopy),
+            "memory.fill" => Some(Instr::MemoryFill),
             _ => None,
         };
         if let Some(ins) = simple {
@@ -1132,6 +1227,10 @@ impl<'c> Body<'c> {
         }
         if let Some(n) = num_op_by_name(op) {
             self.emit(Instr::Num(n.code), at);
+            return Ok(0);
+        }
+        if let Some(k) = crate::opcodes::TRUNC_SAT.iter().position(|t| t.0 == op) {
+            self.emit(Instr::TruncSat(k as u8), at);
             return Ok(0);
         }
         if let Some(mop) = mem_op_by_name(op) {
@@ -1211,10 +1310,98 @@ impl<'c> Body<'c> {
                 Instr::Call(self.ctx.funcs.resolve(&imm[0], "function")?)
             }
             "call_indirect" => {
-                let (tu, used) = parse_typeuse(imm, self.ctx, false)?;
+                // An optional table index, then the typeuse.
+                let mut table = 0;
+                let mut k = 0;
+                if let Some(x) = imm.first().filter(|x| is_index(x)) {
+                    table = self.ctx.tables.resolve(x, "table")?;
+                    k = 1;
+                }
+                let (tu, used) = parse_typeuse(&imm[k..], self.ctx, false)?;
                 let t = resolve_typeuse(&tu, &mut self.ctx.types, at_s)?;
-                self.emit(Instr::CallIndirect(t), at);
-                return Ok(used);
+                self.emit(Instr::CallIndirect(t, table), at);
+                return Ok(k + used);
+            }
+            "select" => {
+                // `select` or `select (result t)`.
+                let mut ts = Vec::new();
+                let mut k = 0;
+                while let Some(x) = imm.get(k).filter(|x| x.is_form("result")) {
+                    for t in &x.list().unwrap()[1..] {
+                        ts.push(valtype(t)?);
+                    }
+                    k += 1;
+                }
+                let ins = if k == 0 {
+                    Instr::Select
+                } else {
+                    Instr::SelectT(ts)
+                };
+                self.emit(ins, at);
+                return Ok(k);
+            }
+            "ref.null" => {
+                need(1)?;
+                Instr::RefNull(reftype(&imm[0])?)
+            }
+            "ref.func" => {
+                need(1)?;
+                Instr::RefFunc(self.ctx.funcs.resolve(&imm[0], "function")?)
+            }
+            "table.get" | "table.set" | "table.size" | "table.grow" | "table.fill" => {
+                // The table index is optional (0).
+                let (x, k) = match imm.first().filter(|x| is_index(x)) {
+                    Some(x) => (self.ctx.tables.resolve(x, "table")?, 1),
+                    None => (0, 0),
+                };
+                let ins = match op {
+                    "table.get" => Instr::TableGet(x),
+                    "table.set" => Instr::TableSet(x),
+                    "table.size" => Instr::TableSize(x),
+                    "table.grow" => Instr::TableGrow(x),
+                    _ => Instr::TableFill(x),
+                };
+                self.emit(ins, at);
+                return Ok(k);
+            }
+            "table.copy" => {
+                let n = imm.iter().take_while(|x| is_index(x)).count().min(2);
+                let (d, s2) = if n == 2 {
+                    (
+                        self.ctx.tables.resolve(&imm[0], "table")?,
+                        self.ctx.tables.resolve(&imm[1], "table")?,
+                    )
+                } else {
+                    (0, 0)
+                };
+                self.emit(Instr::TableCopy(d, s2), at);
+                return Ok(n);
+            }
+            "table.init" => {
+                let n = imm.iter().take_while(|x| is_index(x)).count().min(2);
+                let ins = match n {
+                    2 => Instr::TableInit(
+                        self.ctx.tables.resolve(&imm[0], "table")?,
+                        self.ctx.elems.resolve(&imm[1], "elem segment")?,
+                    ),
+                    1 => Instr::TableInit(0, self.ctx.elems.resolve(&imm[0], "elem segment")?),
+                    _ => return fail("unexpected token", at_s),
+                };
+                self.emit(ins, at);
+                return Ok(n);
+            }
+            "elem.drop" => {
+                need(1)?;
+                Instr::ElemDrop(self.ctx.elems.resolve(&imm[0], "elem segment")?)
+            }
+            "memory.init" | "data.drop" => {
+                need(1)?;
+                let d = self.ctx.datas.resolve(&imm[0], "data segment")?;
+                if op == "memory.init" {
+                    Instr::MemoryInit(d)
+                } else {
+                    Instr::DataDrop(d)
+                }
             }
             "local.get" | "local.set" | "local.tee" => {
                 need(1)?;
@@ -1332,9 +1519,12 @@ mod tests {
         assert_eq!(m.datas[0].bytes, b"hi");
         assert_eq!(
             m.tables[0],
-            Limits {
-                min: 1,
-                max: Some(1)
+            TableType {
+                elem: ValType::FuncRef,
+                limits: Limits {
+                    min: 1,
+                    max: Some(1)
+                }
             }
         );
         assert_eq!(

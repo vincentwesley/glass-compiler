@@ -143,7 +143,7 @@ test('the whole testsuite runs in the browser and matches the recorded results',
   await open(page);
   await page.locator('#spec-run').click();
   await expect(page.locator('#spec-status')).toContainText('Same as recorded', { timeout: 100_000 });
-  await expect(page.locator('#spec-status')).toContainText('19,270 of 19,270');
+  await expect(page.locator('#spec-status')).toContainText('28,018 of 28,018');
   await expect(page.locator('.spec-table .live.is-fail')).toHaveCount(0);
 });
 
@@ -151,7 +151,7 @@ test('without JavaScript the recorded results and credits are still there', asyn
   const ctx = await browser.newContext({ javaScriptEnabled: false });
   const page = await ctx.newPage();
   await page.goto('http://localhost:4175/glass-compiler/wasm/');
-  await expect(page.locator('.spec-table tbody tr')).toHaveCount(73);
+  await expect(page.locator('.spec-table tbody tr')).toHaveCount(90);
   await expect(page.getByText("Copyright 2026 Vin's Atelier.")).toBeVisible();
   await ctx.close();
 });

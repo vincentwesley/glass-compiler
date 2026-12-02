@@ -53,9 +53,9 @@ function wasmSpec() {
   const spec = execFileSync('git', ['-C', join(pkg, 'spec'), 'rev-parse', '--short', 'HEAD']).toString().trim();
   return {
     member: 'wasm',
-    testsuite: `WebAssembly/spec tag wg-1.0 (${spec}), test/core`,
+    testsuite: `WebAssembly/spec tag wg-2.0 (${spec}), test/core`,
     suites: [
-      { name: `Spec testsuite commands, ${r.files.length} .wast files (WebAssembly 1.0)`, passed: r.passed, failed: r.total - r.passed, skipped: 0, total: r.total },
+      { name: `Spec testsuite commands, ${r.files.length} .wast files (WebAssembly 2.0 without SIMD)`, passed: r.passed, failed: r.total - r.passed, skipped: 0, total: r.total },
       { name: `The same commands with the JIT (x86-64): ${j.jit.compiled} functions compiled, ${j.jit.not_compiled} left to the interpreter`, passed: j.passed, failed: j.total - j.passed, skipped: 0, total: j.total },
     ],
     jit: { compiled: j.jit.compiled, notCompiled: j.jit.not_compiled },

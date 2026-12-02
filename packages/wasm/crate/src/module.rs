@@ -1,4 +1,4 @@
-//! The in-memory form of a WebAssembly 1.0 module, shared by the text parser,
+//! The in-memory form of a WebAssembly 2.0 module (without SIMD), shared by the text parser,
 //! the binary decoder, the validator and the interpreter.
 //!
 //! Instructions are kept flat (one `Vec<Instr>` per function, ending in `End`),
@@ -16,6 +16,10 @@ pub enum ValType {
     I64,
     F32,
     F64,
+    /// A reference to a function (or null).
+    FuncRef,
+    /// A reference to something of the host's (or null).
+    ExternRef,
 }
 
 impl ValType {
@@ -25,7 +29,13 @@ impl ValType {
             ValType::I64 => "i64",
             ValType::F32 => "f32",
             ValType::F64 => "f64",
+            ValType::FuncRef => "funcref",
+            ValType::ExternRef => "externref",
         }
+    }
+
+    pub fn is_ref(self) -> bool {
+        matches!(self, ValType::FuncRef | ValType::ExternRef)
     }
 }
 
@@ -54,6 +64,13 @@ pub struct Limits {
     pub max: Option<u32>,
 }
 
+/// A table: its element type and size limits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TableType {
+    pub elem: ValType,
+    pub limits: Limits,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GlobalType {
     pub ty: ValType,
@@ -67,6 +84,10 @@ pub enum Value {
     I64(i64),
     F32(u32),
     F64(u64),
+    /// A function reference: the function's store address, or null.
+    FuncRef(Option<u32>),
+    /// A host reference (the spec scripts' `ref.extern n`), or null.
+    ExternRef(Option<u32>),
 }
 
 impl Value {
@@ -76,6 +97,8 @@ impl Value {
             Value::I64(_) => ValType::I64,
             Value::F32(_) => ValType::F32,
             Value::F64(_) => ValType::F64,
+            Value::FuncRef(_) => ValType::FuncRef,
+            Value::ExternRef(_) => ValType::ExternRef,
         }
     }
 
@@ -85,6 +108,8 @@ impl Value {
             ValType::I64 => Value::I64(0),
             ValType::F32 => Value::F32(0),
             ValType::F64 => Value::F64(0),
+            ValType::FuncRef => Value::FuncRef(None),
+            ValType::ExternRef => Value::ExternRef(None),
         }
     }
 }
@@ -96,25 +121,44 @@ impl fmt::Display for Value {
             Value::I64(v) => write!(f, "i64:{v}"),
             Value::F32(b) => write!(f, "f32:{}", crate::float::fmt_f32(b)),
             Value::F64(b) => write!(f, "f64:{}", crate::float::fmt_f64(b)),
+            Value::FuncRef(None) => write!(f, "ref.null func"),
+            Value::FuncRef(Some(a)) => write!(f, "ref.func {a}"),
+            Value::ExternRef(None) => write!(f, "ref.null extern"),
+            Value::ExternRef(Some(n)) => write!(f, "ref.extern {n}"),
         }
     }
 }
 
-/// WebAssembly 1.0 block types: no value or a single result.
+/// A block's type: nothing, one result, or (multi-value) a function type by index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlockType {
     Empty,
     Value(ValType),
+    Type(u32),
 }
 
 impl BlockType {
-    pub fn results(self) -> &'static [ValType] {
+    /// The block's parameters and results (`types` is the module's type section).
+    pub fn sig(self, types: &[FuncType]) -> (Vec<ValType>, Vec<ValType>) {
         match self {
-            BlockType::Empty => &[],
-            BlockType::Value(ValType::I32) => &[ValType::I32],
-            BlockType::Value(ValType::I64) => &[ValType::I64],
-            BlockType::Value(ValType::F32) => &[ValType::F32],
-            BlockType::Value(ValType::F64) => &[ValType::F64],
+            BlockType::Empty => (vec![], vec![]),
+            BlockType::Value(t) => (vec![], vec![t]),
+            BlockType::Type(i) => types
+                .get(i as usize)
+                .map(|f| (f.params.clone(), f.results.clone()))
+                .unwrap_or_default(),
+        }
+    }
+
+    /// How many values the block takes and leaves.
+    pub fn arity(self, types: &[FuncType]) -> (usize, usize) {
+        match self {
+            BlockType::Empty => (0, 0),
+            BlockType::Value(_) => (0, 1),
+            BlockType::Type(i) => types
+                .get(i as usize)
+                .map(|f| (f.params.len(), f.results.len()))
+                .unwrap_or((0, 0)),
         }
     }
 }
@@ -156,9 +200,13 @@ pub enum Instr {
     BrTable(Box<[u32]>, u32),
     Return,
     Call(u32),
-    CallIndirect(u32),
+    /// (type index, table index)
+    CallIndirect(u32, u32),
     Drop,
     Select,
+    /// `select` with an explicit type (required for references).
+    /// `select t*`: valid only with exactly one type (the validator says so).
+    SelectT(Vec<ValType>),
     LocalGet(u32),
     LocalSet(u32),
     LocalTee(u32),
@@ -173,12 +221,31 @@ pub enum Instr {
     F32Const(u32),
     F64Const(u64),
     Num(u8),
+    /// The saturating float-to-int conversions, by their 0xFC sub-opcode (0 to 7).
+    TruncSat(u8),
+    RefNull(ValType),
+    RefIsNull,
+    RefFunc(u32),
+    TableGet(u32),
+    TableSet(u32),
+    TableSize(u32),
+    TableGrow(u32),
+    TableFill(u32),
+    /// (destination table, source table)
+    TableCopy(u32, u32),
+    /// (table, element segment)
+    TableInit(u32, u32),
+    ElemDrop(u32),
+    MemoryInit(u32),
+    DataDrop(u32),
+    MemoryCopy,
+    MemoryFill,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ImportDesc {
     Func(u32),
-    Table(Limits),
+    Table(TableType),
     Memory(Limits),
     Global(GlobalType),
 }
@@ -235,17 +302,26 @@ pub struct Global {
     pub init: Vec<Instr>,
 }
 
+/// How a segment is used: copied in at instantiation, kept for `table.init` /
+/// `memory.init`, or (elements only) just declaring functions `ref.func` may name.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SegMode {
+    Active { index: u32, offset: Vec<Instr> },
+    Passive,
+    Declarative,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Elem {
-    pub table: u32,
-    pub offset: Vec<Instr>,
-    pub init: Vec<u32>,
+    pub ty: ValType,
+    pub mode: SegMode,
+    /// One constant expression per element (`ref.func f`, `ref.null t`, `global.get g`), each ending in End.
+    pub init: Vec<Vec<Instr>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Data {
-    pub memory: u32,
-    pub offset: Vec<Instr>,
+    pub mode: SegMode,
     pub bytes: Vec<u8>,
 }
 
@@ -254,13 +330,15 @@ pub struct Module {
     pub types: Vec<FuncType>,
     pub imports: Vec<Import>,
     pub funcs: Vec<Func>,
-    pub tables: Vec<Limits>,
+    pub tables: Vec<TableType>,
     pub memories: Vec<Limits>,
     pub globals: Vec<Global>,
     pub exports: Vec<Export>,
     pub start: Option<u32>,
     pub elems: Vec<Elem>,
     pub datas: Vec<Data>,
+    /// The data count section, when present (needed before code that uses data indices).
+    pub data_count: Option<u32>,
     /// Custom sections, by name, in order (the `name` section is also applied to
     /// funcs; `glass.source` and `glass.map` carry the source a compiler started from).
     pub customs: Vec<(String, Vec<u8>)>,
@@ -309,6 +387,20 @@ impl Module {
             }
         }
         self.globals.get(i).map(|g| g.ty)
+    }
+
+    /// Type of table `idx` (imports first).
+    pub fn table_type(&self, idx: u32) -> Option<TableType> {
+        let mut i = idx as usize;
+        for imp in &self.imports {
+            if let ImportDesc::Table(t) = imp.desc {
+                if i == 0 {
+                    return Some(t);
+                }
+                i -= 1;
+            }
+        }
+        self.tables.get(i).copied()
     }
 
     pub fn table_count(&self) -> usize {
