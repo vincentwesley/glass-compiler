@@ -98,6 +98,7 @@ impl Runner {
             datas: vec![],
             tags: vec![],
             exports,
+            type_ids: vec![],
         };
         self.registry.insert(name.to_string(), Rc::new(inst));
     }
@@ -215,6 +216,7 @@ impl Runner {
             datas: vec![],
             tags: vec![],
             exports,
+            type_ids: vec![],
         };
         self.registry.insert("spectest".into(), Rc::new(inst));
     }

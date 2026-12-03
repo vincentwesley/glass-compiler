@@ -105,17 +105,47 @@ impl fmt::Display for HeapType {
     }
 }
 
-/// Whether heap type `a` is a subtype of `b`. `same` says whether two defined
-/// types are the same type (module-relative indices in the validator, the
-/// store's canonical indices at run time). Defined types are function types
-/// with no declared supertypes until garbage collection.
-pub fn heap_sub(a: HeapType, b: HeapType, same: &dyn Fn(u32, u32) -> bool) -> bool {
+/// What a defined type is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompKind {
+    Func,
+    Struct,
+    Array,
+}
+
+/// What subtyping needs to know about defined types: module-relative indices
+/// in the validator, the store's canonical indices at run time.
+pub trait TypeCtx {
+    fn kind(&self, x: u32) -> CompKind;
+    /// Whether defined type `x` is `y` or declares it as a (transitive) supertype.
+    fn sub_def(&self, x: u32, y: u32) -> bool;
+}
+
+impl HeapType {
+    /// The top of this heap type's hierarchy, knowing what defined types are.
+    pub fn top_in(self, ctx: &dyn TypeCtx) -> HeapType {
+        match self {
+            HeapType::Type(x) if ctx.kind(x) != CompKind::Func => HeapType::Any,
+            _ => self.top(),
+        }
+    }
+}
+
+/// Whether heap type `a` is a subtype of `b`.
+pub fn heap_sub(a: HeapType, b: HeapType, ctx: &dyn TypeCtx) -> bool {
     use HeapType::*;
     match (a, b) {
-        (Type(x), Type(y)) => same(x, y),
+        (Type(x), Type(y)) => ctx.sub_def(x, y),
         _ if a == b => true,
-        (Type(_), Func) => true,
-        (NoFunc, Func | Type(_)) => true,
+        (Type(x), _) => matches!(
+            (ctx.kind(x), b),
+            (CompKind::Func, Func)
+                | (CompKind::Struct, Struct | Eq | Any)
+                | (CompKind::Array, Array | Eq | Any)
+        ),
+        (NoFunc, Type(y)) => ctx.kind(y) == CompKind::Func,
+        (None, Type(y)) => ctx.kind(y) != CompKind::Func,
+        (NoFunc, Func) => true,
         (NoExtern, Extern) | (NoExn, Exn) => true,
         (None, Any | Eq | I31 | Struct | Array) => true,
         (Eq | I31 | Struct | Array, Any) => true,
@@ -125,13 +155,155 @@ pub fn heap_sub(a: HeapType, b: HeapType, same: &dyn Fn(u32, u32) -> bool) -> bo
 }
 
 /// Whether value type `a` is a subtype of `b` (see [`heap_sub`]).
-pub fn val_sub(a: ValType, b: ValType, same: &dyn Fn(u32, u32) -> bool) -> bool {
+pub fn val_sub(a: ValType, b: ValType, ctx: &dyn TypeCtx) -> bool {
     match (a, b) {
         (ValType::Ref(x), ValType::Ref(y)) => {
-            (y.nullable || !x.nullable) && heap_sub(x.heap, y.heap, same)
+            (y.nullable || !x.nullable) && heap_sub(x.heap, y.heap, ctx)
         }
         _ => a == b,
     }
+}
+
+/// A struct field's or array element's type: a value type, or a packed integer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Storage {
+    Val(ValType),
+    I8,
+    I16,
+}
+
+impl Storage {
+    /// The type of the value on the stack (packed fields read and write i32).
+    pub fn unpacked(self) -> ValType {
+        match self {
+            Storage::Val(t) => t,
+            _ => ValType::I32,
+        }
+    }
+
+    pub fn is_packed(self) -> bool {
+        !matches!(self, Storage::Val(_))
+    }
+
+    /// Wraps an i32 to a packed field's width (other values are unchanged).
+    pub fn pack(self, v: Value) -> Value {
+        match (self, v) {
+            (Storage::I8, Value::I32(x)) => Value::I32(x & 0xff),
+            (Storage::I16, Value::I32(x)) => Value::I32(x & 0xffff),
+            _ => v,
+        }
+    }
+
+    /// Reads a packed field, sign- or zero-extended.
+    pub fn unpack(self, v: Value, signed: bool) -> Value {
+        match (self, v, signed) {
+            (Storage::I8, Value::I32(x), true) => Value::I32(x as i8 as i32),
+            (Storage::I16, Value::I32(x), true) => Value::I32(x as i16 as i32),
+            _ => v,
+        }
+    }
+}
+
+impl fmt::Display for Storage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Storage::Val(t) => write!(f, "{t}"),
+            Storage::I8 => f.write_str("i8"),
+            Storage::I16 => f.write_str("i16"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FieldType {
+    pub storage: Storage,
+    pub mutable: bool,
+}
+
+/// A defined type's structure. A function type's signature is kept in
+/// `Module::types` (and is empty for structs and arrays).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub enum CompType {
+    #[default]
+    Func,
+    Struct(Vec<FieldType>),
+    Array(FieldType),
+}
+
+impl CompType {
+    pub fn kind(&self) -> CompKind {
+        match self {
+            CompType::Func => CompKind::Func,
+            CompType::Struct(_) => CompKind::Struct,
+            CompType::Array(_) => CompKind::Array,
+        }
+    }
+}
+
+/// A defined type with its place in the type hierarchy (garbage collection):
+/// whether more types may extend it, its declared supertype, and the
+/// recursion group it belongs to (first index, number of types).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubType {
+    pub is_final: bool,
+    pub sup: Option<u32>,
+    pub comp: CompType,
+    pub group: (u32, u32),
+}
+
+impl SubType {
+    /// A function type on its own: final, no supertype, its own group.
+    pub fn func(i: u32) -> SubType {
+        SubType {
+            is_final: true,
+            sup: None,
+            comp: CompType::Func,
+            group: (i, 1),
+        }
+    }
+}
+
+/// Rewrites every defined-type index in a composite type.
+pub fn map_comp(c: &CompType, f: &dyn Fn(u32) -> u32) -> CompType {
+    let field = |t: &FieldType| FieldType {
+        storage: match t.storage {
+            Storage::Val(v) => Storage::Val(map_types(v, f)),
+            s => s,
+        },
+        ..*t
+    };
+    match c {
+        CompType::Func => CompType::Func,
+        CompType::Struct(fs) => CompType::Struct(fs.iter().map(field).collect()),
+        CompType::Array(t) => CompType::Array(field(t)),
+    }
+}
+
+/// The key that identifies a recursion group up to equivalence (iso-recursive):
+/// its types' structure, with references inside the group written as their
+/// position in it and references to earlier types as their canonical index.
+pub fn group_key(
+    types: &[FuncType],
+    defs: &[SubType],
+    start: u32,
+    len: u32,
+    canon: &dyn Fn(u32) -> u32,
+) -> String {
+    let f = |k: u32| {
+        if k >= start && k < start + len {
+            u32::MAX - (k - start)
+        } else {
+            canon(k)
+        }
+    };
+    let mut key = String::new();
+    for i in start..start + len {
+        let d = &defs[i as usize];
+        let ft = map_func_type(&types[i as usize], &f);
+        let comp = map_comp(&d.comp, &f);
+        key.push_str(&format!("{:?}{:?}{:?}{:?};", d.is_final, d.sup.map(f), comp, ft));
+    }
+    key
 }
 
 /// Rewrites every defined-type index in a value type.
@@ -156,14 +328,6 @@ pub fn map_func_type(ft: &FuncType, f: &dyn Fn(u32) -> u32) -> FuncType {
     }
 }
 
-/// The key that identifies type `own` up to equivalence (iso-recursive, each
-/// type its own recursion group until garbage collection adds `rec`): its
-/// structure, with references to itself marked as such and references to
-/// earlier types replaced by their canonical index (`canon`).
-pub fn type_key(ft: &FuncType, own: u32, canon: &dyn Fn(u32) -> u32) -> String {
-    let mapped = map_func_type(ft, &|k| if k == own { u32::MAX } else { canon(k) });
-    format!("{mapped:?}")
-}
 
 /// A reference type: `(ref null? heaptype)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -332,6 +496,8 @@ pub enum Value {
     ExternRef(Option<u32>),
     /// A caught exception: its address in the store, or null.
     ExnRef(Option<u32>),
+    /// A reference in the `any` hierarchy (garbage collection): see [`any_ref`].
+    AnyRef(Option<u32>),
     /// A 128-bit vector, as its 16 bytes in little-endian (memory) order.
     V128([u8; 16]),
 }
@@ -342,6 +508,7 @@ impl Value {
         match heap.top() {
             HeapType::Extern => Value::ExternRef(None),
             HeapType::Exn => Value::ExnRef(None),
+            HeapType::Any => Value::AnyRef(None),
             _ => Value::FuncRef(None),
         }
     }
@@ -350,8 +517,18 @@ impl Value {
     /// number type, or a reference in the right hierarchy, non-null if need be.
     pub fn fits(self, t: ValType) -> bool {
         match (self.ty(), t) {
+            // Without the module's types a defined type's hierarchy is unknown:
+            // a function's or the `any` one's.
             (ValType::Ref(v), ValType::Ref(r)) => {
-                v.heap.top() == r.heap.top() && (r.nullable || !self.is_null())
+                let tops = match r.heap {
+                    HeapType::Type(_) => v.heap.top() != HeapType::Extern && v.heap.top() != HeapType::Exn,
+                    _ => v.heap.top() == r.heap.top(),
+                };
+                if self.is_null() {
+                    r.nullable
+                } else {
+                    tops
+                }
             }
             (a, b) => a == b,
         }
@@ -360,7 +537,10 @@ impl Value {
     pub fn is_null(self) -> bool {
         matches!(
             self,
-            Value::FuncRef(None) | Value::ExternRef(None) | Value::ExnRef(None)
+            Value::FuncRef(None)
+                | Value::ExternRef(None)
+                | Value::ExnRef(None)
+                | Value::AnyRef(None)
         )
     }
 
@@ -373,6 +553,7 @@ impl Value {
             Value::FuncRef(_) => ValType::FUNCREF,
             Value::ExternRef(_) => ValType::EXTERNREF,
             Value::ExnRef(_) => ValType::EXNREF,
+            Value::AnyRef(_) => ValType::null_ref(HeapType::Any),
             Value::V128(_) => ValType::V128,
         }
     }
@@ -402,8 +583,37 @@ impl fmt::Display for Value {
             Value::ExternRef(Some(n)) => write!(f, "ref.extern {n}"),
             Value::ExnRef(None) => write!(f, "ref.null exn"),
             Value::ExnRef(Some(n)) => write!(f, "exnref {n}"),
+            Value::AnyRef(None) => write!(f, "ref.null any"),
+            Value::AnyRef(Some(p)) => match any_ref(p) {
+                AnyRef::I31(v) => write!(f, "ref.i31 {v}"),
+                AnyRef::Host(h) => write!(f, "ref.host {h}"),
+                AnyRef::Object(a) => write!(f, "ref.object {a}"),
+            },
             Value::V128(v) => write!(f, "v128:{}", crate::simd::fmt_v128(&v)),
         }
+    }
+}
+
+/// What a non-null `anyref` holds, packed in its 32 bits: an `i31` (top bit
+/// set), a host reference converted from `externref` (next bit set), or the
+/// address of a struct or array in the store's heap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AnyRef {
+    I31(u32),
+    Host(u32),
+    Object(u32),
+}
+
+pub const I31_TAG: u32 = 1 << 31;
+pub const HOST_TAG: u32 = 1 << 30;
+
+pub fn any_ref(p: u32) -> AnyRef {
+    if p & I31_TAG != 0 {
+        AnyRef::I31(p & !I31_TAG)
+    } else if p & HOST_TAG != 0 {
+        AnyRef::Host(p & !HOST_TAG)
+    } else {
+        AnyRef::Object(p)
     }
 }
 
@@ -507,6 +717,39 @@ pub enum Instr {
     BrOnNull(u32),
     /// Branches (label) with the reference if it is not null; else drops it.
     BrOnNonNull(u32),
+    /// Garbage collection (WebAssembly 3.0). Type indices, then field indices.
+    RefEq,
+    StructNew(u32),
+    StructNewDefault(u32),
+    /// struct.get, struct.get_s, struct.get_u: (type, field, Some(signed) when packed).
+    StructGet(u32, u32, Option<bool>),
+    StructSet(u32, u32),
+    ArrayNew(u32),
+    ArrayNewDefault(u32),
+    /// (type, number of elements)
+    ArrayNewFixed(u32, u32),
+    /// (type, data segment)
+    ArrayNewData(u32, u32),
+    /// (type, element segment)
+    ArrayNewElem(u32, u32),
+    ArrayGet(u32, Option<bool>),
+    ArraySet(u32),
+    ArrayLen,
+    ArrayFill(u32),
+    /// (destination type, source type)
+    ArrayCopy(u32, u32),
+    ArrayInitData(u32, u32),
+    ArrayInitElem(u32, u32),
+    RefTest(RefType),
+    RefCast(RefType),
+    /// (label, from, to)
+    BrOnCast(u32, RefType, RefType),
+    BrOnCastFail(u32, RefType, RefType),
+    AnyConvertExtern,
+    ExternConvertAny,
+    RefI31,
+    /// i31.get_s (true) or i31.get_u.
+    I31Get(bool),
     Drop,
     Select,
     /// `select` with an explicit type (required for references).
@@ -682,7 +925,12 @@ pub struct Data {
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Module {
+    /// Each defined type's signature (empty for structs and arrays).
     pub types: Vec<FuncType>,
+    /// Each defined type's structure and place in the hierarchy (garbage
+    /// collection). Parallel to `types`; a missing entry is a plain function
+    /// type (see [`Module::def`]).
+    pub defs: Vec<SubType>,
     pub imports: Vec<Import>,
     pub funcs: Vec<Func>,
     pub tables: Vec<TableType>,
@@ -705,6 +953,20 @@ pub struct Module {
 }
 
 impl Module {
+    /// Defined type `i` with its place in the hierarchy.
+    pub fn def(&self, i: u32) -> SubType {
+        self.defs
+            .get(i as usize)
+            .cloned()
+            .unwrap_or_else(|| SubType::func(i))
+    }
+
+    /// Every defined type, `defs` filled in for those the parser added as plain
+    /// function types.
+    pub fn all_defs(&self) -> Vec<SubType> {
+        (0..self.types.len() as u32).map(|i| self.def(i)).collect()
+    }
+
     pub fn imported(&self, kind: ExternKind) -> usize {
         self.imports
             .iter()

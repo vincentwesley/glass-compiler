@@ -66,6 +66,8 @@ impl FuncInst {
 /// (externref), each possibly null.
 pub struct TableInst {
     pub ty: ValType,
+    /// The top of its element type's hierarchy (func, extern, exn or any).
+    pub top: HeapType,
     pub elems: Vec<Option<u32>>,
     pub max: Option<u64>,
     /// A 64-bit table (table64): indices and sizes are i64.
@@ -83,15 +85,16 @@ impl TableInst {
     }
 
     pub fn get(&self, i: usize) -> Option<Value> {
-        self.elems.get(i).map(|r| ref_value(self.ty, *r))
+        self.elems.get(i).map(|r| ref_value(self.top, *r))
     }
 }
 
-/// A reference of type `ty` as a value.
-pub fn ref_value(ty: ValType, r: Option<u32>) -> Value {
-    match ty.ref_type().map(|t| t.heap.top()) {
-        Some(HeapType::Extern) => Value::ExternRef(r),
-        Some(HeapType::Exn) => Value::ExnRef(r),
+/// A reference in the hierarchy with top `top` as a value.
+pub fn ref_value(top: HeapType, r: Option<u32>) -> Value {
+    match top {
+        HeapType::Extern => Value::ExternRef(r),
+        HeapType::Exn => Value::ExnRef(r),
+        HeapType::Any => Value::AnyRef(r),
         _ => Value::FuncRef(r),
     }
 }
@@ -99,7 +102,7 @@ pub fn ref_value(ty: ValType, r: Option<u32>) -> Value {
 /// The reference inside a reference value.
 pub fn ref_of(v: Value) -> Option<u32> {
     match v {
-        Value::FuncRef(r) | Value::ExternRef(r) | Value::ExnRef(r) => r,
+        Value::FuncRef(r) | Value::ExternRef(r) | Value::ExnRef(r) | Value::AnyRef(r) => r,
         _ => unreachable!("validated: a reference"),
     }
 }
@@ -208,6 +211,15 @@ pub struct ModuleInst {
     pub datas: Vec<u32>,
     pub tags: Vec<u32>,
     pub exports: BTreeMap<String, ExternVal>,
+    /// Each module type's canonical index in the store.
+    pub type_ids: Vec<u32>,
+}
+
+/// A struct or array on the heap: its canonical type and its fields (or
+/// elements; packed ones are kept as i32s already wrapped).
+pub struct Obj {
+    pub ty: u32,
+    pub fields: Vec<Value>,
 }
 
 /// A thrown exception: its tag (a store address) and payload.
@@ -228,10 +240,18 @@ pub struct Store {
     /// Every function type seen, by its canonical key (see [`type_key`]): two
     /// modules' types are the same type exactly when they get the same index.
     pub type_keys: BTreeMap<String, u32>,
+    /// The canonical types, by canonical index (supertypes and field types
+    /// refer to canonical indices too).
+    pub type_defs: Vec<SubType>,
     /// Exception tags, by their (canonical) type: each is a distinct identity.
     pub tags: Vec<FuncType>,
     /// Every exception thrown so far (an exnref is an index here).
     pub exns: Vec<ExnInst>,
+    /// Structs and arrays (garbage collection). Nothing is freed yet.
+    pub heap: Vec<Obj>,
+    /// `anyref`s converted to `externref` (`extern.convert_any`): an externref
+    /// of 2^31 + i holds `boxes[i]`.
+    pub boxes: Vec<u32>,
     /// The exception in flight while an "uncaught exception" trap unwinds.
     pub pending_exn: Option<u32>,
     /// Lines printed by host functions (the spectest `print*` imports, `pane.print`, `c.write`).
@@ -295,6 +315,25 @@ fn memory_fits(have: &MemInst, want: Limits) -> bool {
         }
 }
 
+impl TypeCtx for Store {
+    fn kind(&self, x: u32) -> CompKind {
+        self.type_defs
+            .get(x as usize)
+            .map_or(CompKind::Func, |d| d.comp.kind())
+    }
+
+    fn sub_def(&self, x: u32, y: u32) -> bool {
+        let mut at = Some(x);
+        while let Some(z) = at {
+            if z == y {
+                return true;
+            }
+            at = self.type_defs.get(z as usize).and_then(|d| d.sup);
+        }
+        false
+    }
+}
+
 impl Store {
     pub fn add_host_func(&mut self, name: &str, ty: FuncType, f: HostFn) -> u32 {
         self.funcs.push(FuncInst::Host {
@@ -306,8 +345,10 @@ impl Store {
     }
 
     pub fn add_table(&mut self, t: TableType) -> u32 {
+        let top = t.elem.ref_type().map_or(HeapType::Func, |r| r.heap.top_in(self));
         self.tables.push(TableInst {
             ty: t.elem,
+            top,
             elems: vec![None; t.limits.min as usize],
             max: t.limits.max,
             is64: t.limits.is64,
@@ -345,11 +386,34 @@ impl Store {
         }
         // Canonical type indices, shared by every module in this store; the
         // instance's types refer to each other by them.
-        let mut gids: Vec<u32> = Vec::new();
-        for (i, ft) in m.types.iter().enumerate() {
-            let key = type_key(ft, i as u32, &|k| gids[k as usize]);
-            let next = self.type_keys.len() as u32;
-            gids.push(*self.type_keys.entry(key).or_insert(next));
+        let defs = m.all_defs();
+        let n = defs.len() as u32;
+        let mut gids: Vec<u32> = vec![0; n as usize];
+        let mut i = 0;
+        while i < n {
+            let (start, len) = defs[i as usize].group;
+            let end = start + len.max(1);
+            let key = group_key(&m.types, &defs, start, end - start, &|k| gids[k as usize]);
+            let (base, new) = match self.type_keys.get(&key) {
+                Some(&b) => (b, false),
+                None => (self.type_defs.len() as u32, true),
+            };
+            for k in start..end {
+                gids[k as usize] = base + (k - start);
+            }
+            if new {
+                self.type_keys.insert(key, base);
+                for k in start..end {
+                    let d = &defs[k as usize];
+                    self.type_defs.push(SubType {
+                        is_final: d.is_final,
+                        sup: d.sup.map(|x| gids[x as usize]),
+                        comp: map_comp(&d.comp, &|x| gids[x as usize]),
+                        group: (base, end - start),
+                    });
+                }
+            }
+            i = end;
         }
         let canon = |t: ValType| map_types(t, &|k| gids[k as usize]);
         let mut inst = ModuleInst {
@@ -366,6 +430,7 @@ impl Store {
             datas: Vec::new(),
             tags: Vec::new(),
             exports: BTreeMap::new(),
+            type_ids: gids.clone(),
         };
         let bad = |what: &str| {
             Err(InstantiateError::Unlinkable(format!(
@@ -400,10 +465,9 @@ impl Store {
                     // A constant global may be of a subtype; a mutable one must match.
                     let have = self.globals[a as usize].ty;
                     let want = canon(g.ty);
-                    let same = |x: u32, y: u32| x == y;
                     let fits = have.mutable == g.mutable
-                        && val_sub(have.ty, want, &same)
-                        && (!g.mutable || val_sub(want, have.ty, &same));
+                        && val_sub(have.ty, want, &*self)
+                        && (!g.mutable || val_sub(want, have.ty, &*self));
                     if !fits {
                         return bad("global type");
                     }
@@ -534,7 +598,7 @@ impl Store {
         Ok(inst)
     }
 
-    fn eval_const(&self, inst: &ModuleInst, expr: &[Instr]) -> Value {
+    fn eval_const(&mut self, inst: &ModuleInst, expr: &[Instr]) -> Value {
         let mut stack: Vec<Value> = Vec::new();
         for ins in expr {
             let v = match *ins {
@@ -544,7 +608,7 @@ impl Store {
                 Instr::F64Const(v) => Value::F64(v),
                 Instr::V128Const(v) => Value::V128(v),
                 Instr::GlobalGet(x) => self.globals[inst.globals[x as usize] as usize].value,
-                Instr::RefNull(t) => Value::default_of(t),
+                Instr::RefNull(t) => self.default_in(inst, t),
                 Instr::RefFunc(f) => Value::FuncRef(Some(inst.funcs[f as usize])),
                 // Extended constants: integer add, sub and mul wrap, so they cannot trap.
                 Instr::Num(op) => {
@@ -565,11 +629,345 @@ impl Store {
                     }
                 }
                 Instr::End => break,
-                _ => unreachable!("validated constant expression"),
+                ref gc => {
+                    // Allocations and conversions; the validator allows no trap here.
+                    self.gc_op(inst, gc, &mut stack)
+                        .expect("validated constant expression");
+                    continue;
+                }
             };
             stack.push(v);
         }
         stack.pop().unwrap()
+    }
+
+    /// The default (zero or null) value of a module's value type.
+    pub fn default_in(&self, inst: &ModuleInst, t: ValType) -> Value {
+        match t {
+            ValType::Ref(r) => {
+                let h = match r.heap {
+                    HeapType::Type(x) => HeapType::Type(inst.type_ids.get(x as usize).copied().unwrap_or(x)),
+                    h => h,
+                };
+                Value::null(h.top_in(self))
+            }
+            _ => Value::default_of(t),
+        }
+    }
+
+    fn alloc(&mut self, ty: u32, fields: Vec<Value>) -> Result<Value, Trap> {
+        if self.heap.len() >= HOST_TAG as usize {
+            return Err(Trap::new("out of memory: too many objects"));
+        }
+        self.heap.push(Obj { ty, fields });
+        Ok(Value::AnyRef(Some(self.heap.len() as u32 - 1)))
+    }
+
+    /// The object a struct or array reference points at.
+    fn object(&self, v: Value, what: &str) -> Result<usize, Trap> {
+        match ref_of(v).map(any_ref) {
+            Some(AnyRef::Object(a)) => Ok(a as usize),
+            _ => Err(Trap(format!("null {what} reference"))),
+        }
+    }
+
+    fn fields_of(&self, gid: u32) -> &[FieldType] {
+        match &self.type_defs[gid as usize].comp {
+            CompType::Struct(fs) => fs,
+            CompType::Array(f) => core::slice::from_ref(f),
+            CompType::Func => &[],
+        }
+    }
+
+    /// A module's reference type with its defined type made canonical.
+    pub fn canon_ref(&self, inst: &ModuleInst, r: RefType) -> RefType {
+        match r.heap {
+            HeapType::Type(x) => RefType {
+                nullable: r.nullable,
+                heap: HeapType::Type(inst.type_ids[x as usize]),
+            },
+            _ => r,
+        }
+    }
+
+    /// Whether a value is of reference type `r` (canonical): ref.test.
+    pub fn ref_matches(&self, v: Value, r: RefType) -> bool {
+        let Some(p) = ref_of(v) else {
+            return r.nullable;
+        };
+        let h = r.heap;
+        match v {
+            Value::FuncRef(_) => match h {
+                HeapType::Func => true,
+                HeapType::Type(t) => match &self.funcs[p as usize] {
+                    FuncInst::Wasm { module, code, .. } => {
+                        self.sub_def(module.type_ids[code.type_idx as usize], t)
+                    }
+                    FuncInst::Host { .. } => false,
+                },
+                _ => false,
+            },
+            Value::ExternRef(_) => h == HeapType::Extern,
+            Value::ExnRef(_) => h == HeapType::Exn,
+            _ => match any_ref(p) {
+                AnyRef::I31(_) => matches!(h, HeapType::I31 | HeapType::Eq | HeapType::Any),
+                AnyRef::Host(_) => h == HeapType::Any,
+                AnyRef::Object(a) => {
+                    let g = self.heap[a as usize].ty;
+                    match h {
+                        HeapType::Type(t) => self.sub_def(g, t),
+                        HeapType::Any | HeapType::Eq => true,
+                        HeapType::Struct => self.kind(g) == CompKind::Struct,
+                        HeapType::Array => self.kind(g) == CompKind::Array,
+                        _ => false,
+                    }
+                }
+            },
+        }
+    }
+
+    /// Bytes of a data segment as `n` array elements from offset `s`.
+    fn data_elems(&self, inst: &ModuleInst, d: u32, st: Storage, s: u64, n: u64) -> Result<Vec<Value>, Trap> {
+        let bytes = &self.datas[inst.datas[d as usize] as usize];
+        let size: u64 = match st {
+            Storage::I8 => 1,
+            Storage::I16 => 2,
+            Storage::Val(ValType::I64 | ValType::F64) => 8,
+            Storage::Val(ValType::V128) => 16,
+            _ => 4,
+        };
+        let end = n.checked_mul(size).and_then(|b| b.checked_add(s));
+        if end.is_none_or(|e| e > bytes.len() as u64) {
+            return Err(Trap::new("out of bounds memory access"));
+        }
+        let mut out = Vec::with_capacity(n as usize);
+        for i in 0..n {
+            let at = (s + i * size) as usize;
+            let mut b = [0u8; 16];
+            b[..size as usize].copy_from_slice(&bytes[at..at + size as usize]);
+            let lo = u64::from_le_bytes(b[..8].try_into().unwrap());
+            out.push(match st.unpacked() {
+                ValType::I64 => Value::I64(lo as i64),
+                ValType::F32 => Value::F32(lo as u32),
+                ValType::F64 => Value::F64(lo),
+                ValType::V128 => Value::V128(b),
+                _ => Value::I32(lo as u32 as i32),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Elements of an element segment as references.
+    fn elem_refs(&self, inst: &ModuleInst, e: u32, s: u64, n: u64) -> Result<Vec<Value>, Trap> {
+        let seg = &self.elems[inst.elems[e as usize] as usize];
+        if s.checked_add(n).is_none_or(|end| end > seg.items.len() as u64) {
+            return Err(Trap::new("out of bounds table access"));
+        }
+        let top = seg.ty.ref_type().map_or(HeapType::Func, |r| r.heap.top_in(self));
+        Ok(seg.items[s as usize..(s + n) as usize]
+            .iter()
+            .map(|&r| ref_value(top, r))
+            .collect())
+    }
+
+    /// Checks `[i, i + n)` lies within an array of `len` elements.
+    fn array_range(len: usize, i: u64, n: u64) -> Result<(), Trap> {
+        if i.checked_add(n).is_none_or(|e| e > len as u64) {
+            return Err(Trap::new("out of bounds array access"));
+        }
+        Ok(())
+    }
+
+    /// Runs one garbage-collection instruction (all but the casting branches)
+    /// on `stack`.
+    pub fn gc_op(&mut self, inst: &ModuleInst, ins: &Instr, stack: &mut Vec<Value>) -> Result<(), Trap> {
+        use Instr::*;
+        let gid = |x: &u32| inst.type_ids[*x as usize];
+        let pop = |stack: &mut Vec<Value>| stack.pop().expect("validated");
+        let pop_u = |stack: &mut Vec<Value>| match stack.pop() {
+            Some(Value::I32(v)) => v as u32 as u64,
+            _ => unreachable!("validated: i32"),
+        };
+        match ins {
+            RefEq => {
+                let b = ref_of(pop(stack));
+                let a = ref_of(pop(stack));
+                stack.push(Value::I32((a == b) as i32));
+            }
+            StructNew(x) => {
+                let g = gid(x);
+                let fs: Vec<Storage> = self.fields_of(g).iter().map(|f| f.storage).collect();
+                let vals = stack.split_off(stack.len() - fs.len());
+                let vals = vals.into_iter().zip(&fs).map(|(v, s)| s.pack(v)).collect();
+                let r = self.alloc(g, vals)?;
+                stack.push(r);
+            }
+            StructNewDefault(x) => {
+                let g = gid(x);
+                let vals = self.fields_of(g).iter().map(|f| self.default_of_storage(f.storage)).collect();
+                let r = self.alloc(g, vals)?;
+                stack.push(r);
+            }
+            StructGet(_, i, signed) => {
+                let a = self.object(pop(stack), "structure")?;
+                let o = &self.heap[a];
+                let st = self.fields_of(o.ty)[*i as usize].storage;
+                stack.push(st.unpack(o.fields[*i as usize], signed.unwrap_or(false)));
+            }
+            StructSet(_, i) => {
+                let v = pop(stack);
+                let a = self.object(pop(stack), "structure")?;
+                let st = self.fields_of(self.heap[a].ty)[*i as usize].storage;
+                self.heap[a].fields[*i as usize] = st.pack(v);
+            }
+            ArrayNew(x) | ArrayNewDefault(x) => {
+                let g = gid(x);
+                let st = self.fields_of(g)[0].storage;
+                let n = pop_u(stack);
+                let v = if matches!(ins, ArrayNew(_)) {
+                    st.pack(pop(stack))
+                } else {
+                    self.default_of_storage(st)
+                };
+                if n > (1 << 28) {
+                    return Err(Trap::new("out of memory: array too large"));
+                }
+                let r = self.alloc(g, vec![v; n as usize])?;
+                stack.push(r);
+            }
+            ArrayNewFixed(x, n) => {
+                let g = gid(x);
+                let st = self.fields_of(g)[0].storage;
+                let vals = stack.split_off(stack.len() - *n as usize);
+                let r = self.alloc(g, vals.into_iter().map(|v| st.pack(v)).collect())?;
+                stack.push(r);
+            }
+            ArrayNewData(x, d) => {
+                let g = gid(x);
+                let st = self.fields_of(g)[0].storage;
+                let n = pop_u(stack);
+                let s = pop_u(stack);
+                let vals = self.data_elems(inst, *d, st, s, n)?;
+                let r = self.alloc(g, vals)?;
+                stack.push(r);
+            }
+            ArrayNewElem(x, e) => {
+                let g = gid(x);
+                let n = pop_u(stack);
+                let s = pop_u(stack);
+                let vals = self.elem_refs(inst, *e, s, n)?;
+                let r = self.alloc(g, vals)?;
+                stack.push(r);
+            }
+            ArrayGet(_, signed) => {
+                let i = pop_u(stack);
+                let a = self.object(pop(stack), "array")?;
+                let o = &self.heap[a];
+                Self::array_range(o.fields.len(), i, 1)?;
+                let st = self.fields_of(o.ty)[0].storage;
+                stack.push(st.unpack(o.fields[i as usize], signed.unwrap_or(false)));
+            }
+            ArraySet(_) => {
+                let v = pop(stack);
+                let i = pop_u(stack);
+                let a = self.object(pop(stack), "array")?;
+                Self::array_range(self.heap[a].fields.len(), i, 1)?;
+                let st = self.fields_of(self.heap[a].ty)[0].storage;
+                self.heap[a].fields[i as usize] = st.pack(v);
+            }
+            ArrayLen => {
+                let a = self.object(pop(stack), "array")?;
+                stack.push(Value::I32(self.heap[a].fields.len() as i32));
+            }
+            ArrayFill(_) => {
+                let n = pop_u(stack);
+                let v = pop(stack);
+                let i = pop_u(stack);
+                let a = self.object(pop(stack), "array")?;
+                Self::array_range(self.heap[a].fields.len(), i, n)?;
+                let st = self.fields_of(self.heap[a].ty)[0].storage;
+                self.heap[a].fields[i as usize..(i + n) as usize].fill(st.pack(v));
+            }
+            ArrayCopy(..) => {
+                let n = pop_u(stack);
+                let s = pop_u(stack);
+                let src = self.object(pop(stack), "array")?;
+                let d = pop_u(stack);
+                let dst = self.object(pop(stack), "array")?;
+                Self::array_range(self.heap[dst].fields.len(), d, n)?;
+                Self::array_range(self.heap[src].fields.len(), s, n)?;
+                let vals: Vec<Value> = self.heap[src].fields[s as usize..(s + n) as usize].to_vec();
+                self.heap[dst].fields[d as usize..(d + n) as usize].copy_from_slice(&vals);
+            }
+            ArrayInitData(_, seg) | ArrayInitElem(_, seg) => {
+                let n = pop_u(stack);
+                let s = pop_u(stack);
+                let d = pop_u(stack);
+                let a = self.object(pop(stack), "array")?;
+                Self::array_range(self.heap[a].fields.len(), d, n)?;
+                let vals = if matches!(ins, ArrayInitData(..)) {
+                    let st = self.fields_of(self.heap[a].ty)[0].storage;
+                    self.data_elems(inst, *seg, st, s, n)?
+                } else {
+                    self.elem_refs(inst, *seg, s, n)?
+                };
+                self.heap[a].fields[d as usize..(d + n) as usize].copy_from_slice(&vals);
+            }
+            RefTest(r) => {
+                let r = self.canon_ref(inst, *r);
+                let v = pop(stack);
+                stack.push(Value::I32(self.ref_matches(v, r) as i32));
+            }
+            RefCast(r) => {
+                let r = self.canon_ref(inst, *r);
+                let v = *stack.last().expect("validated");
+                if !self.ref_matches(v, r) {
+                    return Err(Trap::new("cast failure"));
+                }
+            }
+            AnyConvertExtern => {
+                let v = match ref_of(pop(stack)) {
+                    None => None,
+                    Some(h) if h >= I31_TAG => Some(self.boxes[(h - I31_TAG) as usize]),
+                    Some(h) => Some(h | HOST_TAG),
+                };
+                stack.push(Value::AnyRef(v));
+            }
+            ExternConvertAny => {
+                let v = match ref_of(pop(stack)) {
+                    None => None,
+                    Some(p) => match any_ref(p) {
+                        AnyRef::Host(h) => Some(h),
+                        _ => {
+                            self.boxes.push(p);
+                            Some(I31_TAG + self.boxes.len() as u32 - 1)
+                        }
+                    },
+                };
+                stack.push(Value::ExternRef(v));
+            }
+            RefI31 => {
+                let v = pop_u(stack) as u32;
+                stack.push(Value::AnyRef(Some(I31_TAG | (v & !I31_TAG))));
+            }
+            I31Get(signed) => match ref_of(pop(stack)).map(any_ref) {
+                Some(AnyRef::I31(v)) => stack.push(Value::I32(if *signed {
+                    ((v << 1) as i32) >> 1
+                } else {
+                    v as i32
+                })),
+                _ => return Err(Trap::new("null i31 reference")),
+            },
+            _ => unreachable!("not a garbage-collection instruction"),
+        }
+        Ok(())
+    }
+
+    fn default_of_storage(&self, st: Storage) -> Value {
+        match st {
+            Storage::Val(ValType::Ref(r)) => Value::null(r.heap.top_in(self)),
+            s => Value::default_of(s.unpacked()),
+        }
     }
 
     /// Calls a function to completion.
@@ -680,7 +1078,7 @@ impl Thread {
                 }
                 let n = ty.params.len();
                 let mut locals: Vec<Value> = self.stack.split_off(self.stack.len() - n);
-                locals.extend(code.locals.iter().map(|t| Value::default_of(*t)));
+                locals.extend(code.locals.iter().map(|t| store.default_in(module, *t)));
                 self.frames.push(Frame {
                     func,
                     code_index: *index,
@@ -1031,7 +1429,37 @@ impl Thread {
             I64Const(v) => self.stack.push(Value::I64(*v)),
             F32Const(v) => self.stack.push(Value::F32(*v)),
             F64Const(v) => self.stack.push(Value::F64(*v)),
-            RefNull(t) => self.stack.push(Value::default_of(*t)),
+            RefNull(t) => self.stack.push(store.default_in(&module, *t)),
+            BrOnCast(l, _, to) | BrOnCastFail(l, _, to) => {
+                let to = store.canon_ref(&module, *to);
+                let hit = store.ref_matches(*self.stack.last().unwrap(), to);
+                if hit == matches!(ins, BrOnCast(..)) {
+                    self.branch(*l);
+                }
+            }
+            RefEq
+            | StructNew(_)
+            | StructNewDefault(_)
+            | StructGet(..)
+            | StructSet(..)
+            | ArrayNew(_)
+            | ArrayNewDefault(_)
+            | ArrayNewFixed(..)
+            | ArrayNewData(..)
+            | ArrayNewElem(..)
+            | ArrayGet(..)
+            | ArraySet(_)
+            | ArrayLen
+            | ArrayFill(_)
+            | ArrayCopy(..)
+            | ArrayInitData(..)
+            | ArrayInitElem(..)
+            | RefTest(_)
+            | RefCast(_)
+            | AnyConvertExtern
+            | ExternConvertAny
+            | RefI31
+            | I31Get(_) => store.gc_op(&module, ins, &mut self.stack)?,
             RefIsNull => {
                 let null = ref_of(self.pop()).is_none();
                 self.stack.push(Value::I32(null as i32));

@@ -53,6 +53,15 @@ fn value_json(v: &Value) -> String {
             r.map_or("null".into(), |a| format!("extern {a}")),
             r.map_or("null".into(), |a| format!("{a}")),
         ),
+        Value::AnyRef(r) => (
+            "anyref",
+            r.map_or("null".into(), |p| match any_ref(p) {
+                AnyRef::I31(v) => format!("i31 {}", (v << 1) as i32 >> 1),
+                AnyRef::Host(h) => format!("extern {h}"),
+                AnyRef::Object(a) => format!("object {a}"),
+            }),
+            r.map_or("null".into(), |a| format!("0x{a:08x}")),
+        ),
         Value::ExnRef(r) => (
             "exnref",
             r.map_or("null".into(), |a| format!("exception {a}")),

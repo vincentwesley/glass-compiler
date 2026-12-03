@@ -61,26 +61,111 @@ fn declared_refs(m: &Module) -> BTreeSet<u32> {
 
 /// The module's types: which are equivalent, and subtyping between value types.
 struct Types {
-    /// Each type's canonical index: the first type equivalent to it.
+    /// Each type's canonical index: its position in the first recursion group
+    /// equivalent to its own.
     canon: Vec<u32>,
+    defs: Vec<SubType>,
+}
+
+impl TypeCtx for Types {
+    fn kind(&self, x: u32) -> CompKind {
+        self.defs
+            .get(x as usize)
+            .map_or(CompKind::Func, |d| d.comp.kind())
+    }
+
+    fn sub_def(&self, x: u32, y: u32) -> bool {
+        let want = self.canon.get(y as usize);
+        let mut at = Some(x);
+        while let Some(z) = at {
+            if self.canon.get(z as usize) == want {
+                return true;
+            }
+            at = self.defs.get(z as usize).and_then(|d| d.sup);
+        }
+        false
+    }
+}
+
+/// Every value type a defined type mentions.
+fn def_valtypes(ft: &FuncType, d: &SubType) -> Vec<ValType> {
+    let mut v: Vec<ValType> = ft.params.iter().chain(&ft.results).copied().collect();
+    match &d.comp {
+        CompType::Func => {}
+        CompType::Struct(fs) => v.extend(fs.iter().map(|f| f.storage.unpacked())),
+        CompType::Array(f) => v.push(f.storage.unpacked()),
+    }
+    v
 }
 
 impl Types {
-    fn new(types: &[FuncType]) -> Result<Types> {
-        let mut canon: Vec<u32> = Vec::new();
+    fn new(m: &Module) -> Result<Types> {
+        let defs = m.all_defs();
+        let n = defs.len() as u32;
+        let mut canon: Vec<u32> = vec![0; n as usize];
         let mut keys: BTreeMap<String, u32> = BTreeMap::new();
-        for (i, ft) in types.iter().enumerate() {
-            // A type may refer to itself and to earlier types only.
-            for &t in ft.params.iter().chain(&ft.results) {
-                if type_index(t).is_some_and(|k| k as usize > i) {
+        let mut i = 0;
+        while i < n {
+            let (start, len) = defs[i as usize].group;
+            let end = start + len.max(1);
+            // A type may refer to anything in its own group and before it; a
+            // supertype must come before the type itself.
+            for k in start..end {
+                let d = &defs[k as usize];
+                for t in def_valtypes(&m.types[k as usize], d) {
+                    if type_index(t).is_some_and(|x| x >= end) {
+                        return err("unknown type");
+                    }
+                }
+                if d.sup.is_some_and(|x| x >= k) {
                     return err("unknown type");
                 }
             }
-            let key = type_key(ft, i as u32, &|k| canon[k as usize]);
-            let id = *keys.entry(key).or_insert(i as u32);
-            canon.push(id);
+            let key = group_key(&m.types, &defs, start, end - start, &|k| canon[k as usize]);
+            let base = *keys.entry(key).or_insert(start);
+            for k in start..end {
+                canon[k as usize] = base + (k - start);
+            }
+            i = end;
         }
-        Ok(Types { canon })
+        let tys = Types { canon, defs };
+        for k in 0..n {
+            let d = &tys.defs[k as usize];
+            let Some(s) = d.sup else { continue };
+            let sd = &tys.defs[s as usize];
+            if sd.is_final || !tys.comp_sub(&m.types[k as usize], &d.comp, &m.types[s as usize], &sd.comp) {
+                return err("sub type");
+            }
+        }
+        Ok(tys)
+    }
+
+    /// Whether a type's structure may extend its declared supertype's.
+    fn comp_sub(&self, af: &FuncType, a: &CompType, bf: &FuncType, b: &CompType) -> bool {
+        match (a, b) {
+            (CompType::Func, CompType::Func) => {
+                self.subs(&bf.params, &af.params) && self.subs(&af.results, &bf.results)
+            }
+            (CompType::Struct(x), CompType::Struct(y)) => {
+                x.len() >= y.len() && x.iter().zip(y).all(|(p, q)| self.field_sub(*p, *q))
+            }
+            (CompType::Array(x), CompType::Array(y)) => self.field_sub(*x, *y),
+            _ => false,
+        }
+    }
+
+    fn storage_sub(&self, a: Storage, b: Storage) -> bool {
+        match (a, b) {
+            (Storage::Val(x), Storage::Val(y)) => self.sub(x, y),
+            _ => a == b,
+        }
+    }
+
+    /// A mutable field must keep its type; an immutable one may narrow it.
+    pub fn field_sub(&self, a: FieldType, b: FieldType) -> bool {
+        a.mutable == b.mutable
+            && self.storage_sub(a.storage, b.storage)
+            && (!a.mutable || self.storage_sub(b.storage, a.storage))
     }
 
     /// Checks a value type names only types that exist.
@@ -95,12 +180,8 @@ impl Types {
         ts.iter().try_for_each(|&t| self.check(t))
     }
 
-    fn same(&self, x: u32, y: u32) -> bool {
-        self.canon.get(x as usize) == self.canon.get(y as usize)
-    }
-
     fn sub(&self, a: ValType, b: ValType) -> bool {
-        val_sub(a, b, &|x, y| self.same(x, y))
+        val_sub(a, b, self)
     }
 
     fn subs(&self, a: &[ValType], b: &[ValType]) -> bool {
@@ -120,7 +201,7 @@ fn type_index(t: ValType) -> Option<u32> {
 }
 
 pub fn validate(m: &Module) -> Result<()> {
-    let tys = Types::new(&m.types)?;
+    let tys = Types::new(m)?;
     // Function, table, memory and global types in index order.
     let mut funcs: Vec<u32> = Vec::new();
     let mut tables: Vec<TableType> = Vec::new();
@@ -326,6 +407,47 @@ fn const_expr(
                 }
                 t
             }
+            Instr::StructNew(x) | Instr::StructNewDefault(x) => {
+                let Some(CompType::Struct(fs)) = tys.defs.get(*x as usize).map(|d| &d.comp) else {
+                    return err("type mismatch");
+                };
+                let need: Vec<ValType> = fs.iter().map(|f| f.storage.unpacked()).collect();
+                if matches!(ins, Instr::StructNew(_)) {
+                    const_pop(&mut stack, &need, tys)?;
+                } else if !need.iter().all(|t| t.defaultable()) {
+                    return err("type mismatch");
+                }
+                ValType::non_null(HeapType::Type(*x))
+            }
+            Instr::ArrayNew(x) | Instr::ArrayNewDefault(x) | Instr::ArrayNewFixed(x, _) => {
+                let Some(CompType::Array(f)) = tys.defs.get(*x as usize).map(|d| &d.comp) else {
+                    return err("type mismatch");
+                };
+                let t = f.storage.unpacked();
+                match ins {
+                    Instr::ArrayNew(_) => const_pop(&mut stack, &[t, I32], tys)?,
+                    Instr::ArrayNewDefault(_) if t.defaultable() => const_pop(&mut stack, &[I32], tys)?,
+                    Instr::ArrayNewFixed(_, n) => const_pop(&mut stack, &vec![t; *n as usize], tys)?,
+                    _ => return err("type mismatch"),
+                }
+                ValType::non_null(HeapType::Type(*x))
+            }
+            Instr::RefI31 => {
+                const_pop(&mut stack, &[I32], tys)?;
+                ValType::non_null(HeapType::I31)
+            }
+            Instr::AnyConvertExtern | Instr::ExternConvertAny => {
+                let (from, to) = if matches!(ins, Instr::AnyConvertExtern) {
+                    (HeapType::Extern, HeapType::Any)
+                } else {
+                    (HeapType::Any, HeapType::Extern)
+                };
+                let nullable = match stack.pop() {
+                    Some(t @ Ref(r)) if tys.sub(t, ValType::null_ref(from)) => r.nullable,
+                    _ => return err("type mismatch"),
+                };
+                Ref(RefType { nullable, heap: to })
+            }
             Instr::End => break,
             _ => return err("constant expression required"),
         };
@@ -335,6 +457,17 @@ fn const_expr(
         [t] if tys.sub(*t, ty) => Ok(()),
         _ => err("type mismatch"),
     }
+}
+
+/// Pops `want` (in stack order) off a constant expression's stack.
+fn const_pop(stack: &mut Vec<ValType>, want: &[ValType], tys: &Types) -> Result<()> {
+    for &w in want.iter().rev() {
+        match stack.pop() {
+            Some(t) if tys.sub(t, w) => {}
+            _ => return err("type mismatch"),
+        }
+    }
+    Ok(())
 }
 
 /// The arithmetic constant expressions may use: i32.add, sub, mul and i64.add, sub, mul.
@@ -584,6 +717,62 @@ fn elem(mc: &ModuleCtx, e: u32) -> Result<ValType> {
         .map_or_else(|| err("unknown elem segment"), Ok)
 }
 
+fn struct_fields<'a>(c: &'a FuncCheck, x: u32) -> Result<&'a [FieldType]> {
+    match c.tys.defs.get(x as usize).map(|d| &d.comp) {
+        None => err("unknown type"),
+        Some(CompType::Struct(fs)) => Ok(fs),
+        Some(_) => err("type mismatch"),
+    }
+}
+
+fn array_field(c: &FuncCheck, x: u32) -> Result<FieldType> {
+    match c.tys.defs.get(x as usize).map(|d| &d.comp) {
+        None => err("unknown type"),
+        Some(CompType::Array(f)) => Ok(*f),
+        Some(_) => err("type mismatch"),
+    }
+}
+
+fn mutable(f: FieldType) -> Result<FieldType> {
+    if f.mutable {
+        Ok(f)
+    } else {
+        err("immutable field")
+    }
+}
+
+/// `array.new_data` and `array.init_data` copy bytes: numbers and vectors only.
+fn numeric(f: FieldType) -> Result<FieldType> {
+    if f.storage.unpacked().is_ref() {
+        err("array type is not numeric or vector")
+    } else {
+        Ok(f)
+    }
+}
+
+/// The checks `.get_s`/`.get_u` (packed only) and `.get` (not packed) share.
+fn packed_ok(f: FieldType, signed: Option<bool>) -> Result<()> {
+    if f.storage.is_packed() != signed.is_some() {
+        return err("type mismatch");
+    }
+    Ok(())
+}
+
+fn ref_to(x: u32, nullable: bool) -> ValType {
+    ValType::Ref(RefType {
+        nullable,
+        heap: HeapType::Type(x),
+    })
+}
+
+fn elem_into(c: &FuncCheck, mc: &ModuleCtx, e: u32, f: FieldType) -> Result<()> {
+    let et = elem(mc, e)?;
+    if !c.tys.sub(et, f.storage.unpacked()) {
+        return err("type mismatch");
+    }
+    Ok(())
+}
+
 fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
     use Instr::*;
     use ValType::I32;
@@ -738,6 +927,177 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
                 }
                 c.set_unreachable();
             }
+        }
+        RefEq => {
+            let eq = ValType::null_ref(HeapType::Eq);
+            c.pop_expect(eq)?;
+            c.pop_expect(eq)?;
+            c.push(Some(I32));
+        }
+        StructNew(x) => {
+            let ts: Vec<ValType> = struct_fields(c, *x)?.iter().map(|f| f.storage.unpacked()).collect();
+            c.pop_all(&ts)?;
+            c.push(Some(ref_to(*x, false)));
+        }
+        StructNewDefault(x) => {
+            if !struct_fields(c, *x)?.iter().all(|f| f.storage.unpacked().defaultable()) {
+                return err("type mismatch");
+            }
+            c.push(Some(ref_to(*x, false)));
+        }
+        StructGet(x, i, signed) => {
+            let Some(&f) = struct_fields(c, *x)?.get(*i as usize) else {
+                return err("unknown field");
+            };
+            packed_ok(f, *signed)?;
+            c.pop_expect(ref_to(*x, true))?;
+            c.push(Some(f.storage.unpacked()));
+        }
+        StructSet(x, i) => {
+            let Some(&f) = struct_fields(c, *x)?.get(*i as usize) else {
+                return err("unknown field");
+            };
+            mutable(f)?;
+            c.pop_expect(f.storage.unpacked())?;
+            c.pop_expect(ref_to(*x, true))?;
+        }
+        ArrayNew(x) => {
+            let f = array_field(c, *x)?;
+            c.pop_all(&[f.storage.unpacked(), I32])?;
+            c.push(Some(ref_to(*x, false)));
+        }
+        ArrayNewDefault(x) => {
+            if !array_field(c, *x)?.storage.unpacked().defaultable() {
+                return err("type mismatch");
+            }
+            c.pop_expect(I32)?;
+            c.push(Some(ref_to(*x, false)));
+        }
+        ArrayNewFixed(x, n) => {
+            let t = array_field(c, *x)?.storage.unpacked();
+            for _ in 0..*n {
+                c.pop_expect(t)?;
+            }
+            c.push(Some(ref_to(*x, false)));
+        }
+        ArrayNewData(x, d) => {
+            numeric(array_field(c, *x)?)?;
+            data(mc, *d)?;
+            c.pop_all(&[I32, I32])?;
+            c.push(Some(ref_to(*x, false)));
+        }
+        ArrayNewElem(x, e) => {
+            let f = array_field(c, *x)?;
+            elem_into(c, mc, *e, f)?;
+            c.pop_all(&[I32, I32])?;
+            c.push(Some(ref_to(*x, false)));
+        }
+        ArrayGet(x, signed) => {
+            let f = array_field(c, *x)?;
+            packed_ok(f, *signed)?;
+            c.pop_all(&[ref_to(*x, true), I32])?;
+            c.push(Some(f.storage.unpacked()));
+        }
+        ArraySet(x) => {
+            let f = mutable(array_field(c, *x)?)?;
+            c.pop_all(&[ref_to(*x, true), I32, f.storage.unpacked()])?;
+        }
+        ArrayLen => {
+            c.pop_expect(ValType::null_ref(HeapType::Array))?;
+            c.push(Some(I32));
+        }
+        ArrayFill(x) => {
+            let f = mutable(array_field(c, *x)?)?;
+            c.pop_all(&[ref_to(*x, true), I32, f.storage.unpacked(), I32])?;
+        }
+        ArrayCopy(x, y) => {
+            let fx = mutable(array_field(c, *x)?)?;
+            let fy = array_field(c, *y)?;
+            let ok = match (fy.storage, fx.storage) {
+                (Storage::Val(a), Storage::Val(b)) => c.tys.sub(a, b),
+                (a, b) => a == b,
+            };
+            if !ok {
+                return err("type mismatch");
+            }
+            c.pop_all(&[ref_to(*x, true), I32, ref_to(*y, true), I32, I32])?;
+        }
+        ArrayInitData(x, d) => {
+            numeric(mutable(array_field(c, *x)?)?)?;
+            data(mc, *d)?;
+            c.pop_all(&[ref_to(*x, true), I32, I32, I32])?;
+        }
+        ArrayInitElem(x, e) => {
+            let f = mutable(array_field(c, *x)?)?;
+            elem_into(c, mc, *e, f)?;
+            c.pop_all(&[ref_to(*x, true), I32, I32, I32])?;
+        }
+        RefTest(rt) | RefCast(rt) => {
+            c.tys.check(ValType::Ref(*rt))?;
+            let top = rt.heap.top_in(c.tys);
+            if let Some(r) = c.pop_ref()? {
+                if r.heap.top_in(c.tys) != top {
+                    return err("type mismatch");
+                }
+            }
+            c.push(Some(if matches!(ins, RefTest(_)) {
+                I32
+            } else {
+                ValType::Ref(*rt)
+            }));
+        }
+        BrOnCast(l, from, to) | BrOnCastFail(l, from, to) => {
+            c.tys.check(ValType::Ref(*from))?;
+            c.tys.check(ValType::Ref(*to))?;
+            if !c.tys.sub(ValType::Ref(*to), ValType::Ref(*from)) {
+                return err("type mismatch");
+            }
+            // What is left when the cast fails: `from` minus `to`.
+            let rest = RefType {
+                nullable: from.nullable && !to.nullable,
+                heap: from.heap,
+            };
+            let (taken, kept) = if matches!(ins, BrOnCast(..)) {
+                (*to, rest)
+            } else {
+                (rest, *to)
+            };
+            let mut t = c.label_types(*l)?;
+            let Some(last) = t.pop() else {
+                return err("type mismatch");
+            };
+            if !c.tys.sub(ValType::Ref(taken), last) {
+                return err("type mismatch");
+            }
+            c.pop_expect(ValType::Ref(*from))?;
+            c.pop_all(&t)?;
+            c.push_all(&t);
+            c.push(Some(ValType::Ref(kept)));
+        }
+        AnyConvertExtern | ExternConvertAny => {
+            let (from, to) = if matches!(ins, AnyConvertExtern) {
+                (HeapType::Extern, HeapType::Any)
+            } else {
+                (HeapType::Any, HeapType::Extern)
+            };
+            let r = c.pop_ref()?;
+            if let Some(r) = r {
+                if !c.tys.sub(ValType::Ref(r), ValType::null_ref(from)) {
+                    return err("type mismatch");
+                }
+            }
+            c.push(Some(ValType::Ref(RefType {
+                nullable: r.is_none_or(|r| r.nullable),
+                heap: to,
+            })));
+        }
+        RefI31 => {
+            c.pop_expect(I32)?;
+            c.push(Some(ValType::non_null(HeapType::I31)));
+        }
+        I31Get(_) => {
+            c.pop_expect(ValType::null_ref(HeapType::I31))?;
+            c.push(Some(I32));
         }
         RefAsNonNull => match c.pop_ref()? {
             Some(r) => c.push(Some(ValType::non_null(r.heap))),

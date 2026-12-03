@@ -312,7 +312,9 @@ pub fn to_bits(v: Value) -> u64 {
         Value::F32(x) => x as u64,
         Value::F64(x) => x,
         // References: the address plus one, so null is 0.
-        Value::FuncRef(r) | Value::ExternRef(r) | Value::ExnRef(r) => r.map_or(0, |a| a as u64 + 1),
+        Value::FuncRef(r) | Value::ExternRef(r) | Value::ExnRef(r) | Value::AnyRef(r) => {
+            r.map_or(0, |a| a as u64 + 1)
+        }
         Value::V128(_) => unreachable!("a v128 takes a whole slot: write_slot"),
     }
 }
@@ -328,6 +330,7 @@ pub fn from_bits(t: ValType, b: u64) -> Value {
             match r.heap.top() {
                 HeapType::Extern => Value::ExternRef(a),
                 HeapType::Exn => Value::ExnRef(a),
+                HeapType::Any => Value::AnyRef(a),
                 _ => Value::FuncRef(a),
             }
         }
