@@ -327,6 +327,7 @@ enum Kind {
     Table,
     Memory,
     Global,
+    Tag,
 }
 
 struct Ctx {
@@ -336,6 +337,7 @@ struct Ctx {
     tables: Space,
     memories: Space,
     globals: Space,
+    tags: Space,
     elems: Space,
     datas: Space,
 }
@@ -521,6 +523,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
         tables: Space::default(),
         memories: Space::default(),
         globals: Space::default(),
+        tags: Space::default(),
         elems: Space::default(),
         datas: Space::default(),
     };
@@ -535,7 +538,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
     }
 
     // Pass 1: explicit types, and every index space's names, in order.
-    let mut defined = [false; 4]; // a non-import definition of each kind seen
+    let mut defined = [false; 5]; // a non-import definition of each kind seen
     for f in fields {
         let Some(head) = f.head() else {
             return fail("unexpected token", f);
@@ -548,7 +551,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                 return fail(
                     format!(
                         "import after {}",
-                        ["function", "table", "memory", "global"]
+                        ["function", "table", "memory", "global", "tag"]
                             [defined.iter().position(|&d| d).unwrap()]
                     ),
                     f,
@@ -562,6 +565,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                 Kind::Table => (&mut ctx.tables, "table"),
                 Kind::Memory => (&mut ctx.memories, "memory"),
                 Kind::Global => (&mut ctx.globals, "global"),
+                Kind::Tag => (&mut ctx.tags, "tag"),
             };
             space.add(id, f, what).map(|_| ())
         };
@@ -591,6 +595,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                     Some("table") => Kind::Table,
                     Some("memory") => Kind::Memory,
                     Some("global") => Kind::Global,
+                    Some("tag") => Kind::Tag,
                     _ => return fail("unexpected token", desc),
                 };
                 let (did, _) = field_id(&desc.list().unwrap()[1..]);
@@ -599,7 +604,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                     return fail(
                         format!(
                             "import after {}",
-                            ["function", "table", "memory", "global"]
+                            ["function", "table", "memory", "global", "tag"]
                                 [defined.iter().position(|&d| d).unwrap()]
                         ),
                         f,
@@ -611,14 +616,16 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                     Kind::Table => (&mut ctx.tables, "table"),
                     Kind::Memory => (&mut ctx.memories, "memory"),
                     Kind::Global => (&mut ctx.globals, "global"),
+                    Kind::Tag => (&mut ctx.tags, "tag"),
                 };
                 space.add(did, desc, what)?;
             }
-            "func" | "table" | "memory" | "global" => {
+            "func" | "table" | "memory" | "global" | "tag" => {
                 let kind = match head {
                     "func" => Kind::Func,
                     "table" => Kind::Table,
                     "memory" => Kind::Memory,
+                    "tag" => Kind::Tag,
                     _ => Kind::Global,
                 };
                 let (_, import, _) = inline_exports_imports(rest)?;
@@ -824,6 +831,26 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                     m.globals.push(Global { ty, init });
                 }
             }
+            "tag" => {
+                let (exports, import, rest) = inline_exports_imports(rest)?;
+                let my_index = m.tag_count() as u32;
+                for e in exports {
+                    m.exports.push(Export {
+                        name: e,
+                        kind: ExternKind::Tag,
+                        index: my_index,
+                    });
+                }
+                let t = tag_type(rest, f, &mut ctx)?;
+                match import {
+                    Some((module, name)) => m.imports.push(Import {
+                        module,
+                        name,
+                        desc: ImportDesc::Tag(t),
+                    }),
+                    None => m.tags.push(t),
+                }
+            }
             "export" => {
                 let [name, desc] = items else {
                     return fail("unexpected token", f);
@@ -837,6 +864,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                     Some("table") => (ExternKind::Table, ctx.tables.resolve(&dl[1], "table")?),
                     Some("memory") => (ExternKind::Memory, ctx.memories.resolve(&dl[1], "memory")?),
                     Some("global") => (ExternKind::Global, ctx.globals.resolve(&dl[1], "global")?),
+                    Some("tag") => (ExternKind::Tag, ctx.tags.resolve(&dl[1], "tag")?),
                     _ => return fail("unexpected token", desc),
                 };
                 m.exports.push(Export { name, kind, index });
@@ -1006,8 +1034,18 @@ fn import_desc(kind: &str, items: &[Sexp], at: &Sexp, ctx: &mut Ctx) -> Result<I
             };
             ImportDesc::Global(global_type(t, &ctx.type_names)?)
         }
+        "tag" => ImportDesc::Tag(tag_type(items, at, ctx)?),
         _ => return fail("unexpected token", at),
     })
+}
+
+/// A tag's type: a typeuse with no results (checked by the validator).
+fn tag_type(items: &[Sexp], at: &Sexp, ctx: &mut Ctx) -> Result<u32> {
+    let (tu, used) = parse_typeuse(items, ctx, true)?;
+    if used != items.len() {
+        return fail("unexpected token", &items[used]);
+    }
+    resolve_typeuse(&tu, &mut ctx.types, at)
 }
 
 /// `(offset instr*)` or a single folded instruction.
@@ -1181,6 +1219,37 @@ impl<'c> Body<'c> {
         Ok((label, ty, i))
     }
 
+    /// A try_table's catch clauses; their labels count from outside it.
+    fn catches(&mut self, items: &[Sexp]) -> Result<(Box<[Catch]>, usize)> {
+        let mut out = Vec::new();
+        for c in items {
+            let Some(head) = c.head() else { break };
+            if !matches!(head, "catch" | "catch_ref" | "catch_all" | "catch_all_ref") {
+                break;
+            }
+            let l = &c.list().unwrap()[1..];
+            let arity = if head.starts_with("catch_all") { 1 } else { 2 };
+            if l.len() != arity {
+                return fail("unexpected token", c);
+            }
+            let label = self.label(&l[arity - 1])?;
+            out.push(match head {
+                "catch_all" => Catch::CatchAll(label),
+                "catch_all_ref" => Catch::CatchAllRef(label),
+                _ => {
+                    let tag = self.ctx.tags.resolve(&l[0], "tag")?;
+                    if head == "catch" {
+                        Catch::Catch(tag, label)
+                    } else {
+                        Catch::CatchRef(tag, label)
+                    }
+                }
+            });
+        }
+        let n = out.len();
+        Ok((out.into(), n))
+    }
+
     /// A flat sequence of instructions (plain and folded mixed).
     fn instrs(&mut self, items: &[Sexp]) -> Result<()> {
         let mut i = 0;
@@ -1199,10 +1268,19 @@ impl<'c> Body<'c> {
             let at = s.offset();
             i += 1;
             match op {
-                "block" | "loop" | "if" => {
+                "block" | "loop" | "if" | "try_table" => {
                     let (label, ty, used) = self.block_header(s, &items[i..])?;
                     i += used;
                     let ins = match op {
+                        "try_table" => {
+                            let (catches, used) = self.catches(&items[i..])?;
+                            i += used;
+                            Instr::TryTable {
+                                ty,
+                                catches,
+                                end: UNLINKED,
+                            }
+                        }
                         "block" => Instr::Block { ty, end: UNLINKED },
                         "loop" => Instr::Loop { ty, end: UNLINKED },
                         _ => Instr::If {
@@ -1271,16 +1349,22 @@ impl<'c> Body<'c> {
         let at = head.offset();
         let rest = &l[1..];
         match op {
-            "block" | "loop" => {
-                let (label, ty, used) = self.block_header(head, rest)?;
-                self.emit(
-                    if op == "block" {
-                        Instr::Block { ty, end: UNLINKED }
-                    } else {
-                        Instr::Loop { ty, end: UNLINKED }
-                    },
-                    at,
-                );
+            "block" | "loop" | "try_table" => {
+                let (label, ty, mut used) = self.block_header(head, rest)?;
+                let ins = match op {
+                    "block" => Instr::Block { ty, end: UNLINKED },
+                    "loop" => Instr::Loop { ty, end: UNLINKED },
+                    _ => {
+                        let (catches, n) = self.catches(&rest[used..])?;
+                        used += n;
+                        Instr::TryTable {
+                            ty,
+                            catches,
+                            end: UNLINKED,
+                        }
+                    }
+                };
+                self.emit(ins, at);
                 self.labels.push(label);
                 self.instrs(&rest[used..])?;
                 self.labels.pop();
@@ -1457,6 +1541,7 @@ impl<'c> Body<'c> {
             "drop" => Some(Instr::Drop),
             "ref.is_null" => Some(Instr::RefIsNull),
             "ref.as_non_null" => Some(Instr::RefAsNonNull),
+            "throw_ref" => Some(Instr::ThrowRef),
             _ => None,
         };
         // Memory instructions take an optional memory index (multiple memories).
@@ -1538,6 +1623,12 @@ impl<'c> Body<'c> {
                 let default = ls.pop().unwrap();
                 self.emit(Instr::BrTable(ls.into_boxed_slice(), default), at);
                 return Ok(n);
+            }
+            "throw" => {
+                need(1)?;
+                let x = self.ctx.tags.resolve(&imm[0], "tag")?;
+                self.emit(Instr::Throw(x), at);
+                return Ok(1);
             }
             "call_ref" | "return_call_ref" => {
                 need(1)?;

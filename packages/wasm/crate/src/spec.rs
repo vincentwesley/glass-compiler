@@ -96,6 +96,7 @@ impl Runner {
             globals: vec![],
             elems: vec![],
             datas: vec![],
+            tags: vec![],
             exports,
         };
         self.registry.insert(name.to_string(), Rc::new(inst));
@@ -212,6 +213,7 @@ impl Runner {
             globals: vec![],
             elems: vec![],
             datas: vec![],
+            tags: vec![],
             exports,
         };
         self.registry.insert("spectest".into(), Rc::new(inst));
@@ -469,6 +471,11 @@ impl Runner {
                     ))
                 }
             }
+            "assert_exception" => match self.action(l.get(1).ok_or("missing action")?)? {
+                Err(t) if t.0 == crate::runtime::UNCAUGHT => Ok(()),
+                Err(t) => Err(format!("expected an exception, got trap \"{}\"", t.0)),
+                Ok(v) => Err(format!("expected an exception, got {}", show(&v))),
+            },
             "assert_trap" | "assert_exhaustion" => {
                 let target = l.get(1).ok_or("missing action")?;
                 let expected = l
@@ -774,5 +781,37 @@ mod tests {
         assert_eq!(res.passed, 14, "{:#?}", res.failures);
         assert_eq!(res.failed, 1);
         assert_eq!(res.failures[0].command, "assert_return_canonical_nan");
+    }
+
+    #[test]
+    fn exceptions_unwind_through_calls() {
+        let src = r#"
+(module
+  (tag $e (param i32))
+  (tag $other)
+  (func $deep (param i32) (if (local.get 0) (then (throw $e (local.get 0)))))
+  (func (export "catch") (param i32) (result i32)
+    (block $h (result i32)
+      (block $o
+        (try_table (catch $other $o) (catch $e $h) (call $deep (local.get 0))))
+      (i32.const -1)))
+  (func (export "rethrow") (result i32)
+    (block $h (result i32)
+      (try_table (catch $e $h)
+        (block $r (result exnref)
+          (try_table (catch_all_ref $r) (throw $e (i32.const 9)))
+          (unreachable))
+        (throw_ref))
+      (i32.const -1)))
+  (func (export "escape") (throw $other))
+)
+(assert_return (invoke "catch" (i32.const 5)) (i32.const 5))
+(assert_return (invoke "catch" (i32.const 0)) (i32.const -1))
+(assert_return (invoke "rethrow") (i32.const 9))
+(assert_exception (invoke "escape"))
+"#;
+        let res = Runner::new().run_script(src);
+        assert_eq!(res.passed, 5, "{:#?}", res.failures);
+        assert_eq!(res.failed, 0);
     }
 }

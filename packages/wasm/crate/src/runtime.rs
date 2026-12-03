@@ -19,6 +19,8 @@ pub const MAX_PAGES: u32 = 65536;
 pub const MAX_FRAMES: usize = 1024;
 /// The most elements a table may grow to (the spec's limit is 2^32 - 1; growing past this fails, as a host may).
 pub const MAX_TABLE: u32 = 10_000_000;
+/// The trap an exception travels as until a `try_table` catches it.
+pub const UNCAUGHT: &str = "uncaught exception";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Trap(pub String);
@@ -177,6 +179,7 @@ pub enum ExternVal {
     Table(u32),
     Memory(u32),
     Global(u32),
+    Tag(u32),
 }
 
 impl ExternVal {
@@ -186,6 +189,7 @@ impl ExternVal {
             ExternVal::Table(_) => ExternKind::Table,
             ExternVal::Memory(_) => ExternKind::Memory,
             ExternVal::Global(_) => ExternKind::Global,
+            ExternVal::Tag(_) => ExternKind::Tag,
         }
     }
 }
@@ -202,7 +206,14 @@ pub struct ModuleInst {
     pub globals: Vec<u32>,
     pub elems: Vec<u32>,
     pub datas: Vec<u32>,
+    pub tags: Vec<u32>,
     pub exports: BTreeMap<String, ExternVal>,
+}
+
+/// A thrown exception: its tag (a store address) and payload.
+pub struct ExnInst {
+    pub tag: u32,
+    pub fields: Vec<Value>,
 }
 
 #[derive(Default)]
@@ -217,6 +228,12 @@ pub struct Store {
     /// Every function type seen, by its canonical key (see [`type_key`]): two
     /// modules' types are the same type exactly when they get the same index.
     pub type_keys: BTreeMap<String, u32>,
+    /// Exception tags, by their (canonical) type: each is a distinct identity.
+    pub tags: Vec<FuncType>,
+    /// Every exception thrown so far (an exnref is an index here).
+    pub exns: Vec<ExnInst>,
+    /// The exception in flight while an "uncaught exception" trap unwinds.
+    pub pending_exn: Option<u32>,
     /// Lines printed by host functions (the spectest `print*` imports, `pane.print`, `c.write`).
     pub output: Vec<String>,
     /// Bytes written after the last newline (`c.write`).
@@ -347,6 +364,7 @@ impl Store {
             globals: Vec::new(),
             elems: Vec::new(),
             datas: Vec::new(),
+            tags: Vec::new(),
             exports: BTreeMap::new(),
         };
         let bad = |what: &str| {
@@ -391,6 +409,12 @@ impl Store {
                     }
                     inst.globals.push(a);
                 }
+                (ImportDesc::Tag(t), ExternVal::Tag(a)) => {
+                    if self.tags[a as usize] != inst.types[*t as usize] {
+                        return bad("tag type");
+                    }
+                    inst.tags.push(a);
+                }
                 _ => return bad("kind"),
             }
         }
@@ -411,6 +435,10 @@ impl Store {
                 self.tables[a as usize].elems.fill(r);
             }
             inst.tables.push(a);
+        }
+        for &t in &m.tags {
+            self.tags.push(inst.types[t as usize].clone());
+            inst.tags.push(self.tags.len() as u32 - 1);
         }
         for l in &m.memories {
             inst.memories
@@ -447,6 +475,7 @@ impl Store {
                 ExternKind::Table => ExternVal::Table(inst.tables[e.index as usize]),
                 ExternKind::Memory => ExternVal::Memory(inst.memories[e.index as usize]),
                 ExternKind::Global => ExternVal::Global(inst.globals[e.index as usize]),
+                ExternKind::Tag => ExternVal::Tag(inst.tags[e.index as usize]),
             };
             inst.exports.insert(e.name.clone(), v);
         }
@@ -750,8 +779,53 @@ impl Thread {
         }
     }
 
-    /// Executes exactly one instruction of the innermost frame.
+    /// Executes exactly one instruction of the innermost frame. A thrown
+    /// exception is caught here: the thread unwinds to the nearest `try_table`
+    /// with a matching catch clause, or, with none in this thread, the
+    /// "uncaught exception" trap goes on to whoever started it.
     pub fn step(&mut self, store: &mut Store) -> Result<(), Trap> {
+        match self.step_one(store) {
+            Err(t) if t.0 == UNCAUGHT && store.pending_exn.is_some() => self.unwind(store, t),
+            r => r,
+        }
+    }
+
+    fn unwind(&mut self, store: &mut Store, trap: Trap) -> Result<(), Trap> {
+        let exn = store.pending_exn.unwrap();
+        let tag = store.exns[exn as usize].tag;
+        while let Some(frame) = self.frames.last() {
+            let (code, module, base) = (frame.code.clone(), frame.module.clone(), frame.label_base);
+            while self.labels.len() > base {
+                let label = self.labels.pop().unwrap();
+                let Instr::TryTable { catches, .. } = &code.body[label.start] else {
+                    continue;
+                };
+                let hit = catches.iter().find(|k| match k.tag() {
+                    Some(x) => module.tags[x as usize] == tag,
+                    None => true,
+                });
+                if let Some(k) = hit {
+                    self.stack.truncate(label.height);
+                    if k.tag().is_some() {
+                        let fields = store.exns[exn as usize].fields.clone();
+                        self.stack.extend(fields);
+                    }
+                    if k.with_ref() {
+                        self.stack.push(Value::ExnRef(Some(exn)));
+                    }
+                    store.pending_exn = None;
+                    // The catch label counts from outside the try_table.
+                    self.branch(k.label());
+                    return Ok(());
+                }
+            }
+            let f = self.frames.pop().unwrap();
+            self.stack.truncate(f.stack_base);
+        }
+        Err(trap)
+    }
+
+    fn step_one(&mut self, store: &mut Store) -> Result<(), Trap> {
         let frame = self.frames.last().unwrap();
         let pc = frame.pc;
         let code = frame.code.clone();
@@ -775,6 +849,32 @@ impl Thread {
                     start: pc,
                 })
             }
+            TryTable { ty, end, .. } => {
+                // Runs as a block; its catch clauses are read when unwinding.
+                let (np, nr) = ty.arity(&module.types);
+                self.labels.push(Label {
+                    arity: nr,
+                    target: *end as usize,
+                    is_loop: false,
+                    height: self.stack.len() - np,
+                    start: pc,
+                })
+            }
+            Throw(x) => {
+                let tag = module.tags[*x as usize];
+                let n = store.tags[tag as usize].params.len();
+                let fields = self.stack.split_off(self.stack.len() - n);
+                store.exns.push(ExnInst { tag, fields });
+                store.pending_exn = Some(store.exns.len() as u32 - 1);
+                return Err(Trap::new(UNCAUGHT));
+            }
+            ThrowRef => match self.pop() {
+                Value::ExnRef(Some(e)) => {
+                    store.pending_exn = Some(e);
+                    return Err(Trap::new(UNCAUGHT));
+                }
+                _ => return Err(Trap::new("null exception reference")),
+            },
             Loop { ty, .. } => {
                 // A branch back to a loop carries its parameters.
                 let (np, _) = ty.arity(&module.types);

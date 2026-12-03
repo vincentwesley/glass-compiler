@@ -4,22 +4,22 @@
   "suites": [
     {
       "name": "Spec testsuite commands, 258 .wast files (WebAssembly 3.0)",
-      "passed": 63685,
-      "failed": 1514,
+      "passed": 64417,
+      "failed": 782,
       "skipped": 0,
       "total": 65199
     },
     {
-      "name": "The same commands with the JIT (x86-64): 5405 functions compiled, 681 left to the interpreter",
-      "passed": 63685,
-      "failed": 1514,
+      "name": "The same commands with the JIT (x86-64): 5617 functions compiled, 773 left to the interpreter",
+      "passed": 64417,
+      "failed": 782,
       "skipped": 0,
       "total": 65199
     }
   ],
   "jit": {
-    "compiled": 5405,
-    "notCompiled": 681
+    "compiled": 5617,
+    "notCompiled": 773
   },
   "files": [
     {
@@ -66,956 +66,27 @@
     },
     {
       "file": "br_if.wast",
-      "passed": 118,
-      "failed": 1,
-      "failures": [
-        {
-          "line": 667,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        }
-      ]
+      "passed": 119,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "br_on_non_null.wast",
-      "passed": 0,
-      "failed": 12,
-      "failures": [
-        {
-          "line": 1,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 49,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 51,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 52,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 53,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 54,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 55,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 57,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 65,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 86,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 87,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 91,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        }
-      ]
+      "passed": 12,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "br_on_null.wast",
-      "passed": 0,
-      "failed": 10,
-      "failures": [
-        {
-          "line": 1,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 32,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 34,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 35,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 36,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 38,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 46,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 65,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 66,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 81,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        }
-      ]
+      "passed": 10,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "br_table.wast",
-      "passed": 24,
-      "failed": 162,
-      "failures": [
-        {
-          "line": 3,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 1068,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1069,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1070,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1071,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1073,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1074,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1075,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1076,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1078,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1079,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1080,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1081,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1082,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1083,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1085,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1086,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1087,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1088,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1089,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1090,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1092,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1093,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1094,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1095,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1096,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1097,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1099,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1100,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1101,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1102,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1103,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1104,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1106,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1107,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1108,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1109,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1110,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1111,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1112,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1113,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1114,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1115,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1117,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1118,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1119,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1120,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1121,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1122,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1123,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1124,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1125,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1126,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1128,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1129,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1130,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1131,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1132,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1133,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1134,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1135,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1137,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1138,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1139,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1140,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1142,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1143,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1144,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1146,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1148,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1149,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1150,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1152,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1153,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1154,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1156,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1158,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1159,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1160,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1161,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1162,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1164,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1165,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1166,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1167,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1168,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1170,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1171,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1172,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1174,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1175,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1176,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1177,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1179,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1180,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1181,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1183,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1184,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1186,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1187,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1188,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1189,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1191,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1193,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1194,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1196,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1198,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1199,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1201,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1203,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1205,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1206,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1207,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1208,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1209,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1210,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1212,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1213,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1214,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1215,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1216,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1217,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1219,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1220,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1221,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1222,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1223,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1224,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1226,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1227,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1228,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1229,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1230,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1231,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1233,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1234,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1235,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1236,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1237,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1238,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1240,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1241,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1242,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1243,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1244,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1245,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1247,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1249,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1250,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1251,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1253,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1254,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1255,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1256,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1257,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1258,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1259,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1260,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1261,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1262,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1263,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 1264,
-          "command": "assert_return",
-          "message": "no module defined"
-        }
-      ]
+      "passed": 186,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "call.wast",
@@ -1031,185 +102,9 @@
     },
     {
       "file": "call_ref.wast",
-      "passed": 0,
-      "failed": 35,
-      "failures": [
-        {
-          "line": 1,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 94,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 95,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 97,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 99,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 100,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 101,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 102,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 103,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 104,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 105,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 106,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 111,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 112,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 113,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 114,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 115,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 117,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 118,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 119,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 120,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 121,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 122,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 123,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 124,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 129,
-          "command": "module",
-          "message": "malformed: unknown operator"
-        },
-        {
-          "line": 136,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 138,
-          "command": "module",
-          "message": "malformed: unknown operator"
-        },
-        {
-          "line": 149,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 151,
-          "command": "module",
-          "message": "malformed: unknown operator"
-        },
-        {
-          "line": 165,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 167,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 183,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 200,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 210,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        }
-      ]
+      "passed": 35,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "comments.wast",
@@ -1243,100 +138,9 @@
     },
     {
       "file": "elem.wast",
-      "passed": 133,
-      "failed": 18,
-      "failures": [
-        {
-          "line": 87,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 315,
-          "command": "module",
-          "message": "malformed: unknown operator"
-        },
-        {
-          "line": 448,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 453,
-          "command": "module",
-          "message": "malformed: malformed reference type"
-        },
-        {
-          "line": 465,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 470,
-          "command": "module",
-          "message": "malformed: malformed reference type"
-        },
-        {
-          "line": 482,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 487,
-          "command": "module",
-          "message": "malformed: malformed reference type"
-        },
-        {
-          "line": 499,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 504,
-          "command": "module",
-          "message": "malformed: malformed reference type"
-        },
-        {
-          "line": 516,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 524,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: malformed reference type"
-        },
-        {
-          "line": 539,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 544,
-          "command": "module",
-          "message": "malformed: malformed reference type"
-        },
-        {
-          "line": 556,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 561,
-          "command": "module",
-          "message": "malformed: malformed reference type"
-        },
-        {
-          "line": 573,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 578,
-          "command": "module",
-          "message": "malformed: malformed reference type"
-        }
-      ]
+      "passed": 151,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "endianness.wast",
@@ -1346,15 +150,9 @@
     },
     {
       "file": "exports.wast",
-      "passed": 96,
-      "failed": 1,
-      "failures": [
-        {
-          "line": 70,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        }
-      ]
+      "passed": 97,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "f32.wast",
@@ -1430,15 +228,9 @@
     },
     {
       "file": "func.wast",
-      "passed": 174,
-      "failed": 1,
-      "failures": [
-        {
-          "line": 659,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        }
-      ]
+      "passed": 175,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "func_ptrs.wast",
@@ -1448,45 +240,9 @@
     },
     {
       "file": "global.wast",
-      "passed": 117,
-      "failed": 7,
-      "failures": [
-        {
-          "line": 634,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 659,
-          "command": "assert_return",
-          "message": "unknown export \"get-elem\""
-        },
-        {
-          "line": 660,
-          "command": "assert_return",
-          "message": "unknown export \"get-elem\""
-        },
-        {
-          "line": 661,
-          "command": "assert_return",
-          "message": "unknown export \"get-elem\""
-        },
-        {
-          "line": 663,
-          "command": "assert_return",
-          "message": "unknown export \"get-data\""
-        },
-        {
-          "line": 664,
-          "command": "assert_return",
-          "message": "unknown export \"get-data\""
-        },
-        {
-          "line": 674,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        }
-      ]
+      "passed": 124,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "i32.wast",
@@ -1514,110 +270,9 @@
     },
     {
       "file": "imports.wast",
-      "passed": 198,
-      "failed": 20,
-      "failures": [
-        {
-          "line": 3,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 19,
-          "command": "register",
-          "message": "no module defined"
-        },
-        {
-          "line": 35,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 97,
-          "command": "assert_return",
-          "message": "unknown export \"print32\""
-        },
-        {
-          "line": 98,
-          "command": "assert_return",
-          "message": "unknown export \"print64\""
-        },
-        {
-          "line": 128,
-          "command": "module",
-          "message": "unlinkable: unknown import test.func"
-        },
-        {
-          "line": 129,
-          "command": "module",
-          "message": "unlinkable: unknown import test.func-i32"
-        },
-        {
-          "line": 130,
-          "command": "module",
-          "message": "unlinkable: unknown import test.func-f32"
-        },
-        {
-          "line": 131,
-          "command": "module",
-          "message": "unlinkable: unknown import test.func->i32"
-        },
-        {
-          "line": 132,
-          "command": "module",
-          "message": "unlinkable: unknown import test.func->f32"
-        },
-        {
-          "line": 133,
-          "command": "module",
-          "message": "unlinkable: unknown import test.func-i32->i32"
-        },
-        {
-          "line": 134,
-          "command": "module",
-          "message": "unlinkable: unknown import test.func-i64->i64"
-        },
-        {
-          "line": 239,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 243,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 247,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 251,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 255,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 291,
-          "command": "module",
-          "message": "unlinkable: unknown import test.global-i32"
-        },
-        {
-          "line": 292,
-          "command": "module",
-          "message": "unlinkable: unknown import test.global-f32"
-        },
-        {
-          "line": 293,
-          "command": "module",
-          "message": "unlinkable: unknown import test.global-mut-i64"
-        }
-      ]
+      "passed": 218,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "inline-module.wast",
@@ -1627,125 +282,9 @@
     },
     {
       "file": "instance.wast",
-      "passed": 0,
-      "failed": 23,
-      "failures": [
-        {
-          "line": 3,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 10,
-          "command": "module",
-          "message": "unknown module definition $M"
-        },
-        {
-          "line": 11,
-          "command": "module",
-          "message": "unknown module definition $M"
-        },
-        {
-          "line": 12,
-          "command": "register",
-          "message": "unknown module $I1"
-        },
-        {
-          "line": 13,
-          "command": "register",
-          "message": "unknown module $I2"
-        },
-        {
-          "line": 15,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 54,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 55,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 56,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 57,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 62,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 101,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 102,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 103,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 104,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 109,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 125,
-          "command": "module",
-          "message": "unknown module definition $N"
-        },
-        {
-          "line": 126,
-          "command": "register",
-          "message": "unknown module $I"
-        },
-        {
-          "line": 128,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 167,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 168,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 169,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 170,
-          "command": "assert_return",
-          "message": "no module defined"
-        }
-      ]
+      "passed": 23,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "int_exprs.wast",
@@ -1773,195 +312,9 @@
     },
     {
       "file": "linking.wast",
-      "passed": 126,
-      "failed": 37,
-      "failures": [
-        {
-          "line": 96,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 110,
-          "command": "register",
-          "message": "unknown module $Mref_ex"
-        },
-        {
-          "line": 112,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 132,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 137,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 141,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 145,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 150,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 154,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 158,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 163,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 167,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 171,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 175,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 181,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 185,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 189,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 193,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 198,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 202,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 206,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 210,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 215,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 219,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 223,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 227,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 232,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 236,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 240,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 244,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 426,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 432,
-          "command": "register",
-          "message": "unknown module $Mtable_ex"
-        },
-        {
-          "line": 434,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 441,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 445,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 450,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 454,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        }
-      ]
+      "passed": 163,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "load.wast",
@@ -1977,60 +330,9 @@
     },
     {
       "file": "local_init.wast",
-      "passed": 0,
-      "failed": 10,
-      "failures": [
-        {
-          "line": 3,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 21,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 22,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 23,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 25,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 29,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 39,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 52,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 66,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 74,
-          "command": "assert_return",
-          "message": "no module defined"
-        }
-      ]
+      "passed": 10,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "local_set.wast",
@@ -2040,15 +342,9 @@
     },
     {
       "file": "local_tee.wast",
-      "passed": 97,
-      "failed": 1,
-      "failures": [
-        {
-          "line": 612,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        }
-      ]
+      "passed": 98,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "loop.wast",
@@ -2106,117 +402,15 @@
     },
     {
       "file": "ref.wast",
-      "passed": 0,
-      "failed": 13,
-      "failures": [
-        {
-          "line": 3,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 27,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 31,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 36,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 41,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 46,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 51,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 55,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 59,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 64,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 68,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 72,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 77,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        }
-      ]
+      "passed": 13,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "ref_as_non_null.wast",
-      "passed": 0,
-      "failed": 7,
-      "failures": [
-        {
-          "line": 1,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 25,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 27,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 28,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 29,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 31,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 41,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        }
-      ]
+      "passed": 7,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "ref_func.wast",
@@ -2226,287 +420,15 @@
     },
     {
       "file": "ref_is_null.wast",
-      "passed": 2,
-      "failed": 20,
-      "failures": [
-        {
-          "line": 1,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 44,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 45,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 46,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 48,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 50,
-          "command": "invoke",
-          "message": "no module defined"
-        },
-        {
-          "line": 52,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 53,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 54,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 56,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 57,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 58,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 60,
-          "command": "invoke",
-          "message": "no module defined"
-        },
-        {
-          "line": 62,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 63,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 64,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 66,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 67,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 68,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 71,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        }
-      ]
+      "passed": 22,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "ref_null.wast",
-      "passed": 0,
-      "failed": 34,
-      "failures": [
-        {
-          "line": 1,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 16,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 17,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 18,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 19,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 20,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 23,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 55,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 56,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 57,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 58,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 59,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 60,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 61,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 62,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 63,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 64,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 65,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 66,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 67,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 68,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 69,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 70,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 71,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 72,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 73,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 74,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 75,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 76,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 77,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 78,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 79,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 80,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 81,
-          "command": "assert_return",
-          "message": "no module defined"
-        }
-      ]
+      "passed": 34,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "return.wast",
@@ -2528,902 +450,15 @@
     },
     {
       "file": "return_call_ref.wast",
-      "passed": 0,
-      "failed": 51,
-      "failures": [
-        {
-          "line": 3,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 168,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 169,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 170,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 171,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 173,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 174,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 175,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 176,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 178,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 179,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 180,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 181,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 183,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 185,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 186,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 187,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 188,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 193,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 194,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 195,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 197,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 198,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 199,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 200,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 201,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 202,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 203,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 204,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 205,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 206,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 207,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 208,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 213,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 231,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 242,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 253,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 264,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 275,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 286,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 299,
-          "command": "module",
-          "message": "malformed: unknown operator"
-        },
-        {
-          "line": 306,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 308,
-          "command": "module",
-          "message": "malformed: unknown operator"
-        },
-        {
-          "line": 319,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 321,
-          "command": "module",
-          "message": "malformed: unknown operator"
-        },
-        {
-          "line": 334,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 336,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 352,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 368,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 378,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 388,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        }
-      ]
+      "passed": 51,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "select.wast",
-      "passed": 31,
-      "failed": 126,
-      "failures": [
-        {
-          "line": 1,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 219,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 220,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 221,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 222,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 224,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 225,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 226,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 227,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 229,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 230,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 231,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 232,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 233,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 234,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 235,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 236,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 238,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 239,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 240,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 241,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 242,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 243,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 244,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 245,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 247,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 248,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 249,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 250,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 251,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 252,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 254,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 255,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 256,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 257,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 258,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 259,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 261,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 262,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 263,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 264,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 265,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 266,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 267,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 268,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 270,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 271,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 272,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 273,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 274,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 275,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 276,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 277,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 279,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 280,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 282,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 283,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 284,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 285,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 287,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 288,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 289,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 290,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 291,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 292,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 294,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 295,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 296,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 297,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 298,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 299,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 301,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 302,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 303,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 304,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 305,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 306,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 308,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 309,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 310,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 311,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 313,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 314,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 315,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 316,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 318,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 319,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 320,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 321,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 322,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 323,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 325,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 326,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 327,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 328,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 330,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 331,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 333,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 334,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 335,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 336,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 337,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 338,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 339,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 340,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 341,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 342,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 343,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 344,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 345,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 346,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 347,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 348,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 350,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 351,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 352,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 353,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 354,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 355,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 356,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 357,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 358,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 359,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 360,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 361,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 383,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        }
-      ]
+      "passed": 157,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "skip-stack-guard-page.wast",
@@ -3457,125 +492,9 @@
     },
     {
       "file": "table.wast",
-      "passed": 23,
-      "failed": 23,
-      "failures": [
-        {
-          "line": 12,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 13,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 14,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 19,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 20,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 21,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 54,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 58,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 62,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 66,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 70,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 74,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 78,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 86,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 93,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 112,
-          "command": "assert_return",
-          "message": "unknown export \"get1\""
-        },
-        {
-          "line": 113,
-          "command": "assert_return",
-          "message": "unknown export \"get2\""
-        },
-        {
-          "line": 114,
-          "command": "assert_return",
-          "message": "unknown export \"get3\""
-        },
-        {
-          "line": 115,
-          "command": "assert_return",
-          "message": "unknown export \"get4\""
-        },
-        {
-          "line": 116,
-          "command": "assert_return",
-          "message": "unknown export \"get5\""
-        },
-        {
-          "line": 119,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 127,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 135,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        }
-      ]
+      "passed": 46,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "table_get.wast",
@@ -3632,41 +551,16 @@
     },
     {
       "file": "type-equivalence.wast",
-      "passed": 11,
-      "failed": 21,
+      "passed": 20,
+      "failed": 12,
       "failures": [
-        {
-          "line": 5,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 16,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
         {
           "line": 30,
           "command": "module",
           "message": "malformed: unexpected token"
         },
         {
-          "line": 38,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
           "line": 49,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 76,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 107,
           "command": "module",
           "message": "malformed: unexpected token"
         },
@@ -3677,26 +571,6 @@
         },
         {
           "line": 161,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 195,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 200,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 208,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 218,
           "command": "module",
           "message": "malformed: unexpected token"
         },
@@ -3744,18 +618,13 @@
     },
     {
       "file": "type-rec.wast",
-      "passed": 0,
-      "failed": 27,
+      "passed": 1,
+      "failed": 26,
       "failures": [
         {
           "line": 3,
           "command": "module",
           "message": "malformed: unexpected token"
-        },
-        {
-          "line": 21,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
         },
         {
           "line": 28,
@@ -3898,87 +767,15 @@
     },
     {
       "file": "unreached-invalid.wast",
-      "passed": 118,
-      "failed": 3,
-      "failures": [
-        {
-          "line": 697,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 763,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 773,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        }
-      ]
+      "passed": 121,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "unreached-valid.wast",
-      "passed": 2,
-      "failed": 11,
-      "failures": [
-        {
-          "line": 1,
-          "command": "module",
-          "message": "malformed: unknown operator"
-        },
-        {
-          "line": 48,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 49,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 50,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 51,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 53,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 54,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 55,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 56,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 58,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 82,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        }
-      ]
+      "passed": 13,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "unwind.wast",
@@ -4036,15 +833,9 @@
     },
     {
       "file": "bulk-memory/table-sub.wast",
-      "passed": 2,
-      "failed": 1,
-      "failures": [
-        {
-          "line": 1,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        }
-      ]
+      "passed": 3,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "bulk-memory/table_copy.wast",
@@ -4066,43 +857,13 @@
     },
     {
       "file": "exceptions/tag.wast",
-      "passed": 0,
-      "failed": 10,
+      "passed": 7,
+      "failed": 3,
       "failures": [
-        {
-          "line": 3,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 11,
-          "command": "register",
-          "message": "no module defined"
-        },
-        {
-          "line": 13,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 18,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 22,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
         {
           "line": 30,
           "command": "module",
           "message": "malformed: unexpected token"
-        },
-        {
-          "line": 38,
-          "command": "register",
-          "message": "no module defined"
         },
         {
           "line": 40,
@@ -4113,474 +874,26 @@
           "line": 48,
           "command": "assert_unlinkable",
           "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 59,
-          "command": "assert_unlinkable",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
         }
       ]
     },
     {
       "file": "exceptions/throw.wast",
-      "passed": 0,
-      "failed": 13,
-      "failures": [
-        {
-          "line": 3,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 38,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 39,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 40,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 42,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 43,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 44,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 46,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 47,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 49,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 51,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 52,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 54,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        }
-      ]
+      "passed": 13,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "exceptions/throw_ref.wast",
-      "passed": 0,
-      "failed": 15,
-      "failures": [
-        {
-          "line": 3,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 99,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 101,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 102,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 104,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 106,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 107,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 108,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 109,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 110,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 112,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 113,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 115,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 117,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 118,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        }
-      ]
+      "passed": 15,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "exceptions/try_table.wast",
-      "passed": 2,
-      "failed": 60,
-      "failures": [
-        {
-          "line": 3,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 8,
-          "command": "register",
-          "message": "no module defined"
-        },
-        {
-          "line": 10,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 258,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 259,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 261,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 263,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 264,
-          "command": "assert_trap",
-          "message": "no module defined"
-        },
-        {
-          "line": 266,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 267,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 268,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 270,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 271,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 272,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 274,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 275,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 276,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 278,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 279,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 281,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 282,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 283,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 285,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 286,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 288,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 289,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 290,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 292,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 293,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 295,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 296,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 297,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 299,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 300,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 302,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 304,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 305,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 307,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 308,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 310,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 311,
-          "command": "assert_exception",
-          "message": "unknown command assert_exception"
-        },
-        {
-          "line": 313,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 315,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 337,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 349,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 359,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 363,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 368,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 372,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 376,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unknown operator"
-        },
-        {
-          "line": 380,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 384,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 393,
-          "command": "module",
-          "message": "malformed: unexpected token"
-        },
-        {
-          "line": 437,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 438,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 439,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 440,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 441,
-          "command": "assert_return",
-          "message": "no module defined"
-        },
-        {
-          "line": 443,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        },
-        {
-          "line": 456,
-          "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
-        }
-      ]
+      "passed": 62,
+      "failed": 0,
+      "failures": []
     },
     {
       "file": "gc/array.wast",
@@ -5940,17 +2253,17 @@
         {
           "line": 252,
           "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
+          "message": "rejected at the wrong stage: malformed: unknown operator"
         },
         {
           "line": 260,
           "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
+          "message": "rejected at the wrong stage: malformed: unknown operator"
         },
         {
           "line": 271,
           "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
+          "message": "rejected at the wrong stage: malformed: unknown operator"
         }
       ]
     },
@@ -6132,17 +2445,17 @@
         {
           "line": 267,
           "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
+          "message": "rejected at the wrong stage: malformed: unknown operator"
         },
         {
           "line": 275,
           "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
+          "message": "rejected at the wrong stage: malformed: unknown operator"
         },
         {
           "line": 286,
           "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
+          "message": "rejected at the wrong stage: malformed: unknown operator"
         }
       ]
     },
@@ -6251,7 +2564,7 @@
         {
           "line": 1,
           "command": "module",
-          "message": "malformed: unexpected token"
+          "message": "malformed: unknown operator"
         },
         {
           "line": 33,
@@ -6366,7 +2679,7 @@
         {
           "line": 61,
           "command": "module",
-          "message": "malformed: unexpected token"
+          "message": "malformed: unknown operator"
         },
         {
           "line": 96,
@@ -6461,7 +2774,7 @@
         {
           "line": 128,
           "command": "module",
-          "message": "malformed: unexpected token"
+          "message": "malformed: unknown operator"
         },
         {
           "line": 136,
@@ -6481,7 +2794,7 @@
         {
           "line": 140,
           "command": "module",
-          "message": "malformed: unexpected token"
+          "message": "malformed: unknown operator"
         },
         {
           "line": 148,
@@ -6491,7 +2804,7 @@
         {
           "line": 150,
           "command": "module",
-          "message": "malformed: unexpected token"
+          "message": "malformed: unknown operator"
         },
         {
           "line": 164,
@@ -6511,7 +2824,7 @@
         {
           "line": 168,
           "command": "module",
-          "message": "malformed: unexpected token"
+          "message": "malformed: unknown operator"
         },
         {
           "line": 203,
@@ -7260,32 +3573,32 @@
         {
           "line": 121,
           "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
+          "message": "rejected at the wrong stage: malformed: unknown operator"
         },
         {
           "line": 129,
           "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
+          "message": "rejected at the wrong stage: malformed: unknown operator"
         },
         {
           "line": 137,
           "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
+          "message": "rejected at the wrong stage: malformed: unknown operator"
         },
         {
           "line": 145,
           "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
+          "message": "rejected at the wrong stage: malformed: unknown operator"
         },
         {
           "line": 153,
           "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
+          "message": "rejected at the wrong stage: malformed: unknown operator"
         },
         {
           "line": 161,
           "command": "assert_invalid",
-          "message": "rejected at the wrong stage: malformed: unexpected token"
+          "message": "rejected at the wrong stage: malformed: unknown operator"
         }
       ]
     },

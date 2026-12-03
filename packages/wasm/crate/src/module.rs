@@ -461,6 +461,17 @@ pub enum Instr {
         ty: BlockType,
         end: u32,
     },
+    /// Exception handling (WebAssembly 3.0): a block whose catch clauses
+    /// handle exceptions thrown inside it, by branching to their label.
+    TryTable {
+        ty: BlockType,
+        catches: Box<[Catch]>,
+        end: u32,
+    },
+    /// Throws a new exception of tag x, its payload taken from the stack.
+    Throw(u32),
+    /// Throws again the exception an `exnref` on the stack refers to.
+    ThrowRef,
     Loop {
         ty: BlockType,
         end: u32,
@@ -556,6 +567,40 @@ pub enum ImportDesc {
     Table(TableType),
     Memory(Limits),
     Global(GlobalType),
+    /// An exception tag, by its type index.
+    Tag(u32),
+}
+
+/// A `try_table` catch clause: which exceptions it takes and the label it
+/// branches to (with the payload, and for the `_ref` forms the exception).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Catch {
+    Catch(u32, u32),
+    CatchRef(u32, u32),
+    CatchAll(u32),
+    CatchAllRef(u32),
+}
+
+impl Catch {
+    pub fn label(self) -> u32 {
+        match self {
+            Catch::Catch(_, l)
+            | Catch::CatchRef(_, l)
+            | Catch::CatchAll(l)
+            | Catch::CatchAllRef(l) => l,
+        }
+    }
+
+    pub fn tag(self) -> Option<u32> {
+        match self {
+            Catch::Catch(t, _) | Catch::CatchRef(t, _) => Some(t),
+            _ => None,
+        }
+    }
+
+    pub fn with_ref(self) -> bool {
+        matches!(self, Catch::CatchRef(..) | Catch::CatchAllRef(_))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -571,6 +616,7 @@ pub enum ExternKind {
     Table,
     Memory,
     Global,
+    Tag,
 }
 
 impl ExternKind {
@@ -580,6 +626,7 @@ impl ExternKind {
             ExternKind::Table => "table",
             ExternKind::Memory => "memory",
             ExternKind::Global => "global",
+            ExternKind::Tag => "tag",
         }
     }
 }
@@ -642,6 +689,8 @@ pub struct Module {
     /// Each defined table's initial value, a constant expression (WebAssembly
     /// 3.0), or `None` for null. Parallel to `tables`.
     pub table_inits: Vec<Option<Vec<Instr>>>,
+    /// Exception tags defined here, by type index (their payload is its params).
+    pub tags: Vec<u32>,
     pub memories: Vec<Limits>,
     pub globals: Vec<Global>,
     pub exports: Vec<Export>,
@@ -666,6 +715,7 @@ impl Module {
                         | (ImportDesc::Table(_), ExternKind::Table)
                         | (ImportDesc::Memory(_), ExternKind::Memory)
                         | (ImportDesc::Global(_), ExternKind::Global)
+                        | (ImportDesc::Tag(_), ExternKind::Tag)
                 )
             })
             .count()
@@ -729,6 +779,10 @@ impl Module {
     pub fn global_count(&self) -> usize {
         self.imported(ExternKind::Global) + self.globals.len()
     }
+
+    pub fn tag_count(&self) -> usize {
+        self.imported(ExternKind::Tag) + self.tags.len()
+    }
 }
 
 /// Fills in the `end`/`else_` indices of structured instructions. Returns an
@@ -743,7 +797,10 @@ pub fn link_blocks(body: &mut [Instr]) -> Result<(), &'static str> {
             return Err("instructions after the function's end");
         }
         match body[i] {
-            Instr::Block { .. } | Instr::Loop { .. } | Instr::If { .. } => open.push(i),
+            Instr::Block { .. }
+            | Instr::Loop { .. }
+            | Instr::If { .. }
+            | Instr::TryTable { .. } => open.push(i),
             Instr::Else { .. } => {
                 let Some(&start) = open.last() else {
                     return Err("else without if");
@@ -758,7 +815,9 @@ pub fn link_blocks(body: &mut [Instr]) -> Result<(), &'static str> {
                 Some(start) => {
                     let end = i as u32;
                     match &mut body[start] {
-                        Instr::Block { end: e, .. } | Instr::Loop { end: e, .. } => *e = end,
+                        Instr::Block { end: e, .. }
+                        | Instr::Loop { end: e, .. }
+                        | Instr::TryTable { end: e, .. } => *e = end,
                         Instr::If { else_, end: e, .. } => {
                             *e = end;
                             if *else_ == u32::MAX {

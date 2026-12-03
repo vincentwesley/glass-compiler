@@ -135,7 +135,7 @@ impl<'a> Reader<'a> {
 
     fn valtype(&mut self) -> Result<ValType> {
         match self.peek()? {
-            0x7f | 0x7e | 0x7d | 0x7c | 0x7b => Ok(match self.byte()? {
+            0x7b..=0x7f => Ok(match self.byte()? {
                 0x7f => ValType::I32,
                 0x7e => ValType::I64,
                 0x7d => ValType::F32,
@@ -214,6 +214,14 @@ impl<'a> Reader<'a> {
         })
     }
 
+    /// A tag: an attribute byte (0, an exception) and its type index.
+    fn tag_type(&mut self) -> Result<u32> {
+        if self.byte()? != 0 {
+            return self.err("malformed tag attribute");
+        }
+        self.u32()
+    }
+
     fn global_type(&mut self) -> Result<GlobalType> {
         let ty = self.valtype()?;
         let mutable = match self.byte()? {
@@ -248,7 +256,7 @@ impl<'a> Reader<'a> {
                 self.pos += 1;
                 Ok(BlockType::Empty)
             }
-            0x7f | 0x7e | 0x7d | 0x7c | 0x7b => Ok(BlockType::Value(self.valtype()?)),
+            0x7b..=0x7f => Ok(BlockType::Value(self.valtype()?)),
             b if is_ref_start(b) => Ok(BlockType::Value(self.valtype()?)),
             _ => {
                 let i = self.sleb(33)?;
@@ -343,6 +351,26 @@ impl<'a> Reader<'a> {
                         end: UNLINKED,
                     }
                 }
+                0x1f => {
+                    depth += 1;
+                    let ty = self.block_type()?;
+                    let catches = self.vec(|r| {
+                        Ok(match r.byte()? {
+                            0 => Catch::Catch(r.u32()?, r.u32()?),
+                            1 => Catch::CatchRef(r.u32()?, r.u32()?),
+                            2 => Catch::CatchAll(r.u32()?),
+                            3 => Catch::CatchAllRef(r.u32()?),
+                            _ => return r.err("malformed catch clause"),
+                        })
+                    })?;
+                    Instr::TryTable {
+                        ty,
+                        catches: catches.into(),
+                        end: UNLINKED,
+                    }
+                }
+                0x08 => Instr::Throw(self.u32()?),
+                0x0a => Instr::ThrowRef,
                 0x04 => {
                     depth += 1;
                     Instr::If {
@@ -516,15 +544,15 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
         let section_end = r.pos + size;
         r.end = section_end;
         if id != 0 {
-            if id > 12 {
+            if id > 13 {
                 return r.err("malformed section id");
             }
-            // The data count section (12) sits between elements (9) and code (10).
+            // The tag section (13) sits between memories (5) and globals (6),
+            // the data count section (12) between elements (9) and code (10).
             let rank = match id {
-                12 => 10,
-                10 => 11,
-                11 => 12,
-                x => x,
+                13 => 11,
+                12 => 19,
+                x => x * 2,
             };
             if rank <= last_id {
                 return r.err("unexpected content after last section");
@@ -556,6 +584,7 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
                         1 => ImportDesc::Table(r.table_type()?),
                         2 => ImportDesc::Memory(r.limits()?),
                         3 => ImportDesc::Global(r.global_type()?),
+                        4 => ImportDesc::Tag(r.tag_type()?),
                         _ => return r.err("malformed import kind"),
                     };
                     Ok(Import { module, name, desc })
@@ -579,6 +608,7 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
                 (m.tables, m.table_inits) = tables.into_iter().unzip();
             }
             5 => m.memories = r.vec(|r| r.limits())?,
+            13 => m.tags = r.vec(|r| r.tag_type())?,
             6 => {
                 m.globals = r.vec(|r| {
                     let ty = r.global_type()?;
@@ -594,6 +624,7 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
                         1 => ExternKind::Table,
                         2 => ExternKind::Memory,
                         3 => ExternKind::Global,
+                        4 => ExternKind::Tag,
                         _ => return r.err("malformed export kind"),
                     };
                     Ok(Export {
@@ -784,6 +815,30 @@ fn apply_map(m: &mut Module, r: &mut Reader) -> Result<()> {
     Ok(())
 }
 
+/// The abstract heap type a byte stands for (also the shorthand for its nullable reference).
+fn abstract_heap(b: u8) -> Option<HeapType> {
+    Some(match b {
+        0x70 => HeapType::Func,
+        0x73 => HeapType::NoFunc,
+        0x6f => HeapType::Extern,
+        0x72 => HeapType::NoExtern,
+        0x69 => HeapType::Exn,
+        0x74 => HeapType::NoExn,
+        0x6e => HeapType::Any,
+        0x6d => HeapType::Eq,
+        0x6c => HeapType::I31,
+        0x6b => HeapType::Struct,
+        0x6a => HeapType::Array,
+        0x71 => HeapType::None,
+        _ => return None,
+    })
+}
+
+/// Whether a byte starts a reference type.
+fn is_ref_start(b: u8) -> bool {
+    b == 0x63 || b == 0x64 || abstract_heap(b).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -881,28 +936,4 @@ mod tests {
         };
         assert_eq!(r.sleb(32).unwrap_err().message, "integer too large");
     }
-}
-
-/// The abstract heap type a byte stands for (also the shorthand for its nullable reference).
-fn abstract_heap(b: u8) -> Option<HeapType> {
-    Some(match b {
-        0x70 => HeapType::Func,
-        0x73 => HeapType::NoFunc,
-        0x6f => HeapType::Extern,
-        0x72 => HeapType::NoExtern,
-        0x69 => HeapType::Exn,
-        0x74 => HeapType::NoExn,
-        0x6e => HeapType::Any,
-        0x6d => HeapType::Eq,
-        0x6c => HeapType::I31,
-        0x6b => HeapType::Struct,
-        0x6a => HeapType::Array,
-        0x71 => HeapType::None,
-        _ => return None,
-    })
-}
-
-/// Whether a byte starts a reference type.
-fn is_ref_start(b: u8) -> bool {
-    b == 0x63 || b == 0x64 || abstract_heap(b).is_some()
 }

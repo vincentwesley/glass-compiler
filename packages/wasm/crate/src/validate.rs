@@ -126,6 +126,7 @@ pub fn validate(m: &Module) -> Result<()> {
     let mut tables: Vec<TableType> = Vec::new();
     let mut memories: Vec<Limits> = Vec::new();
     let mut globals: Vec<GlobalType> = Vec::new();
+    let mut tags: Vec<u32> = Vec::new();
     for imp in &m.imports {
         match imp.desc {
             ImportDesc::Func(t) => {
@@ -143,6 +144,16 @@ pub fn validate(m: &Module) -> Result<()> {
                 tys.check(g.ty)?;
                 globals.push(g)
             }
+            ImportDesc::Tag(t) => tags.push(t),
+        }
+    }
+    // A tag's type is a function type with no results: its params are the payload.
+    tags.extend(m.tags.iter().copied());
+    for &t in &tags {
+        match m.types.get(t as usize) {
+            None => return err("unknown type"),
+            Some(ft) if !ft.results.is_empty() => return err("non-empty tag result type"),
+            Some(_) => {}
         }
     }
     for f in &m.funcs {
@@ -209,6 +220,7 @@ pub fn validate(m: &Module) -> Result<()> {
         globals: &globals,
         refs: &refs,
         tys: &tys,
+        tags: &tags,
     };
     for e in &m.elems {
         match &e.mode {
@@ -264,6 +276,7 @@ pub fn validate(m: &Module) -> Result<()> {
             ExternKind::Table => (e.index as usize) < tables.len(),
             ExternKind::Memory => (e.index as usize) < memories.len(),
             ExternKind::Global => (e.index as usize) < globals.len(),
+            ExternKind::Tag => (e.index as usize) < tags.len(),
         };
         if !ok {
             return err(&format!("unknown {}", e.kind.name()));
@@ -335,6 +348,7 @@ struct ModuleCtx<'a> {
     globals: &'a [GlobalType],
     refs: &'a BTreeSet<u32>,
     tys: &'a Types,
+    tags: &'a [u32],
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -606,6 +620,42 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
                 return err("type mismatch");
             }
             c.push_all(&frame.results);
+        }
+        TryTable { ty, catches, .. } => {
+            let (params, results) = block_sig(mc, ty)?;
+            // Catch labels are relative to the block around the try_table.
+            for k in catches.iter() {
+                let mut carried = match k.tag() {
+                    Some(x) => {
+                        let Some(&t) = mc.tags.get(x as usize) else {
+                            return err("unknown tag");
+                        };
+                        mc.m.types[t as usize].params.clone()
+                    }
+                    None => Vec::new(),
+                };
+                if k.with_ref() {
+                    carried.push(ValType::non_null(HeapType::Exn));
+                }
+                let lt = c.label_types(k.label())?;
+                if !c.tys.subs(&carried, &lt) {
+                    return err("type mismatch");
+                }
+            }
+            c.pop_all(&params)?;
+            c.push_ctrl(Kind::Block, params, results);
+        }
+        Throw(x) => {
+            let Some(&t) = mc.tags.get(*x as usize) else {
+                return err("unknown tag");
+            };
+            let p = mc.m.types[t as usize].params.clone();
+            c.pop_all(&p)?;
+            c.set_unreachable();
+        }
+        ThrowRef => {
+            c.pop_expect(ValType::EXNREF)?;
+            c.set_unreachable();
         }
         Br(l) => {
             let t = c.label_types(*l)?;

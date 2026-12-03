@@ -243,6 +243,10 @@ pub fn compile(
                 return Err("tail calls are left to the interpreter".into())
             }
             // Typed function references run in the interpreter, for now.
+            // So do exceptions: the interpreter unwinds to their handlers.
+            TryTable { .. } | Throw(_) | ThrowRef => {
+                return Err("exception handling is left to the interpreter".into())
+            }
             CallRef(_) | RefAsNonNull | BrOnNull(_) | BrOnNonNull(_) => {
                 return Err("typed function references are left to the interpreter".into())
             }
