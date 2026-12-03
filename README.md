@@ -30,11 +30,12 @@ language, keyboard use, and how it is built.
 
 **Try it:** https://vincentwesley.github.io/glass-compiler/wasm/
 
-A WebAssembly 2.0 virtual machine (SIMD included) written from scratch in Rust, then compiled
+A WebAssembly virtual machine (2.0, and 3.0 in progress) written from scratch in Rust, then compiled
 to WebAssembly so its debugger runs in your browser. Step through a module and
 watch the value stack, frames and locals, open blocks and linear memory. It is
-graded by the official WebAssembly testsuite: **54,006 of 54,006 commands pass
-in all 148 core files, SIMD included**, and one button runs them again in your browser.
+graded by the official WebAssembly 3.0 testsuite: **63,685 of 65,199 commands
+pass**; the rest need typed references, exceptions or garbage collection, still to
+come. One button runs them again in your browser.
 
 ![Glass Wasm stepping through a recursive factorial, four frames deep](docs/screenshots/wasm-desktop-dark.png)
 
@@ -78,7 +79,7 @@ More in [packages/console/README.md](packages/console/README.md).
 | # | Project | What it is | Graded by | Status |
 | --- | --- | --- | --- | --- |
 | 1 | [Glass Compiler](packages/compiler) | Pane through tokens, syntax tree, bytecode and a stack VM, every stage linked | Unit tests, browser checks with axe | **Live** |
-| 2 | [Glass Wasm](packages/wasm) | A WebAssembly VM from scratch in Rust, with a debugger for the value stack, locals, linear memory and frames | The official WebAssembly 2.0 spec testsuite, SIMD included: 54,006 / 54,006 | **Live** |
+| 2 | [Glass Wasm](packages/wasm) | A WebAssembly VM from scratch in Rust, with a debugger for the value stack, locals, linear memory and frames | The official WebAssembly 3.0 spec testsuite: 63,685 / 65,199 | **Live** |
 | 3 | [Small C](packages/small-c) | Most of C compiled to WebAssembly in the spirit of chibicc: tokens, typed tree and Wasm, running in Glass Wasm | c-testsuite: 220 / 220 on two engines | **Live** |
 | 4 | [Glass Console](packages/console) | A CHIP-8, a Game Boy and a Game Boy Color, with registers, memory, tiles, sprites and every pixel's origin on show | CHIP-8 suite 9 / 9; Game Boy ROMs 109 / 126; Game Boy Color 108 / 119 | **Live** |
 | 5 | Glass Kernel | A tiny teaching OS on a simulated RISC-V machine | Known-answer system-call tests | Planned (M6) |

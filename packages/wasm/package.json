@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "npm run build:wasm && vitest run",
     "test:rust": "cargo test -p glass-wasm",
-    "spec": "cargo run --release -p glass-wasm -- spec spec/test/core spec/test/core/simd",
+    "spec": "cargo run --release -p glass-wasm -- spec spec/test/core",
     "test:e2e": "playwright test",
     "verify": "npm run typecheck && npm run test:rust && npm test && npm run build"
   },

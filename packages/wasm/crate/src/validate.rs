@@ -28,7 +28,9 @@ fn err<T>(message: &str) -> Result<T> {
     })
 }
 
-const MAX_PAGES: u32 = 65536;
+const MAX_PAGES: u64 = 65536;
+const MAX_PAGES64: u64 = 1 << 48;
+const MAX_TABLE32: u64 = u32::MAX as u64;
 
 /// The function indices named outside function bodies (in element segments,
 /// exports and global initialisers): the only ones `ref.func` may take.
@@ -63,7 +65,6 @@ pub fn validate(m: &Module) -> Result<()> {
     let mut tables: Vec<TableType> = Vec::new();
     let mut memories: Vec<Limits> = Vec::new();
     let mut globals: Vec<GlobalType> = Vec::new();
-    let mut imported_globals = 0usize;
     for imp in &m.imports {
         match imp.desc {
             ImportDesc::Func(t) => {
@@ -74,10 +75,7 @@ pub fn validate(m: &Module) -> Result<()> {
             }
             ImportDesc::Table(t) => tables.push(t),
             ImportDesc::Memory(l) => memories.push(l),
-            ImportDesc::Global(g) => {
-                globals.push(g);
-                imported_globals += 1;
-            }
+            ImportDesc::Global(g) => globals.push(g),
         }
     }
     for f in &m.funcs {
@@ -88,10 +86,12 @@ pub fn validate(m: &Module) -> Result<()> {
     }
     tables.extend(m.tables.iter().copied());
     memories.extend(m.memories.iter().copied());
-    if memories.len() > 1 {
-        return err("multiple memories");
-    }
     for t in &tables {
+        if !t.limits.is64
+            && (t.limits.min > MAX_TABLE32 || t.limits.max.is_some_and(|x| x > MAX_TABLE32))
+        {
+            return err("table size must be at most 2^32-1");
+        }
         if let Some(max) = t.limits.max {
             if t.limits.min > max {
                 return err("size minimum must not be greater than maximum");
@@ -99,8 +99,13 @@ pub fn validate(m: &Module) -> Result<()> {
         }
     }
     for mem in &memories {
-        if mem.min > MAX_PAGES || mem.max.is_some_and(|x| x > MAX_PAGES) {
-            return err("memory size must be at most 65536 pages (4GiB)");
+        let cap = if mem.is64 { MAX_PAGES64 } else { MAX_PAGES };
+        if mem.min > cap || mem.max.is_some_and(|x| x > cap) {
+            return err(if mem.is64 {
+                "memory size must be at most 2^48 pages"
+            } else {
+                "memory size must be at most 65536 pages (4GiB)"
+            });
         }
         if let Some(max) = mem.max {
             if mem.min > max {
@@ -109,9 +114,9 @@ pub fn validate(m: &Module) -> Result<()> {
         }
     }
 
-    // Globals: initialisers may only read imported globals.
+    // Globals: initialisers may read the globals before them (imported or not).
     for g in &m.globals {
-        const_expr(&g.init, g.ty.ty, &globals[..imported_globals], funcs.len())?;
+        const_expr(&g.init, g.ty.ty, &globals, funcs.len())?;
         globals.push(g.ty);
     }
 
@@ -120,7 +125,7 @@ pub fn validate(m: &Module) -> Result<()> {
         m,
         funcs: &funcs,
         tables: &tables,
-        memories: memories.len(),
+        memories: &memories,
         globals: &globals,
         refs: &refs,
     };
@@ -130,12 +135,7 @@ pub fn validate(m: &Module) -> Result<()> {
                 let Some(t) = tables.get(*index as usize) else {
                     return err("unknown table");
                 };
-                const_expr(
-                    offset,
-                    ValType::I32,
-                    &globals[..imported_globals],
-                    funcs.len(),
-                )?;
+                const_expr(offset, t.limits.index_type(), &globals, funcs.len())?;
                 if t.elem != e.ty {
                     return err("type mismatch");
                 }
@@ -143,20 +143,15 @@ pub fn validate(m: &Module) -> Result<()> {
             SegMode::Passive | SegMode::Declarative => {}
         }
         for x in &e.init {
-            const_expr(x, e.ty, &globals[..imported_globals], funcs.len())?;
+            const_expr(x, e.ty, &globals, funcs.len())?;
         }
     }
     for d in &m.datas {
         if let SegMode::Active { index, offset } = &d.mode {
-            if *index as usize >= memories.len() {
+            let Some(mem) = memories.get(*index as usize) else {
                 return err("unknown memory");
-            }
-            const_expr(
-                offset,
-                ValType::I32,
-                &globals[..imported_globals],
-                funcs.len(),
-            )?;
+            };
+            const_expr(offset, mem.index_type(), &globals, funcs.len())?;
         }
     }
     let imported_funcs = funcs.len() - m.funcs.len();
@@ -195,61 +190,59 @@ pub fn validate(m: &Module) -> Result<()> {
     Ok(())
 }
 
-fn is_const(i: &Instr) -> bool {
-    matches!(
-        i,
-        Instr::I32Const(_)
-            | Instr::I64Const(_)
-            | Instr::F32Const(_)
-            | Instr::F64Const(_)
-            | Instr::V128Const(_)
-            | Instr::GlobalGet(_)
-            | Instr::RefNull(_)
-            | Instr::RefFunc(_)
-            | Instr::End
-    )
-}
-
+/// A constant expression (WebAssembly 3.0's extended form): constants, `global.get` of an
+/// immutable global, `ref.null`, `ref.func`, and `i32`/`i64` `add`, `sub` and `mul`, leaving
+/// exactly one value of type `ty`.
 fn const_expr(expr: &[Instr], ty: ValType, globals: &[GlobalType], nfuncs: usize) -> Result<()> {
-    let got = match expr {
-        [Instr::I32Const(_), Instr::End] => ValType::I32,
-        [Instr::I64Const(_), Instr::End] => ValType::I64,
-        [Instr::F32Const(_), Instr::End] => ValType::F32,
-        [Instr::F64Const(_), Instr::End] => ValType::F64,
-        [Instr::V128Const(_), Instr::End] => ValType::V128,
-        [Instr::RefNull(t), Instr::End] => *t,
-        [Instr::RefFunc(f), Instr::End] => {
-            if *f as usize >= nfuncs {
-                return err("unknown function");
+    use ValType::*;
+    let mut stack: Vec<ValType> = Vec::new();
+    for ins in expr {
+        let t = match ins {
+            Instr::I32Const(_) => I32,
+            Instr::I64Const(_) => I64,
+            Instr::F32Const(_) => F32,
+            Instr::F64Const(_) => F64,
+            Instr::V128Const(_) => V128,
+            Instr::RefNull(t) => *t,
+            Instr::RefFunc(f) => {
+                if *f as usize >= nfuncs {
+                    return err("unknown function");
+                }
+                FuncRef
             }
-            ValType::FuncRef
-        }
-        [Instr::GlobalGet(x), Instr::End] => match globals.get(*x as usize) {
-            Some(g) if g.mutable => return err("constant expression required"),
-            Some(g) => g.ty,
-            None => return err("unknown global"),
-        },
-        [Instr::End] => return err("type mismatch"),
-        // Anything else is either not constant, or a constant sequence of the wrong length.
-        _ => {
-            return err(if expr.iter().all(is_const) {
-                "type mismatch"
-            } else {
-                "constant expression required"
-            })
-        }
-    };
-    if got != ty {
+            Instr::GlobalGet(x) => match globals.get(*x as usize) {
+                Some(g) if g.mutable => return err("constant expression required"),
+                Some(g) => g.ty,
+                None => return err("unknown global"),
+            },
+            Instr::Num(op) if EXTENDED_CONST.contains(op) => {
+                let t = if *op < 0x7c { I32 } else { I64 };
+                for _ in 0..2 {
+                    if stack.pop() != Some(t) {
+                        return err("type mismatch");
+                    }
+                }
+                t
+            }
+            Instr::End => break,
+            _ => return err("constant expression required"),
+        };
+        stack.push(t);
+    }
+    if stack != [ty] {
         return err("type mismatch");
     }
     Ok(())
 }
 
+/// The arithmetic constant expressions may use: i32.add, sub, mul and i64.add, sub, mul.
+pub const EXTENDED_CONST: [u8; 6] = [0x6a, 0x6b, 0x6c, 0x7c, 0x7d, 0x7e];
+
 struct ModuleCtx<'a> {
     m: &'a Module,
     funcs: &'a [u32],
     tables: &'a [TableType],
-    memories: usize,
+    memories: &'a [Limits],
     globals: &'a [GlobalType],
     refs: &'a BTreeSet<u32>,
 }
@@ -411,11 +404,29 @@ fn table(mc: &ModuleCtx, x: u32) -> Result<TableType> {
         .map_or_else(|| err("unknown table"), Ok)
 }
 
-fn memory(mc: &ModuleCtx) -> Result<()> {
-    if mc.memories == 0 {
-        return err("unknown memory");
+fn memory(mc: &ModuleCtx, x: u32) -> Result<Limits> {
+    mc.memories
+        .get(x as usize)
+        .copied()
+        .map_or_else(|| err("unknown memory"), Ok)
+}
+
+/// The address type of memory `arg.mem`, once the offset is known to fit it.
+fn mem_arg(mc: &ModuleCtx, arg: &MemArg) -> Result<ValType> {
+    let lim = memory(mc, arg.mem)?;
+    if !lim.is64 && arg.offset > u32::MAX as u64 {
+        return err("offset out of range");
     }
-    Ok(())
+    Ok(lim.index_type())
+}
+
+/// The smaller of two index types: i32 unless both are i64.
+fn min_index(a: ValType, b: ValType) -> ValType {
+    if a == ValType::I64 && b == ValType::I64 {
+        ValType::I64
+    } else {
+        ValType::I32
+    }
 }
 
 fn data(mc: &ModuleCtx, d: u32) -> Result<()> {
@@ -515,6 +526,33 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             c.pop_all(&ft.params)?;
             c.push_all(&ft.results);
         }
+        ReturnCall(x) => {
+            let Some(&t) = mc.funcs.get(*x as usize) else {
+                return err("unknown function");
+            };
+            let ft = &mc.m.types[t as usize];
+            // The callee's results become this function's.
+            if ft.results != c.results {
+                return err("type mismatch");
+            }
+            c.pop_all(&ft.params)?;
+            c.set_unreachable();
+        }
+        ReturnCallIndirect(t, x) => {
+            let tt = table(mc, *x)?;
+            if tt.elem != ValType::FuncRef {
+                return err("type mismatch");
+            }
+            let Some(ft) = mc.m.types.get(*t as usize) else {
+                return err("unknown type");
+            };
+            if ft.results != c.results {
+                return err("type mismatch");
+            }
+            c.pop_expect(tt.limits.index_type())?;
+            c.pop_all(&ft.params)?;
+            c.set_unreachable();
+        }
         CallIndirect(t, x) => {
             let tt = table(mc, *x)?;
             if tt.elem != ValType::FuncRef {
@@ -523,7 +561,7 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             let Some(ft) = mc.m.types.get(*t as usize) else {
                 return err("unknown type");
             };
-            c.pop_expect(I32)?;
+            c.pop_expect(tt.limits.index_type())?;
             c.pop_all(&ft.params)?;
             c.push_all(&ft.results);
         }
@@ -582,27 +620,27 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             c.pop_expect(g.ty)?;
         }
         Load(op, arg) | Store(op, arg) => {
-            memory(mc)?;
+            let at = mem_arg(mc, arg)?;
             let mo = mem_op(*op).unwrap();
             if arg.align >= 32 || (1u64 << arg.align) > mo.bytes as u64 {
                 return err("alignment must not be larger than natural");
             }
             if matches!(ins, Load(..)) {
-                c.pop_expect(I32)?;
+                c.pop_expect(at)?;
                 c.push(Some(mo.ty));
             } else {
                 c.pop_expect(mo.ty)?;
-                c.pop_expect(I32)?;
+                c.pop_expect(at)?;
             }
         }
-        MemorySize => {
-            memory(mc)?;
-            c.push(Some(I32));
+        MemorySize(x) => {
+            let at = memory(mc, *x)?.index_type();
+            c.push(Some(at));
         }
-        MemoryGrow => {
-            memory(mc)?;
-            c.pop_expect(I32)?;
-            c.push(Some(I32));
+        MemoryGrow(x) => {
+            let at = memory(mc, *x)?.index_type();
+            c.pop_expect(at)?;
+            c.push(Some(at));
         }
         I32Const(_) => c.push(Some(I32)),
         I64Const(_) => c.push(Some(ValType::I64)),
@@ -636,56 +674,64 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
         }
         TableGet(x) => {
             let t = table(mc, *x)?;
-            c.pop_expect(I32)?;
+            c.pop_expect(t.limits.index_type())?;
             c.push(Some(t.elem));
         }
         TableSet(x) => {
             let t = table(mc, *x)?;
             c.pop_expect(t.elem)?;
-            c.pop_expect(I32)?;
+            c.pop_expect(t.limits.index_type())?;
         }
         TableSize(x) => {
-            table(mc, *x)?;
-            c.push(Some(I32));
+            let t = table(mc, *x)?;
+            c.push(Some(t.limits.index_type()));
         }
         TableGrow(x) => {
             let t = table(mc, *x)?;
-            c.pop_expect(I32)?;
+            let at = t.limits.index_type();
+            c.pop_expect(at)?;
             c.pop_expect(t.elem)?;
-            c.push(Some(I32));
+            c.push(Some(at));
         }
         TableFill(x) => {
             let t = table(mc, *x)?;
-            c.pop_expect(I32)?;
+            let at = t.limits.index_type();
+            c.pop_expect(at)?;
             c.pop_expect(t.elem)?;
-            c.pop_expect(I32)?;
+            c.pop_expect(at)?;
         }
         TableCopy(d, s) => {
             let (td, ts) = (table(mc, *d)?, table(mc, *s)?);
             if td.elem != ts.elem {
                 return err("type mismatch");
             }
-            c.pop_all(&[I32, I32, I32])?;
+            let (ad, as_) = (td.limits.index_type(), ts.limits.index_type());
+            c.pop_all(&[ad, as_, min_index(ad, as_)])?;
         }
         TableInit(x, e) => {
             let t = table(mc, *x)?;
             if elem(mc, *e)? != t.elem {
                 return err("type mismatch");
             }
-            c.pop_all(&[I32, I32, I32])?;
+            c.pop_all(&[t.limits.index_type(), I32, I32])?;
         }
         ElemDrop(e) => {
             elem(mc, *e)?;
         }
-        MemoryInit(d) => {
-            memory(mc)?;
+        MemoryInit(d, x) => {
+            let at = memory(mc, *x)?.index_type();
             data(mc, *d)?;
-            c.pop_all(&[I32, I32, I32])?;
+            c.pop_all(&[at, I32, I32])?;
         }
         DataDrop(d) => data(mc, *d)?,
-        MemoryCopy | MemoryFill => {
-            memory(mc)?;
-            c.pop_all(&[I32, I32, I32])?;
+        MemoryCopy(d, s) => {
+            let ad = memory(mc, *d)?.index_type();
+            let as_ = memory(mc, *s)?.index_type();
+            c.pop_all(&[ad, as_, min_index(ad, as_)])?;
+        }
+        MemoryFill(x) => {
+            let at = memory(mc, *x)?.index_type();
+            c.pop_all(&[at, I32, at])?;
         }
         V128Const(_) => c.push(Some(ValType::V128)),
         Shuffle(lanes) => {
@@ -713,7 +759,7 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             _ => unreachable!("decoded as a lane instruction"),
         },
         SimdMem(op, arg) => {
-            memory(mc)?;
+            let at = mem_arg(mc, arg)?;
             let kind = simd_op(*op as u32).unwrap().kind;
             let n = match kind {
                 SimdKind::Load(n) => n,
@@ -723,14 +769,14 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
                 return err("alignment must not be larger than natural");
             }
             if matches!(kind, SimdKind::Load(_)) {
-                c.pop_expect(I32)?;
+                c.pop_expect(at)?;
                 c.push(Some(ValType::V128));
             } else {
-                c.pop_all(&[I32, ValType::V128])?;
+                c.pop_all(&[at, ValType::V128])?;
             }
         }
         SimdMemLane(op, arg, l) => {
-            memory(mc)?;
+            let at = mem_arg(mc, arg)?;
             let kind = simd_op(*op as u32).unwrap().kind;
             let (SimdKind::LoadLane(n) | SimdKind::StoreLane(n)) = kind else {
                 unreachable!("decoded as a lane load or store")
@@ -741,7 +787,7 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             if *l as u32 >= 16 / n {
                 return err("invalid lane index");
             }
-            c.pop_all(&[I32, ValType::V128])?;
+            c.pop_all(&[at, ValType::V128])?;
             if matches!(kind, SimdKind::LoadLane(_)) {
                 c.push(Some(ValType::V128));
             }
@@ -818,7 +864,7 @@ mod tests {
             Err("duplicate export name".into())
         );
         assert_eq!(
-            check("(module (global i32 (i32.add (i32.const 1) (i32.const 2))))"),
+            check("(module (global i32 (i32.div_s (i32.const 1) (i32.const 2))))"),
             Err("constant expression required".into())
         );
     }

@@ -62,6 +62,9 @@ pub struct Runner {
     registry: HashMap<String, Rc<ModuleInst>>,
     named: HashMap<String, Rc<ModuleInst>>,
     current: Option<Rc<ModuleInst>>,
+    /// `(module definition $M …)`: validated modules not yet instantiated; the
+    /// last one is also kept under the empty name.
+    defs: HashMap<String, Rc<Module>>,
 }
 
 impl Default for Runner {
@@ -77,6 +80,7 @@ impl Runner {
             registry: HashMap::new(),
             named: HashMap::new(),
             current: None,
+            defs: HashMap::new(),
         };
         r.add_spectest();
         r
@@ -174,6 +178,18 @@ impl Runner {
                 limits: Limits {
                     min: 10,
                     max: Some(20),
+                    is64: false,
+                },
+            })),
+        );
+        exports.insert(
+            "table64".into(),
+            ExternVal::Table(s.add_table(TableType {
+                elem: ValType::FuncRef,
+                limits: Limits {
+                    min: 10,
+                    max: Some(20),
+                    is64: true,
                 },
             })),
         );
@@ -183,6 +199,7 @@ impl Runner {
                 s.add_memory(Limits {
                     min: 1,
                     max: Some(2),
+                    is64: false,
                 })
                 .expect("the spectest memory is one page"),
             ),
@@ -347,6 +364,35 @@ impl Runner {
         let l = c.list().ok_or("expected a command")?;
         let head = c.head().ok_or("expected a command")?;
         match head {
+            "module" if l.get(1).and_then(|s| s.atom()) == Some("definition") => {
+                let (name, m) = module_of(c, src).map_err(|r| r.describe())?;
+                validate(&m).map_err(|e| Reject::Invalid(e.message).describe())?;
+                let m = Rc::new(m);
+                if let Some(n) = name {
+                    self.defs.insert(n, m.clone());
+                }
+                self.defs.insert(String::new(), m);
+                Ok(())
+            }
+            "module" if l.get(1).and_then(|s| s.atom()) == Some("instance") => {
+                let ids: Vec<&str> = l[2..].iter().filter_map(|s| s.id()).collect();
+                let (name, def) = match ids.as_slice() {
+                    [i, d] => (Some(*i), *d),
+                    [d] => (None, *d),
+                    _ => (None, ""),
+                };
+                let m = self
+                    .defs
+                    .get(def)
+                    .cloned()
+                    .ok_or_else(|| format!("unknown module definition ${def}"))?;
+                let inst = self.instantiate_module(&m)?;
+                if let Some(n) = name {
+                    self.named.insert(n.to_string(), inst.clone());
+                }
+                self.current = Some(inst);
+                Ok(())
+            }
             "module" => {
                 let (name, inst) = self.build(c, src).map_err(|r| r.describe())?;
                 if let Some(n) = name {
@@ -490,8 +536,13 @@ fn module_of(form: &Sexp, src: &str) -> Result<(Option<String>, Module), Reject>
     let l = form
         .list()
         .ok_or_else(|| Reject::Malformed("expected a module".into()))?;
-    let mut i = 1;
-    let name = l.get(1).and_then(|s| s.id()).map(String::from);
+    // `(module definition …)` is a module like any other here.
+    let mut i = if l.get(1).and_then(|s| s.atom()) == Some("definition") {
+        2
+    } else {
+        1
+    };
+    let name = l.get(i).and_then(|s| s.id()).map(String::from);
     if name.is_some() {
         i += 1;
     }
@@ -538,6 +589,8 @@ enum Expected {
     AnyFuncRef,
     /// A vector, lane by lane (`w`-bit lanes): a float lane may be a NaN pattern.
     Lanes(u32, Vec<LanePat>),
+    /// `(either r1 r2 …)`: any one of them (relaxed SIMD's allowed results).
+    Either(Vec<Expected>),
 }
 
 enum LanePat {
@@ -555,6 +608,7 @@ impl Expected {
             (Expected::ArithmeticNan(false), Value::F32(b)) => float::is_arithmetic_nan32(*b),
             (Expected::ArithmeticNan(true), Value::F64(b)) => float::is_arithmetic_nan64(*b),
             (Expected::AnyFuncRef, Value::FuncRef(Some(_))) => true,
+            (Expected::Either(es), g) => es.iter().any(|e| e.accepts(g)),
             (Expected::Lanes(w, pats), Value::V128(v)) => pats.iter().enumerate().all(|(i, p)| {
                 let x = crate::simd::lane(v, *w, i);
                 match (p, w) {
@@ -590,6 +644,10 @@ impl Expected {
                     .collect();
                 format!("v128 ({w}-bit lanes) {}", l.join(" "))
             }
+            Expected::Either(es) => {
+                let l: Vec<String> = es.iter().map(|e| e.describe()).collect();
+                format!("either {}", l.join(" | "))
+            }
         }
     }
 }
@@ -600,6 +658,11 @@ fn expected(s: &Sexp) -> Result<Expected, String> {
         .first()
         .and_then(|h| h.atom())
         .ok_or("expected a constant")?;
+    if op == "either" {
+        return Ok(Expected::Either(
+            l[1..].iter().map(expected).collect::<Result<_, _>>()?,
+        ));
+    }
     let arg = l.get(1);
     let text = || -> Result<&str, String> {
         match arg {

@@ -590,7 +590,7 @@ extern "sysv64" fn helper_global_set(ctx: *mut Ctx, global: u64, slot: *mut u64)
 extern "sysv64" fn helper_memory_grow(ctx: *mut Ctx, mem: u64, slot: *mut u64) -> u64 {
     unsafe {
         let store: &mut Store = &mut *(*ctx).store;
-        let r = store.memories[mem as usize].grow(*slot as u32);
+        let r = store.memories[mem as usize].grow(*slot as u32 as u64);
         *slot = r as u32 as u64;
         set_memory(store, &mut *ctx, mem as u32);
     }

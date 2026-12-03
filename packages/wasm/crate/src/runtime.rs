@@ -65,10 +65,21 @@ impl FuncInst {
 pub struct TableInst {
     pub ty: ValType,
     pub elems: Vec<Option<u32>>,
-    pub max: Option<u32>,
+    pub max: Option<u64>,
+    /// A 64-bit table (table64): indices and sizes are i64.
+    pub is64: bool,
 }
 
 impl TableInst {
+    /// A size or index as this table's index type.
+    pub fn index_value(&self, n: u64) -> Value {
+        if self.is64 {
+            Value::I64(n as i64)
+        } else {
+            Value::I32(n as i32)
+        }
+    }
+
     pub fn get(&self, i: usize) -> Option<Value> {
         self.elems.get(i).map(|r| ref_value(self.ty, *r))
     }
@@ -95,11 +106,10 @@ pub fn ref_of(v: Value) -> Option<u32> {
 pub fn table_init(
     table: &mut TableInst,
     seg: &ElemInst,
-    d: u32,
-    s: u32,
-    n: u32,
+    d: usize,
+    s: usize,
+    n: usize,
 ) -> Result<(), Trap> {
-    let (d, s, n) = (d as usize, s as usize, n as usize);
     if s.checked_add(n).is_none_or(|e| e > seg.items.len())
         || d.checked_add(n).is_none_or(|e| e > table.elems.len())
     {
@@ -117,17 +127,24 @@ pub struct ElemInst {
 
 pub struct MemInst {
     pub data: Vec<u8>,
-    pub max: Option<u32>,
+    pub max: Option<u64>,
+    /// A 64-bit memory: addresses and sizes are i64.
+    pub is64: bool,
 }
 
 impl MemInst {
     /// memory.grow: the old size in pages, or -1 (and no change) past the limit
     /// or when the host can't provide the memory.
-    pub fn grow(&mut self, delta: u32) -> i32 {
-        let old = self.pages();
-        let limit = self.max.unwrap_or(MAX_PAGES).min(MAX_PAGES);
+    pub fn grow(&mut self, delta: u64) -> i64 {
+        let old = self.pages() as u64;
+        let cap = if self.is64 {
+            MAX_PAGES64
+        } else {
+            MAX_PAGES as u64
+        };
+        let limit = self.max.unwrap_or(cap).min(cap);
         match old.checked_add(delta) {
-            Some(new) if new <= limit && grow_to(&mut self.data, new) => old as i32,
+            Some(new) if new <= limit && grow_to(&mut self.data, new) => old as i64,
             _ => -1,
         }
     }
@@ -135,7 +152,19 @@ impl MemInst {
     pub fn pages(&self) -> u32 {
         (self.data.len() / PAGE) as u32
     }
+
+    /// A size or address as this memory's index type.
+    pub fn index_value(&self, n: u64) -> Value {
+        if self.is64 {
+            Value::I64(n as i64)
+        } else {
+            Value::I32(n as i32)
+        }
+    }
 }
+
+/// The most pages a 64-bit memory may declare (2^48, so its size in bytes fits 64 bits).
+pub const MAX_PAGES64: u64 = 1 << 48;
 
 pub struct GlobalInst {
     pub ty: GlobalType,
@@ -200,8 +229,8 @@ pub struct Store {
 }
 
 /// `pages` of zeroed memory, or None if it doesn't fit in this machine's address space.
-fn zeroed_bytes(pages: u32) -> Option<Vec<u8>> {
-    let bytes = usize::try_from(pages as u64 * PAGE as u64).ok()?;
+fn zeroed_bytes(pages: u64) -> Option<Vec<u8>> {
+    let bytes = usize::try_from(pages.checked_mul(PAGE as u64)?).ok()?;
     let mut v = Vec::new();
     v.try_reserve_exact(bytes).ok()?;
     v.resize(bytes, 0);
@@ -209,8 +238,11 @@ fn zeroed_bytes(pages: u32) -> Option<Vec<u8>> {
 }
 
 /// Grows memory to `pages`; false (and nothing changes) when the host can't provide it.
-fn grow_to(data: &mut Vec<u8>, pages: u32) -> bool {
-    let Ok(bytes) = usize::try_from(pages as u64 * PAGE as u64) else {
+fn grow_to(data: &mut Vec<u8>, pages: u64) -> bool {
+    let Some(bytes) = pages
+        .checked_mul(PAGE as u64)
+        .and_then(|b| usize::try_from(b).ok())
+    else {
         return false;
     };
     if data
@@ -224,8 +256,9 @@ fn grow_to(data: &mut Vec<u8>, pages: u32) -> bool {
 }
 
 fn table_fits(have: &TableInst, want: TableType) -> bool {
-    let len = have.elems.len() as u32;
+    let len = have.elems.len() as u64;
     have.ty == want.elem
+        && have.is64 == want.limits.is64
         && len >= want.limits.min
         && match want.limits.max {
             None => true,
@@ -234,7 +267,8 @@ fn table_fits(have: &TableInst, want: TableType) -> bool {
 }
 
 fn memory_fits(have: &MemInst, want: Limits) -> bool {
-    have.pages() >= want.min
+    have.pages() as u64 >= want.min
+        && have.is64 == want.is64
         && match want.max {
             None => true,
             Some(wmax) => have.max.is_some_and(|m| m <= wmax),
@@ -256,6 +290,7 @@ impl Store {
             ty: t.elem,
             elems: vec![None; t.limits.min as usize],
             max: t.limits.max,
+            is64: t.limits.is64,
         });
         self.tables.len() as u32 - 1
     }
@@ -268,6 +303,7 @@ impl Store {
         self.memories.push(MemInst {
             data,
             max: limits.max,
+            is64: limits.is64,
         });
         Ok(self.memories.len() as u32 - 1)
     }
@@ -389,12 +425,12 @@ impl Store {
             let a = inst.elems[i] as usize;
             match &e.mode {
                 SegMode::Active { index, offset } => {
-                    let Value::I32(off) = self.eval_const(&inst, offset) else {
-                        unreachable!()
-                    };
+                    // The offset is i64 for a 64-bit table.
+                    let off = crate::exec::addr_of(self.eval_const(&inst, offset));
+                    let off = usize::try_from(off).unwrap_or(usize::MAX);
                     let n = self.elems[a].items.len();
                     let t = inst.tables[*index as usize] as usize;
-                    table_init(&mut self.tables[t], &self.elems[a], off as u32, 0, n as u32)
+                    table_init(&mut self.tables[t], &self.elems[a], off, 0, n)
                         .map_err(|_| trap("out of bounds table access"))?;
                     self.elems[a].items.clear();
                 }
@@ -405,14 +441,16 @@ impl Store {
         for (i, d) in m.datas.iter().enumerate() {
             let a = inst.datas[i] as usize;
             if let SegMode::Active { index, offset } = &d.mode {
-                let Value::I32(off) = self.eval_const(&inst, offset) else {
-                    unreachable!()
-                };
+                let off = crate::exec::addr_of(self.eval_const(&inst, offset));
                 let mem = &mut self.memories[inst.memories[*index as usize] as usize];
-                let (at, n) = (off as u32 as usize, self.datas[a].len());
-                if at as u64 + n as u64 > mem.data.len() as u64 {
+                let n = self.datas[a].len();
+                if off
+                    .checked_add(n as u64)
+                    .is_none_or(|e| e > mem.data.len() as u64)
+                {
                     return Err(trap("out of bounds memory access"));
                 }
+                let at = off as usize;
                 mem.data[at..at + n].copy_from_slice(&self.datas[a]);
                 self.datas[a].clear();
             }
@@ -425,17 +463,41 @@ impl Store {
     }
 
     fn eval_const(&self, inst: &ModuleInst, expr: &[Instr]) -> Value {
-        match expr[0] {
-            Instr::I32Const(v) => Value::I32(v),
-            Instr::I64Const(v) => Value::I64(v),
-            Instr::F32Const(v) => Value::F32(v),
-            Instr::F64Const(v) => Value::F64(v),
-            Instr::V128Const(v) => Value::V128(v),
-            Instr::GlobalGet(x) => self.globals[inst.globals[x as usize] as usize].value,
-            Instr::RefNull(t) => Value::default_of(t),
-            Instr::RefFunc(f) => Value::FuncRef(Some(inst.funcs[f as usize])),
-            _ => unreachable!("validated constant expression"),
+        let mut stack: Vec<Value> = Vec::new();
+        for ins in expr {
+            let v = match *ins {
+                Instr::I32Const(v) => Value::I32(v),
+                Instr::I64Const(v) => Value::I64(v),
+                Instr::F32Const(v) => Value::F32(v),
+                Instr::F64Const(v) => Value::F64(v),
+                Instr::V128Const(v) => Value::V128(v),
+                Instr::GlobalGet(x) => self.globals[inst.globals[x as usize] as usize].value,
+                Instr::RefNull(t) => Value::default_of(t),
+                Instr::RefFunc(f) => Value::FuncRef(Some(inst.funcs[f as usize])),
+                // Extended constants: integer add, sub and mul wrap, so they cannot trap.
+                Instr::Num(op) => {
+                    let b = stack.pop().unwrap();
+                    let a = stack.pop().unwrap();
+                    match (a, b) {
+                        (Value::I32(a), Value::I32(b)) => Value::I32(match op {
+                            0x6a => a.wrapping_add(b),
+                            0x6b => a.wrapping_sub(b),
+                            _ => a.wrapping_mul(b),
+                        }),
+                        (Value::I64(a), Value::I64(b)) => Value::I64(match op {
+                            0x7c => a.wrapping_add(b),
+                            0x7d => a.wrapping_sub(b),
+                            _ => a.wrapping_mul(b),
+                        }),
+                        _ => unreachable!("validated constant expression"),
+                    }
+                }
+                Instr::End => break,
+                _ => unreachable!("validated constant expression"),
+            };
+            stack.push(v);
         }
+        stack.pop().unwrap()
     }
 
     /// Calls a function to completion.
@@ -563,6 +625,44 @@ impl Thread {
         }
     }
 
+    /// The function `call_indirect` (type `t`, table `x`) would call: pops the index and checks it.
+    fn indirect(
+        &mut self,
+        store: &Store,
+        module: &ModuleInst,
+        t: u32,
+        x: u32,
+    ) -> Result<u32, Trap> {
+        let i = usize::try_from(crate::exec::addr_of(self.pop())).unwrap_or(usize::MAX);
+        let table = &store.tables[module.tables[x as usize] as usize];
+        let Some(slot) = table.elems.get(i) else {
+            return Err(Trap::new("undefined element"));
+        };
+        let Some(f) = *slot else {
+            return Err(Trap::new(&format!("uninitialized element {i}")));
+        };
+        if *store.funcs[f as usize].ty() != module.types[t as usize] {
+            return Err(Trap::new("indirect call type mismatch"));
+        }
+        Ok(f)
+    }
+
+    /// A tail call: the current frame is left first, so the callee takes its place and the
+    /// frame stack does not grow.
+    fn tail_call(&mut self, store: &mut Store, func: u32) -> Result<(), Trap> {
+        let n = store.funcs[func as usize].ty().params.len();
+        let args = self.stack.split_off(self.stack.len() - n);
+        let f = self.frames.pop().unwrap();
+        self.stack.truncate(f.stack_base);
+        self.labels.truncate(f.label_base);
+        self.stack.extend(args);
+        self.call(store, func)?;
+        if self.frames.is_empty() {
+            self.results = self.stack.drain(..).collect();
+        }
+        Ok(())
+    }
+
     /// Leaves the current function, keeping its results on the stack.
     fn return_from(&mut self) {
         let f = self.frames.pop().unwrap();
@@ -688,18 +788,13 @@ impl Thread {
             Return => self.return_from(),
             Call(x) => self.call(store, module.funcs[*x as usize])?,
             CallIndirect(t, x) => {
-                let i = self.pop_i32() as u32 as usize;
-                let table = &store.tables[module.tables[*x as usize] as usize];
-                let Some(slot) = table.elems.get(i) else {
-                    return Err(Trap::new("undefined element"));
-                };
-                let Some(f) = *slot else {
-                    return Err(Trap::new(&format!("uninitialized element {i}")));
-                };
-                if *store.funcs[f as usize].ty() != module.types[*t as usize] {
-                    return Err(Trap::new("indirect call type mismatch"));
-                }
+                let f = self.indirect(store, &module, *t, *x)?;
                 self.call(store, f)?;
+            }
+            ReturnCall(x) => self.tail_call(store, module.funcs[*x as usize])?,
+            ReturnCallIndirect(t, x) => {
+                let f = self.indirect(store, &module, *t, *x)?;
+                self.tail_call(store, f)?;
             }
             Drop => {
                 self.pop();
@@ -730,35 +825,36 @@ impl Thread {
                 store.globals[module.globals[*x as usize] as usize].value = v;
             }
             Instr::Load(op, arg) => {
-                let addr = self.pop_i32();
+                let addr = crate::exec::addr_of(self.pop());
                 self.last_mem = Some((
-                    addr as u32 as u64 + arg.offset as u64,
+                    addr.wrapping_add(arg.offset),
                     crate::opcodes::mem_op(*op).unwrap().bytes,
                     false,
                 ));
-                let mem = &store.memories[module.memories[0] as usize];
+                let mem = &store.memories[module.memories[arg.mem as usize] as usize];
                 let v = load(&mem.data, *op, addr, arg.offset)?;
                 self.stack.push(v);
             }
             Instr::Store(op, arg) => {
                 let v = self.pop();
-                let addr = self.pop_i32();
+                let addr = crate::exec::addr_of(self.pop());
                 self.last_mem = Some((
-                    addr as u32 as u64 + arg.offset as u64,
+                    addr.wrapping_add(arg.offset),
                     crate::opcodes::mem_op(*op).unwrap().bytes,
                     true,
                 ));
-                let mem = &mut store.memories[module.memories[0] as usize];
+                let mem = &mut store.memories[module.memories[arg.mem as usize] as usize];
                 store_mem(&mut mem.data, *op, addr, arg.offset, v)?;
             }
-            MemorySize => {
-                let mem = &store.memories[module.memories[0] as usize];
-                self.stack.push(Value::I32(mem.pages() as i32));
+            MemorySize(m) => {
+                let mem = &store.memories[module.memories[*m as usize] as usize];
+                self.stack.push(mem.index_value(mem.pages() as u64));
             }
-            MemoryGrow => {
-                let delta = self.pop_i32() as u32;
-                let r = store.memories[module.memories[0] as usize].grow(delta);
-                self.stack.push(Value::I32(r));
+            MemoryGrow(m) => {
+                let mem = &mut store.memories[module.memories[*m as usize] as usize];
+                let delta = crate::exec::addr_of(self.stack.pop().unwrap());
+                let r = mem.grow(delta);
+                self.stack.push(mem.index_value(r as u64));
             }
             I32Const(v) => self.stack.push(Value::I32(*v)),
             I64Const(v) => self.stack.push(Value::I64(*v)),
@@ -773,16 +869,16 @@ impl Thread {
                 .stack
                 .push(Value::FuncRef(Some(module.funcs[*f as usize]))),
             TruncSat(_) | TableGet(_) | TableSet(_) | TableSize(_) | TableGrow(_)
-            | TableFill(_) | TableCopy(..) | TableInit(..) | ElemDrop(_) | MemoryInit(_)
-            | DataDrop(_) | MemoryCopy | MemoryFill => {
+            | TableFill(_) | TableCopy(..) | TableInit(..) | ElemDrop(_) | MemoryInit(..)
+            | DataDrop(_) | MemoryCopy(..) | MemoryFill(_) => {
                 exec_store_op(store, &module, ins, &mut self.stack)?
             }
             Num(op) => exec_num(&mut self.stack, *op)?,
             V128Const(_) | Shuffle(_) | SimdLane(..) | Simd(_) => {
                 simd::exec_instr(ins, &mut self.stack, None)?;
             }
-            SimdMem(..) | SimdMemLane(..) => {
-                let mem = &mut store.memories[module.memories[0] as usize].data;
+            SimdMem(_, arg) | SimdMemLane(_, arg, _) => {
+                let mem = &mut store.memories[module.memories[arg.mem as usize] as usize].data;
                 self.last_mem = simd::exec_instr(ins, &mut self.stack, Some(mem))?;
             }
         }
@@ -809,10 +905,15 @@ pub(crate) fn exec_store_op(
             v => unreachable!("validated: expected i32, got {v}"),
         }
     }
+    /// An index, offset or length: i32, or i64 for a 64-bit memory or table. One too large for
+    /// this machine becomes usize::MAX, which is always out of bounds.
+    fn pop_idx(stack: &mut Vec<Value>) -> usize {
+        usize::try_from(crate::exec::addr_of(pop(stack))).unwrap_or(usize::MAX)
+    }
     match ins {
         TruncSat(k) => crate::exec::exec_trunc_sat(stack, *k),
         TableGet(x) => {
-            let i = pop_i32(stack) as u32 as usize;
+            let i = pop_idx(stack);
             let t = &store.tables[module.tables[*x as usize] as usize];
             let v = t
                 .get(i)
@@ -821,37 +922,35 @@ pub(crate) fn exec_store_op(
         }
         TableSet(x) => {
             let v = ref_of(pop(stack));
-            let i = pop_i32(stack) as u32 as usize;
+            let i = pop_idx(stack);
             let t = &mut store.tables[module.tables[*x as usize] as usize];
             *t.elems
                 .get_mut(i)
                 .ok_or_else(|| Trap::new("out of bounds table access"))? = v;
         }
         TableSize(x) => {
-            let n = store.tables[module.tables[*x as usize] as usize]
-                .elems
-                .len();
-            stack.push(Value::I32(n as i32));
+            let t = &store.tables[module.tables[*x as usize] as usize];
+            stack.push(t.index_value(t.elems.len() as u64));
         }
         TableGrow(x) => {
-            let n = pop_i32(stack) as u32;
+            let n = crate::exec::addr_of(pop(stack));
             let v = ref_of(pop(stack));
             let t = &mut store.tables[module.tables[*x as usize] as usize];
-            let old = t.elems.len() as u32;
-            let limit = t.max.unwrap_or(MAX_TABLE).min(MAX_TABLE);
+            let old = t.elems.len() as u64;
+            let limit = t.max.unwrap_or(MAX_TABLE as u64).min(MAX_TABLE as u64);
             let r = match old.checked_add(n) {
                 Some(new) if new <= limit => {
                     t.elems.resize(new as usize, v);
-                    old as i32
+                    old as i64
                 }
                 _ => -1,
             };
-            stack.push(Value::I32(r));
+            stack.push(t.index_value(r as u64));
         }
         TableFill(x) => {
-            let n = pop_i32(stack) as u32 as usize;
+            let n = pop_idx(stack);
             let v = ref_of(pop(stack));
-            let i = pop_i32(stack) as u32 as usize;
+            let i = pop_idx(stack);
             let t = &mut store.tables[module.tables[*x as usize] as usize];
             if i.checked_add(n).is_none_or(|e| e > t.elems.len()) {
                 return Err(Trap::new("out of bounds table access"));
@@ -859,9 +958,9 @@ pub(crate) fn exec_store_op(
             t.elems[i..i + n].fill(v);
         }
         TableCopy(dx, sx) => {
-            let n = pop_i32(stack) as u32 as usize;
-            let s = pop_i32(stack) as u32 as usize;
-            let d = pop_i32(stack) as u32 as usize;
+            let n = pop_idx(stack);
+            let s = pop_idx(stack);
+            let d = pop_idx(stack);
             let (da, sa) = (
                 module.tables[*dx as usize] as usize,
                 module.tables[*sx as usize] as usize,
@@ -874,9 +973,9 @@ pub(crate) fn exec_store_op(
             store.tables[da].elems[d..d + n].copy_from_slice(&src);
         }
         TableInit(x, e) => {
-            let n = pop_i32(stack) as u32;
-            let s = pop_i32(stack) as u32;
-            let d = pop_i32(stack) as u32;
+            let n = pop_idx(stack);
+            let s = pop_idx(stack);
+            let d = pop_idx(stack);
             let ta = module.tables[*x as usize] as usize;
             let ea = module.elems[*e as usize] as usize;
             let seg = ElemInst {
@@ -890,12 +989,12 @@ pub(crate) fn exec_store_op(
         ElemDrop(e) => store.elems[module.elems[*e as usize] as usize]
             .items
             .clear(),
-        MemoryInit(x) => {
-            let n = pop_i32(stack) as u32 as usize;
-            let s = pop_i32(stack) as u32 as usize;
-            let d = pop_i32(stack) as u32 as usize;
+        MemoryInit(x, m) => {
+            let n = pop_idx(stack);
+            let s = pop_idx(stack);
+            let d = crate::exec::addr_of(pop(stack)) as usize;
             let da = module.datas[*x as usize] as usize;
-            let ma = module.memories[0] as usize;
+            let ma = module.memories[*m as usize] as usize;
             if s.checked_add(n).is_none_or(|e| e > store.datas[da].len())
                 || d.checked_add(n)
                     .is_none_or(|e| e > store.memories[ma].data.len())
@@ -906,23 +1005,36 @@ pub(crate) fn exec_store_op(
             store.memories[ma].data[d..d + n].copy_from_slice(bytes);
         }
         DataDrop(x) => store.datas[module.datas[*x as usize] as usize].clear(),
-        MemoryCopy => {
-            let n = pop_i32(stack) as u32 as usize;
-            let s = pop_i32(stack) as u32 as usize;
-            let d = pop_i32(stack) as u32 as usize;
-            let mem = &mut store.memories[module.memories[0] as usize].data;
-            if s.checked_add(n).is_none_or(|e| e > mem.len())
-                || d.checked_add(n).is_none_or(|e| e > mem.len())
-            {
+        MemoryCopy(dm, sm) => {
+            // With memory64 the length is i64 if either memory is 64-bit.
+            let n = crate::exec::addr_of(pop(stack));
+            let s = crate::exec::addr_of(pop(stack));
+            let d = crate::exec::addr_of(pop(stack));
+            let (da, sa) = (
+                module.memories[*dm as usize] as usize,
+                module.memories[*sm as usize] as usize,
+            );
+            let fits = |at: u64, len: usize| at.checked_add(n).is_some_and(|e| e <= len as u64);
+            if !fits(s, store.memories[sa].data.len()) || !fits(d, store.memories[da].data.len()) {
                 return Err(Trap::new("out of bounds memory access"));
             }
-            mem.copy_within(s..s + n, d);
+            let (s, d, n) = (s as usize, d as usize, n as usize);
+            if da == sa {
+                store.memories[da].data.copy_within(s..s + n, d);
+            } else {
+                let bytes = store.memories[sa].data[s..s + n].to_vec();
+                store.memories[da].data[d..d + n].copy_from_slice(&bytes);
+            }
         }
-        MemoryFill => {
-            let n = pop_i32(stack) as u32 as usize;
+        MemoryFill(m) => {
+            let n = crate::exec::addr_of(pop(stack));
             let v = pop_i32(stack) as u8;
-            let d = pop_i32(stack) as u32 as usize;
-            let mem = &mut store.memories[module.memories[0] as usize].data;
+            let d = crate::exec::addr_of(pop(stack));
+            let mem = &mut store.memories[module.memories[*m as usize] as usize].data;
+            if d.checked_add(n).is_none_or(|e| e > mem.len() as u64) {
+                return Err(Trap::new("out of bounds memory access"));
+            }
+            let (d, n) = (d as usize, n as usize);
             if d.checked_add(n).is_none_or(|e| e > mem.len()) {
                 return Err(Trap::new("out of bounds memory access"));
             }

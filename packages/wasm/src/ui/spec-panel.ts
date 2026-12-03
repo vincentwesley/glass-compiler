@@ -3,7 +3,8 @@ import { rowId } from '../recorded';
 import type { GlassWasm } from '../vm';
 
 // Every .wast file of the pinned testsuite, bundled as a same-origin asset.
-const FILES = import.meta.glob<string>(['../../spec/test/core/*.wast', '../../spec/test/core/simd/*.wast'], { query: '?url', import: 'default', eager: true });
+// Named by their path below test/core, as the command-line run names them.
+const FILES = import.meta.glob<string>('../../spec/test/core/**/*.wast', { query: '?url', import: 'default', eager: true });
 
 /** Runs the bundled testsuite in the browser and fills the "In your browser" column. */
 export function mountSpec(vm: GlassWasm) {
@@ -11,7 +12,7 @@ export function mountSpec(vm: GlassWasm) {
   const progress = byId<HTMLProgressElement>('spec-progress');
   const status = byId('spec-status');
   const files = Object.entries(FILES)
-    .map(([path, url]) => ({ name: path.split('/').pop()!, url }))
+    .map(([path, url]) => ({ name: path.split('/test/core/')[1]!, url }))
     .sort((a, b) => (a.name < b.name ? -1 : 1));
   button.disabled = files.length === 0;
   button.textContent = `Run all ${files.length} files in your browser`;

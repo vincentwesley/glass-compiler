@@ -305,21 +305,31 @@ pub fn exec_trunc_sat(s: &mut Vec<Value>, sub: u8) {
     s.push(r);
 }
 
+/// An address operand as a number: i32 for 32-bit memories, i64 for 64-bit ones (memory64).
+pub fn addr_of(v: Value) -> u64 {
+    match v {
+        I32(a) => a as u32 as u64,
+        I64(a) => a as u64,
+        v => unreachable!("validated: an address, got {v}"),
+    }
+}
+
 /// The bytes a memory access touches, or the trap if they're out of bounds.
 pub fn range(
     len: usize,
-    addr: i32,
-    offset: u32,
+    addr: u64,
+    offset: u64,
     n: usize,
 ) -> Result<core::ops::Range<usize>, Trap> {
-    let ea = addr as u32 as u64 + offset as u64;
-    if ea + n as u64 > len as u64 {
-        return Err(trap("out of bounds memory access"));
+    let oob = || trap("out of bounds memory access");
+    let ea = addr.checked_add(offset).ok_or_else(oob)?;
+    if ea.checked_add(n as u64).is_none_or(|end| end > len as u64) {
+        return Err(oob());
     }
     Ok(ea as usize..ea as usize + n)
 }
 
-pub fn load(mem: &[u8], op: u8, addr: i32, offset: u32) -> Result<Value, Trap> {
+pub fn load(mem: &[u8], op: u8, addr: u64, offset: u64) -> Result<Value, Trap> {
     let width = crate::opcodes::mem_op(op).unwrap().bytes as usize;
     let r = range(mem.len(), addr, offset, width)?;
     let mut buf = [0u8; 8];
@@ -343,7 +353,7 @@ pub fn load(mem: &[u8], op: u8, addr: i32, offset: u32) -> Result<Value, Trap> {
     })
 }
 
-pub fn store(mem: &mut [u8], op: u8, addr: i32, offset: u32, v: Value) -> Result<(), Trap> {
+pub fn store(mem: &mut [u8], op: u8, addr: u64, offset: u64, v: Value) -> Result<(), Trap> {
     let width = crate::opcodes::mem_op(op).unwrap().bytes as usize;
     let r = range(mem.len(), addr, offset, width)?;
     let raw: u64 = match v {

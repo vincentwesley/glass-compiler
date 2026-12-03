@@ -23,6 +23,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M9 | Glass Wasm: WebAssembly 2.0 (all but SIMD) | **Done** (2026-12-02) |
 | M10 | Glass Wasm: SIMD | **Done** (2026-12-03) |
 | M11 | Glass Console: Game Boy Color | **Done** (2026-12-03) |
+| M12 | Glass Wasm: WebAssembly 3.0, part 1 | **Done** (2026-12-03) |
 
 ## M1: what changed
 
@@ -287,6 +288,53 @@ robustness pass) is in `packages/compiler/docs/`.
 - One `runtime::exec_store_op` serves both the interpreter and the JIT's
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
+
+## M12: WebAssembly 3.0, part 1
+
+- **New in Glass Wasm** (DECISIONS S36):
+  - tail calls;
+  - extended constant expressions;
+  - multiple memories (a memarg's 0x40 flag, a memory index on every memory
+    instruction);
+  - 64-bit memories and tables (`i64` addresses, u64 offsets and sizes
+    throughout, checked additions);
+  - relaxed SIMD, with one fixed answer for each instruction (the SIMD
+    sub-opcode is now a `u16`);
+  - the text format's annotations and `$"quoted"` identifiers.
+
+  The validator follows each memory's and table's address type.
+- **The grade moved to the `wg-3.0` testsuite**, all of `test/core` (258
+  files): **63,685 / 65,199**, the same interpreted and with the JIT.
+  - Every directory of part 1 passes in full: `simd` 25,990,
+    `relaxed-simd` 77, `multi-memory` 912, `memory64` 8,686.
+  - The 1,514 failures are in the files for typed references, exceptions and
+    GC (`gc/`, `exceptions/`, `call_ref`, `br_on_null`, `type-rec` and so on),
+    plus `bulk-memory/table-sub.wast` (subtyping). Each will turn green with
+    parts 2 and 3.
+  - 35 commands of the old 2.0 suite now fail on purpose, because 3.0 changed
+    their answer.
+- **`glass-wasm spec <dir>` recurses into subdirectories** and names files by
+  their path (`memory64/load64.wast`). The page's in-browser run uses the
+  same names. The runner learned `(module definition …)`,
+  `(module instance …)` and `(either …)`.
+- **The JIT** leaves three kinds of function to the interpreter (681 of 6,086
+  in the suite): those with tail calls, those in a module with several
+  memories, and those using a 64-bit memory or table.
+- Glass OS's disk was rebuilt (its `wasm` program is this VM).
+
+## Verification for M12 (local, 2026-12-03)
+
+- The wg-3.0 testsuite: 63,685 / 65,199 in 258 files, interpreted, and with
+  the JIT in release and debug builds (5,405 functions compiled, 681 left to
+  the interpreter).
+- `cargo test -p glass-wasm` (35) and `-p glass-kernel` (20) pass. fmt and
+  clippy are clean: std, no_std RISC-V and `glass-os-wasm`.
+- `glass-wasm bench`: the answers agree. fib 27x, loop 25x, sieve 32x,
+  mandel 24x, simd 88x.
+- `npm run verify` passes; `check:site` covers 14 pages; `check:results`
+  finds all six members current.
+- e2e: Glass Wasm 25 (all 258 files run in the browser match the recorded
+  counts), hub 32, kernel 16, Small C 18.
 
 ## M11: Game Boy Color
 

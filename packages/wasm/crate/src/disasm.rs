@@ -47,9 +47,9 @@ pub fn instr_text(m: &Module, func: &Func, i: &Instr) -> String {
                 .collect::<Vec<_>>()
                 .join(" ")
         ),
-        Call(f) => format!("{name} {}", fname(*f)),
-        CallIndirect(t, 0) => format!("{name} (type {t})"),
-        CallIndirect(t, x) => format!("{name} {x} (type {t})"),
+        Call(f) | ReturnCall(f) => format!("{name} {}", fname(*f)),
+        CallIndirect(t, 0) | ReturnCallIndirect(t, 0) => format!("{name} (type {t})"),
+        CallIndirect(t, x) | ReturnCallIndirect(t, x) => format!("{name} {x} (type {t})"),
         SelectT(ts) => format!(
             "{name} (result{})",
             ts.iter().map(|t| format!(" {t}")).collect::<String>()
@@ -64,7 +64,11 @@ pub fn instr_text(m: &Module, func: &Func, i: &Instr) -> String {
         ),
         RefFunc(f) => format!("{name} {}", fname(*f)),
         TableGet(x) | TableSet(x) | TableSize(x) | TableGrow(x) | TableFill(x) | ElemDrop(x)
-        | MemoryInit(x) | DataDrop(x) => format!("{name} {x}"),
+        | DataDrop(x) => format!("{name} {x}"),
+        MemoryInit(d, 0) => format!("{name} {d}"),
+        MemoryInit(d, m) => format!("{name} {m} {d}"),
+        MemorySize(m) | MemoryGrow(m) | MemoryFill(m) if *m != 0 => format!("{name} {m}"),
+        MemoryCopy(d, s) if (*d, *s) != (0, 0) => format!("{name} {d} {s}"),
         TableCopy(d, s) => format!("{name} {d} {s}"),
         TableInit(x, e) => format!("{name} {x} {e}"),
         LocalGet(x) | LocalSet(x) | LocalTee(x) => format!("{name} {}", local(*x)),
@@ -72,6 +76,9 @@ pub fn instr_text(m: &Module, func: &Func, i: &Instr) -> String {
         Load(op, a) | Store(op, a) => {
             let natural = mem_op(*op).unwrap().bytes.trailing_zeros();
             let mut s = name.to_string();
+            if a.mem != 0 {
+                s += &format!(" {}", a.mem);
+            }
             if a.offset != 0 {
                 s += &format!(" offset={}", a.offset);
             }
@@ -98,6 +105,9 @@ pub fn instr_text(m: &Module, func: &Func, i: &Instr) -> String {
             }
             .trailing_zeros();
             let mut s = name.to_string();
+            if a.mem != 0 {
+                s += &format!(" {}", a.mem);
+            }
             if a.offset != 0 {
                 s += &format!(" offset={}", a.offset);
             }

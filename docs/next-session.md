@@ -36,10 +36,10 @@
 
 ## Current state
 
-- **M1 to M9 are done.**
+- **M1 to M12 are done.**
   - Glass Compiler (`/glass-compiler/`) compiles Pane to bytecode and WebAssembly.
-  - Glass Wasm (`/wasm/`) passes the WebAssembly 2.0 testsuite (all but
-    SIMD; DECISIONS S33) and debugs
+  - Glass Wasm (`/wasm/`) is graded by the WebAssembly 3.0 testsuite
+    (DECISIONS S36) and debugs
     compiled Pane and C. Its crate builds without std too (feature `std`).
   - Small C (`/small-c/`): c-testsuite 220 / 220 on Node and on Glass Wasm.
   - Glass Console's CHIP-8 (`/console/`, 9 / 9) and Game Boy
@@ -52,14 +52,18 @@
     message; 32 / 32 known-answer sessions. The hub is at `/series/`.
   - Glass Wasm's command-line build has an x86-64 JIT (S32): the spec
     testsuite passes with every function compiled; `glass-wasm bench`.
-- Glass Wasm is all of WebAssembly 2.0, SIMD included (S34): 54,006 / 54,006
-  in 148 files, interpreted and with the JIT.
+- Glass Wasm is all of WebAssembly 2.0 (S34), and WebAssembly 3.0 part 1
+  (S36): tail calls, extended const, multiple memories, 64-bit memories and
+  tables, relaxed SIMD. It is graded by the whole `wg-3.0` testsuite:
+  63,685 / 65,199 in 258 files, interpreted and with the JIT. **Next: M13**,
+  3.0 part 2 (typed function references, then exceptions), then M14 (GC). To
+  find what is left:
+  `cargo run --release -p glass-wasm -- spec packages/wasm/spec/test/core -v`.
 - Glass Console's Game Boy is also a Game Boy Color (S35): 108 / 119 on its
   own test battery, cgb-acid2 included; `node packages/console/scripts/grade-gb.mjs`
   grades both machines.
-- Stretch list: threads and later Wasm proposals in Glass Wasm (each graded
-  by its own spec tests); and, for the JIT, values in registers
-  and on-stack replacement. Owner-only steps are in NEEDS-VIN.md (publishing
+- Stretch list: threads in Glass Wasm; and, for the JIT, values in registers,
+  on-stack replacement and native tail calls. Owner-only steps are in NEEDS-VIN.md (publishing
   the VS Code extension; branch protection names).
 - Glass OS: rebuild with `node packages/kernel/scripts/build-os.mjs` (clang
   18, lld, `rustup target add riscv32im-unknown-none-elf`); commit

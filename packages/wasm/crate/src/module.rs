@@ -63,8 +63,21 @@ impl fmt::Display for FuncType {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    pub min: u32,
-    pub max: Option<u32>,
+    pub min: u64,
+    pub max: Option<u64>,
+    /// A 64-bit memory or table (WebAssembly 3.0's memory64): i64 addresses and sizes.
+    pub is64: bool,
+}
+
+impl Limits {
+    /// The type of this memory's or table's addresses, indices and sizes.
+    pub fn index_type(&self) -> ValType {
+        if self.is64 {
+            ValType::I64
+        } else {
+            ValType::I32
+        }
+    }
 }
 
 /// A table: its element type and size limits.
@@ -175,7 +188,9 @@ impl BlockType {
 pub struct MemArg {
     /// log2 of the alignment hint
     pub align: u32,
-    pub offset: u32,
+    pub offset: u64,
+    /// Which memory (WebAssembly 3.0's multiple memories; 0 before).
+    pub mem: u32,
 }
 
 /// One instruction. Numeric instructions without immediates are `Num(opcode)`,
@@ -210,6 +225,10 @@ pub enum Instr {
     Call(u32),
     /// (type index, table index)
     CallIndirect(u32, u32),
+    /// Tail calls (WebAssembly 3.0): the callee replaces the caller's frame.
+    ReturnCall(u32),
+    /// (type index, table index)
+    ReturnCallIndirect(u32, u32),
     Drop,
     Select,
     /// `select` with an explicit type (required for references).
@@ -222,8 +241,8 @@ pub enum Instr {
     GlobalSet(u32),
     Load(u8, MemArg),
     Store(u8, MemArg),
-    MemorySize,
-    MemoryGrow,
+    MemorySize(u32),
+    MemoryGrow(u32),
     I32Const(i32),
     I64Const(i64),
     F32Const(u32),
@@ -244,22 +263,24 @@ pub enum Instr {
     /// (table, element segment)
     TableInit(u32, u32),
     ElemDrop(u32),
-    MemoryInit(u32),
+    /// (data segment, memory)
+    MemoryInit(u32, u32),
     DataDrop(u32),
-    MemoryCopy,
-    MemoryFill,
+    /// (destination memory, source memory)
+    MemoryCopy(u32, u32),
+    MemoryFill(u32),
     /// `v128.const`, as its 16 bytes.
     V128Const([u8; 16]),
     /// `i8x16.shuffle`: the 16 lane indices.
     Shuffle([u8; 16]),
     /// SIMD loads and `v128.store`, by their 0xFD sub-opcode (see [`crate::simd`]).
-    SimdMem(u8, MemArg),
+    SimdMem(u16, MemArg),
     /// `v128.loadN_lane` / `v128.storeN_lane`: (sub-opcode, memarg, lane).
-    SimdMemLane(u8, MemArg, u8),
+    SimdMemLane(u16, MemArg, u8),
     /// `*.extract_lane` / `*.replace_lane`: (sub-opcode, lane).
-    SimdLane(u8, u8),
+    SimdLane(u16, u8),
     /// Every other SIMD instruction, by its sub-opcode.
-    Simd(u8),
+    Simd(u16),
 }
 
 #[derive(Clone, Debug, PartialEq)]

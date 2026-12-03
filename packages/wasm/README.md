@@ -1,7 +1,9 @@
 # Glass Wasm
 
-**A WebAssembly machine you can see through.** A WebAssembly 2.0 virtual
-machine (SIMD included) written from scratch in Rust, with no dependencies. It is compiled to
+**A WebAssembly machine you can see through.** A WebAssembly virtual machine
+written from scratch in Rust, with no dependencies: all of WebAssembly 2.0, and
+of 3.0 so far tail calls, extended constants, multiple memories, 64-bit memories
+and relaxed SIMD. It is compiled to
 WebAssembly itself, so its debugger runs in your browser: the value stack, call
 frames and their locals, open blocks and linear memory are on show at every
 step.
@@ -13,18 +15,21 @@ step.
 ## Graded by the official testsuite
 
 Glass Wasm runs the WebAssembly working group's own testsuite: every `.wast`
-file in `test/core` of [WebAssembly/spec at tag `wg-2.0`](https://github.com/WebAssembly/spec/tree/wg-2.0/test/core)
-and its `simd/` directory,
-a shallow git submodule at `packages/wasm/spec`.
+file in `test/core` of [WebAssembly/spec at tag `wg-3.0`](https://github.com/WebAssembly/spec/tree/wg-3.0/test/core)
+and its subdirectories, a shallow git submodule at `packages/wasm/spec`.
 
-**54,006 of 54,006 commands pass, in all 148 files.** The page shows the
-recorded count per file and can run the same files again in your browser
-(about 4 seconds on the live site, fetching the 148 files included).
+**63,685 of 65,199 commands pass, and 211 of the 258 files pass completely.**
+The failures are the files for the rest of WebAssembly 3.0: typed function
+references, exceptions and garbage collection (DECISIONS S36). They stay in the
+count until Glass Wasm does them. The page shows the recorded count per file
+and can run the same files again in your browser.
 
 How it's graded:
 
 - `assert_return`, `assert_return_canonical_nan` and
   `assert_return_arithmetic_nan` compare results bit for bit.
+  An `(either …)` result accepts any of its choices (relaxed SIMD); Glass
+  Wasm always gives the first one the spec lists (DECISIONS S36).
 - `assert_trap` and `assert_exhaustion` need a trap whose message starts with
   the expected text, as in the reference interpreter.
 - `assert_malformed`, `assert_invalid` and `assert_unlinkable` need the module
@@ -86,9 +91,10 @@ On Linux x86-64 the command-line build can compile WebAssembly to machine code
   number of times (`Jit::new(n)`); the spec run and the benchmarks compile
   every function before its first call.
 
-**Graded by the same testsuite:** `glass-wasm spec spec/test/core spec/test/core/simd --jit` passes
-**54,006 of 54,006** commands with all 5,106 functions compiled, none left to
-the interpreter.
+**Graded by the same testsuite:** `glass-wasm spec spec/test/core --jit` passes
+the same **63,685 of 65,199** commands as the interpreter. 5,405 functions are
+compiled; 681 are left to the interpreter: those with tail calls, and those in
+modules with several memories or with 64-bit memories or tables.
 
 `glass-wasm bench` (on a 4-core Intel Xeon at 2.1 GHz; your numbers will differ):
 
@@ -113,7 +119,7 @@ npm run spec -w @glass/wasm             # the whole testsuite, file by file
 npm run dev -w @glass/wasm              # the debugger at http://localhost:5173/glass-compiler/wasm/
 npm run test:e2e -w @glass/wasm         # Playwright + axe on the built site
 node scripts/record-results.mjs wasm    # re-record results.json after a change
-cargo run --release -p glass-wasm -- spec packages/wasm/spec/test/core packages/wasm/spec/test/core/simd --jit   # the testsuite with the JIT
+cargo run --release -p glass-wasm -- spec packages/wasm/spec/test/core --jit   # the testsuite with the JIT
 cargo run --release -p glass-wasm -- bench                                    # the JIT against the interpreter
 ```
 

@@ -155,20 +155,26 @@ impl<'a> Reader<'a> {
     }
 
     fn limits(&mut self) -> Result<Limits> {
-        match self.byte()? {
-            0x00 => Ok(Limits {
-                min: self.u32()?,
-                max: None,
-            }),
-            0x01 => {
-                let min = self.u32()?;
-                Ok(Limits {
-                    min,
-                    max: Some(self.u32()?),
-                })
-            }
-            _ => self.err("integer too large"),
+        // Flags: bit 0 a maximum follows, bit 2 a 64-bit memory or table (memory64).
+        let flags = self.byte()?;
+        if flags & !0x05 != 0 {
+            return self.err("integer too large");
         }
+        let is64 = flags & 4 != 0;
+        let num = |r: &mut Self| {
+            if is64 {
+                r.uleb(64)
+            } else {
+                r.u32().map(u64::from)
+            }
+        };
+        let min = num(self)?;
+        let max = if flags & 1 != 0 {
+            Some(num(self)?)
+        } else {
+            None
+        };
+        Ok(Limits { min, max, is64 })
     }
 
     fn table_type(&mut self) -> Result<TableType> {
@@ -269,12 +275,16 @@ impl<'a> Reader<'a> {
     }
 
     fn memarg(&mut self) -> Result<MemArg> {
-        let align = self.u32()?;
-        if align >= 32 {
+        // Bit 6 of the flags says a memory index follows (multiple memories).
+        // Flags 0..63 are an alignment; 64..127 an alignment and a memory index.
+        let flags = self.u32()?;
+        let align = flags & !0x40;
+        if align >= 64 {
             return self.err("malformed memop flags");
         }
-        let offset = self.u32()?;
-        Ok(MemArg { align, offset })
+        let mem = if flags & 0x40 != 0 { self.u32()? } else { 0 };
+        let offset = self.uleb(64)?;
+        Ok(MemArg { align, offset, mem })
     }
 
     /// Reads instructions until the `end` that closes the expression (depth 0).
@@ -325,6 +335,11 @@ impl<'a> Reader<'a> {
                     let t = self.u32()?;
                     Instr::CallIndirect(t, self.u32()?)
                 }
+                0x12 => Instr::ReturnCall(self.u32()?),
+                0x13 => {
+                    let t = self.u32()?;
+                    Instr::ReturnCallIndirect(t, self.u32()?)
+                }
                 0x1a => Instr::Drop,
                 0x1b => Instr::Select,
                 0x1c => Instr::SelectT(self.vec(|r| r.valtype())?),
@@ -337,16 +352,8 @@ impl<'a> Reader<'a> {
                 0x24 => Instr::GlobalSet(self.u32()?),
                 0x28..=0x35 => Instr::Load(op, self.memarg()?),
                 0x36..=0x3e => Instr::Store(op, self.memarg()?),
-                0x3f | 0x40 => {
-                    if self.byte()? != 0 {
-                        return self.err("zero flag expected");
-                    }
-                    if op == 0x3f {
-                        Instr::MemorySize
-                    } else {
-                        Instr::MemoryGrow
-                    }
-                }
+                0x3f => Instr::MemorySize(self.u32()?),
+                0x40 => Instr::MemoryGrow(self.u32()?),
                 0x41 => Instr::I32Const(self.sleb(32)? as i32),
                 0x42 => Instr::I64Const(self.sleb(64)?),
                 0x43 => Instr::F32Const(u32::from_le_bytes(self.take(4)?.try_into().unwrap())),
@@ -362,24 +369,14 @@ impl<'a> Reader<'a> {
                     sub @ 0..=7 => Instr::TruncSat(sub as u8),
                     8 => {
                         let d = self.u32()?;
-                        if self.byte()? != 0 {
-                            return self.err("zero byte expected");
-                        }
-                        Instr::MemoryInit(d)
+                        Instr::MemoryInit(d, self.u32()?)
                     }
                     9 => Instr::DataDrop(self.u32()?),
                     10 => {
-                        if self.byte()? != 0 || self.byte()? != 0 {
-                            return self.err("zero byte expected");
-                        }
-                        Instr::MemoryCopy
+                        let d = self.u32()?;
+                        Instr::MemoryCopy(d, self.u32()?)
                     }
-                    11 => {
-                        if self.byte()? != 0 {
-                            return self.err("zero byte expected");
-                        }
-                        Instr::MemoryFill
-                    }
+                    11 => Instr::MemoryFill(self.u32()?),
                     12 => {
                         let e = self.u32()?;
                         Instr::TableInit(self.u32()?, e)
@@ -641,7 +638,7 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
         && m.funcs.iter().any(|f| {
             f.body
                 .iter()
-                .any(|i| matches!(i, Instr::MemoryInit(_) | Instr::DataDrop(_)))
+                .any(|i| matches!(i, Instr::MemoryInit(..) | Instr::DataDrop(_)))
         })
     {
         return Err(DecodeError {
