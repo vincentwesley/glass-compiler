@@ -18,7 +18,7 @@ pub mod x64;
 use alloc::boxed::Box;
 use core::ffi::c_void;
 
-use crate::module::{FuncType, Instr, ValType, Value};
+use crate::module::{FuncType, HeapType, Instr, ValType, Value};
 use crate::runtime::{FuncInst, ModuleInst, Store, Trap, MAX_FRAMES};
 use x64::*;
 
@@ -312,7 +312,7 @@ pub fn to_bits(v: Value) -> u64 {
         Value::F32(x) => x as u64,
         Value::F64(x) => x,
         // References: the address plus one, so null is 0.
-        Value::FuncRef(r) | Value::ExternRef(r) => r.map_or(0, |a| a as u64 + 1),
+        Value::FuncRef(r) | Value::ExternRef(r) | Value::ExnRef(r) => r.map_or(0, |a| a as u64 + 1),
         Value::V128(_) => unreachable!("a v128 takes a whole slot: write_slot"),
     }
 }
@@ -323,8 +323,14 @@ pub fn from_bits(t: ValType, b: u64) -> Value {
         ValType::I64 => Value::I64(b as i64),
         ValType::F32 => Value::F32(b as u32),
         ValType::F64 => Value::F64(b),
-        ValType::FuncRef => Value::FuncRef(b.checked_sub(1).map(|a| a as u32)),
-        ValType::ExternRef => Value::ExternRef(b.checked_sub(1).map(|a| a as u32)),
+        ValType::Ref(r) => {
+            let a = b.checked_sub(1).map(|a| a as u32);
+            match r.heap.top() {
+                HeapType::Extern => Value::ExternRef(a),
+                HeapType::Exn => Value::ExnRef(a),
+                _ => Value::FuncRef(a),
+            }
+        }
         ValType::V128 => unreachable!("a v128 takes a whole slot: read_slot"),
     }
 }

@@ -56,7 +56,7 @@ pub fn instr_text(m: &Module, func: &Func, i: &Instr) -> String {
         ),
         RefNull(t) => format!(
             "{name} {}",
-            if *t == ValType::ExternRef {
+            if *t == ValType::EXTERNREF {
                 "extern"
             } else {
                 "func"

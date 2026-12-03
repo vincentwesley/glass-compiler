@@ -24,6 +24,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M10 | Glass Wasm: SIMD | **Done** (2026-12-03) |
 | M11 | Glass Console: Game Boy Color | **Done** (2026-12-03) |
 | M12 | Glass Wasm: WebAssembly 3.0, part 1 | **Done** (2026-12-03) |
+| M13 | Glass Wasm: WebAssembly 3.0, part 2 | **Done** (2026-12-03) |
 
 ## M1: what changed
 
@@ -288,6 +289,47 @@ robustness pass) is in `packages/compiler/docs/`.
 - One `runtime::exec_store_op` serves both the interpreter and the JIT's
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
+
+## M13: WebAssembly 3.0, part 2
+
+- **Typed function references** (DECISIONS S37):
+  - `ValType::Ref(RefType { nullable, heap })` replaces funcref/externref;
+    `HeapType` has the abstract types of 3.0 (GC's included) and `Type(i)`;
+  - `call_ref`, `return_call_ref`, `ref.as_non_null`, `br_on_null`,
+    `br_on_non_null`; `ref.func` is `(ref $t)`;
+  - non-nullable locals must be set before `local.get` (tracked per block);
+  - a table may have an initial value, in both formats;
+  - the validator checks by subtyping (`heap_sub`, `val_sub`).
+- **Canonical types.** Each module type gets a key; the store gives equal keys
+  one index, and an instance's types point at those indices. So two modules'
+  `(ref $t)` are the same exactly when their types are equivalent, and import
+  checks, `call_indirect` and `call_ref` compare canonical types.
+- **Exceptions:** tags (section 13, import and export kind 4), `throw`,
+  `throw_ref`, `try_table` with its four catch clauses, `exnref`.
+  - A thrown exception is stored on the `Store` (`exns`, `pending_exn`) and
+    travels as the trap "uncaught exception". `Thread::step` catches it and
+    unwinds labels and frames to the nearest `try_table` with a matching
+    clause, then branches to its label.
+  - It crosses host functions, nested `Store::invoke` and JIT frames as a
+    trap, so nothing between needs to know about it.
+  - The spec runner understands `assert_exception`.
+- **The JIT** also leaves to the interpreter functions with typed function
+  references or exceptions (773 of 6,390 in the suite).
+- **Grade: 64,417 / 65,199**, 238 of 258 files, interpreted and with the JIT.
+  Every file of part 2 passes, except 3 commands of `exceptions/tag.wast`
+  that use `rec`. The 782 failures are GC's.
+- Glass OS's disk was rebuilt (its `wasm` program is this VM).
+
+## Verification for M13 (local, 2026-12-03)
+
+- The wg-3.0 testsuite: 64,417 / 65,199 in 258 files, interpreted, and with
+  the JIT in release and debug builds (5,617 functions compiled, 773 left to
+  the interpreter).
+- `cargo test -p glass-wasm` (36) and `-p glass-kernel` pass. fmt and clippy
+  are clean: std, no_std RISC-V and `glass-os-wasm`.
+- `glass-wasm bench`: the answers agree. fib 28x, loop 45x, sieve 16x,
+  mandel 23x, simd 100x.
+- `npm run verify`, `check:site`, `check:results` and the e2e suites pass.
 
 ## M12: WebAssembly 3.0, part 1
 

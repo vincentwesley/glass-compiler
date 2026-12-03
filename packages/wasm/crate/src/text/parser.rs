@@ -259,26 +259,54 @@ fn is_index(s: &Sexp) -> bool {
     }
 }
 
-fn valtype(s: &Sexp) -> Result<ValType> {
+fn valtype(s: &Sexp, names: &Space) -> Result<ValType> {
     match s.atom() {
         Some("i32") => Ok(ValType::I32),
         Some("i64") => Ok(ValType::I64),
         Some("f32") => Ok(ValType::F32),
         Some("f64") => Ok(ValType::F64),
-        Some("funcref") => Ok(ValType::FuncRef),
-        Some("externref") => Ok(ValType::ExternRef),
         Some("v128") => Ok(ValType::V128),
-        _ => fail("unexpected token", s),
+        _ => reftype(s, names),
     }
 }
 
-/// `funcref` / `externref`, or the heap type `func` / `extern` (as in `ref.null func`).
-fn reftype(s: &Sexp) -> Result<ValType> {
-    match s.atom() {
-        Some("funcref" | "func") => Ok(ValType::FuncRef),
-        Some("externref" | "extern") => Ok(ValType::ExternRef),
-        _ => fail("unexpected token", s),
+/// A reference type: `(ref null? heaptype)`, or a shorthand (`funcref`,
+/// `externref`, `exnref`, `nullfuncref`…) for a nullable one.
+fn reftype(s: &Sexp, names: &Space) -> Result<ValType> {
+    if let Some(a) = s.atom() {
+        let h = match a {
+            "nullref" => Some(HeapType::None),
+            "nullfuncref" => Some(HeapType::NoFunc),
+            "nullexternref" => Some(HeapType::NoExtern),
+            "nullexnref" => Some(HeapType::NoExn),
+            _ => a.strip_suffix("ref").and_then(HeapType::from_name),
+        };
+        return match h {
+            Some(h) => Ok(ValType::null_ref(h)),
+            None => fail("unexpected token", s),
+        };
     }
+    if s.is_form("ref") {
+        let l = &s.list().unwrap()[1..];
+        let (nullable, l) = match l.first().and_then(|x| x.atom()) {
+            Some("null") => (true, &l[1..]),
+            _ => (false, l),
+        };
+        let [h] = l else {
+            return fail("unexpected token", s);
+        };
+        let heap = heaptype(h, names)?;
+        return Ok(ValType::Ref(RefType { nullable, heap }));
+    }
+    fail("unexpected token", s)
+}
+
+/// A heap type: an abstract one's name (`func`, `extern`…) or a type index.
+fn heaptype(s: &Sexp, names: &Space) -> Result<HeapType> {
+    if let Some(h) = s.atom().and_then(HeapType::from_name) {
+        return Ok(h);
+    }
+    Ok(HeapType::Type(names.resolve(s, "type")?))
 }
 
 fn string_of(s: &Sexp) -> Result<String> {
@@ -299,6 +327,7 @@ enum Kind {
     Table,
     Memory,
     Global,
+    Tag,
 }
 
 struct Ctx {
@@ -308,6 +337,7 @@ struct Ctx {
     tables: Space,
     memories: Space,
     globals: Space,
+    tags: Space,
     elems: Space,
     datas: Space,
 }
@@ -347,10 +377,11 @@ fn parse_typeuse(items: &[Sexp], ctx: &Ctx, allow_names: bool) -> Result<(TypeUs
             if l.len() != 2 {
                 return fail("unexpected token", s);
             }
-            tu.params.push((Some(name.to_string()), valtype(&l[1])?));
+            tu.params
+                .push((Some(name.to_string()), valtype(&l[1], &ctx.type_names)?));
         } else {
             for t in l {
-                tu.params.push((None, valtype(t)?));
+                tu.params.push((None, valtype(t, &ctx.type_names)?));
             }
         }
         tu.inline = true;
@@ -358,7 +389,7 @@ fn parse_typeuse(items: &[Sexp], ctx: &Ctx, allow_names: bool) -> Result<(TypeUs
     }
     while let Some(s) = items.get(i).filter(|s| s.is_form("result")) {
         for t in &s.list().unwrap()[1..] {
-            tu.results.push(valtype(t)?);
+            tu.results.push(valtype(t, &ctx.type_names)?);
         }
         tu.inline = true;
         i += 1;
@@ -459,19 +490,19 @@ fn limits(items: &[Sexp], at: &Sexp) -> Result<Limits> {
     }
 }
 
-fn global_type(s: &Sexp) -> Result<GlobalType> {
+fn global_type(s: &Sexp, names: &Space) -> Result<GlobalType> {
     if s.is_form("mut") {
         let l = s.list().unwrap();
         if l.len() != 2 {
             return fail("unexpected token", s);
         }
         Ok(GlobalType {
-            ty: valtype(&l[1])?,
+            ty: valtype(&l[1], names)?,
             mutable: true,
         })
     } else {
         Ok(GlobalType {
-            ty: valtype(s)?,
+            ty: valtype(s, names)?,
             mutable: false,
         })
     }
@@ -492,12 +523,22 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
         tables: Space::default(),
         memories: Space::default(),
         globals: Space::default(),
+        tags: Space::default(),
         elems: Space::default(),
         datas: Space::default(),
     };
 
+    // Pass 0: the explicit types' names, so a type can refer to itself (or,
+    // in a reference type, to any type by name).
+    for f in fields {
+        if f.head() == Some("type") {
+            let (id, _) = field_id(&f.list().unwrap()[1..]);
+            ctx.type_names.add(id, f, "type")?;
+        }
+    }
+
     // Pass 1: explicit types, and every index space's names, in order.
-    let mut defined = [false; 4]; // a non-import definition of each kind seen
+    let mut defined = [false; 5]; // a non-import definition of each kind seen
     for f in fields {
         let Some(head) = f.head() else {
             return fail("unexpected token", f);
@@ -510,7 +551,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                 return fail(
                     format!(
                         "import after {}",
-                        ["function", "table", "memory", "global"]
+                        ["function", "table", "memory", "global", "tag"]
                             [defined.iter().position(|&d| d).unwrap()]
                     ),
                     f,
@@ -524,6 +565,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                 Kind::Table => (&mut ctx.tables, "table"),
                 Kind::Memory => (&mut ctx.memories, "memory"),
                 Kind::Global => (&mut ctx.globals, "global"),
+                Kind::Tag => (&mut ctx.tags, "tag"),
             };
             space.add(id, f, what).map(|_| ())
         };
@@ -539,7 +581,6 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                 if used != def.list().unwrap().len() - 1 || tu.index.is_some() {
                     return fail("unexpected token", def);
                 }
-                ctx.type_names.add(id, f, "type")?;
                 ctx.types.push(FuncType {
                     params: tu.params.iter().map(|p| p.1).collect(),
                     results: tu.results,
@@ -554,6 +595,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                     Some("table") => Kind::Table,
                     Some("memory") => Kind::Memory,
                     Some("global") => Kind::Global,
+                    Some("tag") => Kind::Tag,
                     _ => return fail("unexpected token", desc),
                 };
                 let (did, _) = field_id(&desc.list().unwrap()[1..]);
@@ -562,7 +604,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                     return fail(
                         format!(
                             "import after {}",
-                            ["function", "table", "memory", "global"]
+                            ["function", "table", "memory", "global", "tag"]
                                 [defined.iter().position(|&d| d).unwrap()]
                         ),
                         f,
@@ -574,14 +616,16 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                     Kind::Table => (&mut ctx.tables, "table"),
                     Kind::Memory => (&mut ctx.memories, "memory"),
                     Kind::Global => (&mut ctx.globals, "global"),
+                    Kind::Tag => (&mut ctx.tags, "tag"),
                 };
                 space.add(did, desc, what)?;
             }
-            "func" | "table" | "memory" | "global" => {
+            "func" | "table" | "memory" | "global" | "tag" => {
                 let kind = match head {
                     "func" => Kind::Func,
                     "table" => Kind::Table,
                     "memory" => Kind::Memory,
+                    "tag" => Kind::Tag,
                     _ => Kind::Global,
                 };
                 let (_, import, _) = inline_exports_imports(rest)?;
@@ -659,7 +703,10 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                     });
                 }
                 if let Some((module, name)) = import {
-                    let t = table_type(rest, f)?;
+                    let (t, extra) = table_type(rest, f, &ctx.type_names)?;
+                    if let Some(x) = extra.first() {
+                        return fail("unexpected token", x);
+                    }
                     m.imports.push(Import {
                         module,
                         name,
@@ -668,7 +715,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                 } else if addr_type(rest).1.len() == 2 && addr_type(rest).1[1].is_form("elem") {
                     // (table [i64] reftype (elem …)): a table exactly as big as its active segment.
                     let (is64, rest) = addr_type(rest);
-                    let ty = reftype(&rest[0])?;
+                    let ty = reftype(&rest[0], &ctx.type_names)?;
                     let items = &rest[1].list().unwrap()[1..];
                     let init = elem_items(items, ty, &mut ctx)?;
                     let n = init.len() as u64;
@@ -680,6 +727,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                             is64,
                         },
                     });
+                    m.table_inits.push(None);
                     m.elems.push(Elem {
                         ty,
                         mode: SegMode::Active {
@@ -696,7 +744,14 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                         init,
                     });
                 } else {
-                    m.tables.push(table_type(rest, f)?);
+                    // A table, and its initial value if one follows the type.
+                    let (t, init) = table_type(rest, f, &ctx.type_names)?;
+                    m.tables.push(t);
+                    m.table_inits.push(if init.is_empty() {
+                        None
+                    } else {
+                        Some(const_expr(init, &mut ctx, f)?)
+                    });
                 }
             }
             "memory" => {
@@ -761,7 +816,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                 let Some(ty_s) = rest.first() else {
                     return fail("unexpected token", f);
                 };
-                let ty = global_type(ty_s)?;
+                let ty = global_type(ty_s, &ctx.type_names)?;
                 if let Some((module, name)) = import {
                     if rest.len() != 1 {
                         return fail("unexpected token", &rest[1]);
@@ -774,6 +829,26 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                 } else {
                     let init = const_expr(&rest[1..], &mut ctx, f)?;
                     m.globals.push(Global { ty, init });
+                }
+            }
+            "tag" => {
+                let (exports, import, rest) = inline_exports_imports(rest)?;
+                let my_index = m.tag_count() as u32;
+                for e in exports {
+                    m.exports.push(Export {
+                        name: e,
+                        kind: ExternKind::Tag,
+                        index: my_index,
+                    });
+                }
+                let t = tag_type(rest, f, &mut ctx)?;
+                match import {
+                    Some((module, name)) => m.imports.push(Import {
+                        module,
+                        name,
+                        desc: ImportDesc::Tag(t),
+                    }),
+                    None => m.tags.push(t),
                 }
             }
             "export" => {
@@ -789,6 +864,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                     Some("table") => (ExternKind::Table, ctx.tables.resolve(&dl[1], "table")?),
                     Some("memory") => (ExternKind::Memory, ctx.memories.resolve(&dl[1], "memory")?),
                     Some("global") => (ExternKind::Global, ctx.globals.resolve(&dl[1], "global")?),
+                    Some("tag") => (ExternKind::Tag, ctx.tags.resolve(&dl[1], "tag")?),
                     _ => return fail("unexpected token", desc),
                 };
                 m.exports.push(Export { name, kind, index });
@@ -825,22 +901,25 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                 let mut offset = None;
                 if let Some(x) = r
                     .first()
-                    .filter(|x| x.list().is_some() && !x.is_form("item"))
+                    .filter(|x| x.list().is_some() && !x.is_form("item") && !x.is_form("ref"))
                 {
                     offset = Some(offset_expr(x, &mut ctx)?);
                     r = &r[1..];
                 }
-                let (ty, init) = match r.first().and_then(|x| x.atom()) {
-                    Some("func") => (
-                        ValType::FuncRef,
-                        elem_items(&r[1..], ValType::FuncRef, &mut ctx)?,
-                    ),
-                    Some("funcref" | "externref") => {
-                        let ty = reftype(&r[0])?;
+                // A list of function indices is a segment of `(ref func)` (3.0).
+                let func = ValType::non_null(HeapType::Func);
+                let is_reftype =
+                    |x: &Sexp| x.is_form("ref") || x.atom().is_some_and(|a| a.ends_with("ref"));
+                let (ty, init) = match r.first() {
+                    Some(x) if x.atom() == Some("func") => {
+                        (func, elem_items(&r[1..], func, &mut ctx)?)
+                    }
+                    Some(x) if is_reftype(x) => {
+                        let ty = reftype(x, &ctx.type_names)?;
                         (ty, elem_items(&r[1..], ty, &mut ctx)?)
                     }
                     // 1.0: plain function indices
-                    _ => (ValType::FuncRef, elem_items(r, ValType::FuncRef, &mut ctx)?),
+                    _ => (func, elem_items(r, func, &mut ctx)?),
                 };
                 let mode = match (declare, offset) {
                     (true, None) => SegMode::Declarative,
@@ -897,15 +976,19 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
     Ok(m)
 }
 
-fn table_type(items: &[Sexp], at: &Sexp) -> Result<TableType> {
-    match items.split_last() {
-        Some((last, lim)) if matches!(last.atom(), Some("funcref" | "externref")) => {
-            Ok(TableType {
-                elem: reftype(last)?,
-                limits: limits(lim, at)?,
-            })
-        }
-        _ => fail("unexpected token", at),
+/// `i64? limits reftype`, then (for a defined table) an initial value: returns
+/// the table type and the items after the reference type.
+fn table_type<'s>(items: &'s [Sexp], at: &Sexp, names: &Space) -> Result<(TableType, &'s [Sexp])> {
+    let is_ref = |s: &Sexp| s.is_form("ref") || s.atom().is_some_and(|a| a.ends_with("ref"));
+    match items.iter().position(is_ref) {
+        Some(k) => Ok((
+            TableType {
+                elem: reftype(&items[k], names)?,
+                limits: limits(&items[..k], at)?,
+            },
+            &items[k + 1..],
+        )),
+        None => fail("unexpected token", at),
     }
 }
 
@@ -915,7 +998,7 @@ fn elem_items(items: &[Sexp], ty: ValType, ctx: &mut Ctx) -> Result<Vec<Vec<Inst
     let mut out = Vec::new();
     for x in items {
         if x.list().is_none() {
-            if ty != ValType::FuncRef {
+            if ty.ref_type().map(|r| r.heap.top()) != Some(HeapType::Func) {
                 return fail("unexpected token", x);
             }
             out.push(vec![
@@ -940,16 +1023,29 @@ fn import_desc(kind: &str, items: &[Sexp], at: &Sexp, ctx: &mut Ctx) -> Result<I
             }
             ImportDesc::Func(resolve_typeuse(&tu, &mut ctx.types, at)?)
         }
-        "table" => ImportDesc::Table(table_type(items, at)?),
+        "table" => match table_type(items, at, &ctx.type_names)? {
+            (t, []) => ImportDesc::Table(t),
+            (_, rest) => return fail("unexpected token", &rest[0]),
+        },
         "memory" => ImportDesc::Memory(limits(items, at)?),
         "global" => {
             let [t] = items else {
                 return fail("unexpected token", at);
             };
-            ImportDesc::Global(global_type(t)?)
+            ImportDesc::Global(global_type(t, &ctx.type_names)?)
         }
+        "tag" => ImportDesc::Tag(tag_type(items, at, ctx)?),
         _ => return fail("unexpected token", at),
     })
+}
+
+/// A tag's type: a typeuse with no results (checked by the validator).
+fn tag_type(items: &[Sexp], at: &Sexp, ctx: &mut Ctx) -> Result<u32> {
+    let (tu, used) = parse_typeuse(items, ctx, true)?;
+    if used != items.len() {
+        return fail("unexpected token", &items[used]);
+    }
+    resolve_typeuse(&tu, &mut ctx.types, at)
 }
 
 /// `(offset instr*)` or a single folded instruction.
@@ -1006,12 +1102,12 @@ fn parse_func(items: &[Sexp], name: Option<&str>, at: &Sexp, ctx: &mut Ctx) -> R
             }
             locals_space.add(Some(n), s, "local")?;
             local_names.push(Some(n.to_string()));
-            locals.push(valtype(&l[1])?);
+            locals.push(valtype(&l[1], &ctx.type_names)?);
         } else {
             for t in l {
                 locals_space.add(None, s, "local")?;
                 local_names.push(None);
-                locals.push(valtype(t)?);
+                locals.push(valtype(t, &ctx.type_names)?);
             }
         }
         rest = &rest[1..];
@@ -1123,6 +1219,37 @@ impl<'c> Body<'c> {
         Ok((label, ty, i))
     }
 
+    /// A try_table's catch clauses; their labels count from outside it.
+    fn catches(&mut self, items: &[Sexp]) -> Result<(Box<[Catch]>, usize)> {
+        let mut out = Vec::new();
+        for c in items {
+            let Some(head) = c.head() else { break };
+            if !matches!(head, "catch" | "catch_ref" | "catch_all" | "catch_all_ref") {
+                break;
+            }
+            let l = &c.list().unwrap()[1..];
+            let arity = if head.starts_with("catch_all") { 1 } else { 2 };
+            if l.len() != arity {
+                return fail("unexpected token", c);
+            }
+            let label = self.label(&l[arity - 1])?;
+            out.push(match head {
+                "catch_all" => Catch::CatchAll(label),
+                "catch_all_ref" => Catch::CatchAllRef(label),
+                _ => {
+                    let tag = self.ctx.tags.resolve(&l[0], "tag")?;
+                    if head == "catch" {
+                        Catch::Catch(tag, label)
+                    } else {
+                        Catch::CatchRef(tag, label)
+                    }
+                }
+            });
+        }
+        let n = out.len();
+        Ok((out.into(), n))
+    }
+
     /// A flat sequence of instructions (plain and folded mixed).
     fn instrs(&mut self, items: &[Sexp]) -> Result<()> {
         let mut i = 0;
@@ -1141,10 +1268,19 @@ impl<'c> Body<'c> {
             let at = s.offset();
             i += 1;
             match op {
-                "block" | "loop" | "if" => {
+                "block" | "loop" | "if" | "try_table" => {
                     let (label, ty, used) = self.block_header(s, &items[i..])?;
                     i += used;
                     let ins = match op {
+                        "try_table" => {
+                            let (catches, used) = self.catches(&items[i..])?;
+                            i += used;
+                            Instr::TryTable {
+                                ty,
+                                catches,
+                                end: UNLINKED,
+                            }
+                        }
                         "block" => Instr::Block { ty, end: UNLINKED },
                         "loop" => Instr::Loop { ty, end: UNLINKED },
                         _ => Instr::If {
@@ -1213,16 +1349,22 @@ impl<'c> Body<'c> {
         let at = head.offset();
         let rest = &l[1..];
         match op {
-            "block" | "loop" => {
-                let (label, ty, used) = self.block_header(head, rest)?;
-                self.emit(
-                    if op == "block" {
-                        Instr::Block { ty, end: UNLINKED }
-                    } else {
-                        Instr::Loop { ty, end: UNLINKED }
-                    },
-                    at,
-                );
+            "block" | "loop" | "try_table" => {
+                let (label, ty, mut used) = self.block_header(head, rest)?;
+                let ins = match op {
+                    "block" => Instr::Block { ty, end: UNLINKED },
+                    "loop" => Instr::Loop { ty, end: UNLINKED },
+                    _ => {
+                        let (catches, n) = self.catches(&rest[used..])?;
+                        used += n;
+                        Instr::TryTable {
+                            ty,
+                            catches,
+                            end: UNLINKED,
+                        }
+                    }
+                };
+                self.emit(ins, at);
                 self.labels.push(label);
                 self.instrs(&rest[used..])?;
                 self.labels.pop();
@@ -1398,6 +1540,8 @@ impl<'c> Body<'c> {
             "return" => Some(Instr::Return),
             "drop" => Some(Instr::Drop),
             "ref.is_null" => Some(Instr::RefIsNull),
+            "ref.as_non_null" => Some(Instr::RefAsNonNull),
+            "throw_ref" => Some(Instr::ThrowRef),
             _ => None,
         };
         // Memory instructions take an optional memory index (multiple memories).
@@ -1480,6 +1624,38 @@ impl<'c> Body<'c> {
                 self.emit(Instr::BrTable(ls.into_boxed_slice(), default), at);
                 return Ok(n);
             }
+            "throw" => {
+                need(1)?;
+                let x = self.ctx.tags.resolve(&imm[0], "tag")?;
+                self.emit(Instr::Throw(x), at);
+                return Ok(1);
+            }
+            "call_ref" | "return_call_ref" => {
+                need(1)?;
+                let t = self.ctx.type_names.resolve(&imm[0], "type")?;
+                self.emit(
+                    if op == "call_ref" {
+                        Instr::CallRef(t)
+                    } else {
+                        Instr::ReturnCallRef(t)
+                    },
+                    at,
+                );
+                return Ok(1);
+            }
+            "br_on_null" | "br_on_non_null" => {
+                need(1)?;
+                let l = self.label(&imm[0])?;
+                self.emit(
+                    if op == "br_on_null" {
+                        Instr::BrOnNull(l)
+                    } else {
+                        Instr::BrOnNonNull(l)
+                    },
+                    at,
+                );
+                return Ok(1);
+            }
             "call" | "return_call" => {
                 need(1)?;
                 let f = self.ctx.funcs.resolve(&imm[0], "function")?;
@@ -1515,7 +1691,7 @@ impl<'c> Body<'c> {
                 let mut k = 0;
                 while let Some(x) = imm.get(k).filter(|x| x.is_form("result")) {
                     for t in &x.list().unwrap()[1..] {
-                        ts.push(valtype(t)?);
+                        ts.push(valtype(t, &self.ctx.type_names)?);
                     }
                     k += 1;
                 }
@@ -1529,7 +1705,7 @@ impl<'c> Body<'c> {
             }
             "ref.null" => {
                 need(1)?;
-                Instr::RefNull(reftype(&imm[0])?)
+                Instr::RefNull(ValType::null_ref(heaptype(&imm[0], &self.ctx.type_names)?))
             }
             "ref.func" => {
                 need(1)?;
@@ -1714,7 +1890,7 @@ mod tests {
         assert_eq!(
             m.tables[0],
             TableType {
-                elem: ValType::FuncRef,
+                elem: ValType::FUNCREF,
                 limits: Limits {
                     min: 1,
                     max: Some(1),

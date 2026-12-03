@@ -96,6 +96,7 @@ impl Runner {
             globals: vec![],
             elems: vec![],
             datas: vec![],
+            tags: vec![],
             exports,
         };
         self.registry.insert(name.to_string(), Rc::new(inst));
@@ -174,7 +175,7 @@ impl Runner {
         exports.insert(
             "table".into(),
             ExternVal::Table(s.add_table(TableType {
-                elem: ValType::FuncRef,
+                elem: ValType::FUNCREF,
                 limits: Limits {
                     min: 10,
                     max: Some(20),
@@ -185,7 +186,7 @@ impl Runner {
         exports.insert(
             "table64".into(),
             ExternVal::Table(s.add_table(TableType {
-                elem: ValType::FuncRef,
+                elem: ValType::FUNCREF,
                 limits: Limits {
                     min: 10,
                     max: Some(20),
@@ -212,6 +213,7 @@ impl Runner {
             globals: vec![],
             elems: vec![],
             datas: vec![],
+            tags: vec![],
             exports,
         };
         self.registry.insert("spectest".into(), Rc::new(inst));
@@ -469,6 +471,11 @@ impl Runner {
                     ))
                 }
             }
+            "assert_exception" => match self.action(l.get(1).ok_or("missing action")?)? {
+                Err(t) if t.0 == crate::runtime::UNCAUGHT => Ok(()),
+                Err(t) => Err(format!("expected an exception, got trap \"{}\"", t.0)),
+                Ok(v) => Err(format!("expected an exception, got {}", show(&v))),
+            },
             "assert_trap" | "assert_exhaustion" => {
                 let target = l.get(1).ok_or("missing action")?;
                 let expected = l
@@ -587,6 +594,7 @@ enum Expected {
     CanonicalNan(bool),
     ArithmeticNan(bool),
     AnyFuncRef,
+    AnyNull,
     /// A vector, lane by lane (`w`-bit lanes): a float lane may be a NaN pattern.
     Lanes(u32, Vec<LanePat>),
     /// `(either r1 r2 …)`: any one of them (relaxed SIMD's allowed results).
@@ -608,6 +616,7 @@ impl Expected {
             (Expected::ArithmeticNan(false), Value::F32(b)) => float::is_arithmetic_nan32(*b),
             (Expected::ArithmeticNan(true), Value::F64(b)) => float::is_arithmetic_nan64(*b),
             (Expected::AnyFuncRef, Value::FuncRef(Some(_))) => true,
+            (Expected::AnyNull, v) => v.is_null(),
             (Expected::Either(es), g) => es.iter().any(|e| e.accepts(g)),
             (Expected::Lanes(w, pats), Value::V128(v)) => pats.iter().enumerate().all(|(i, p)| {
                 let x = crate::simd::lane(v, *w, i);
@@ -633,6 +642,7 @@ impl Expected {
                 format!("{}:nan:arithmetic", if *d { "f64" } else { "f32" })
             }
             Expected::AnyFuncRef => "ref.func".into(),
+            Expected::AnyNull => "ref.null".into(),
             Expected::Lanes(w, pats) => {
                 let l: Vec<String> = pats
                     .iter()
@@ -684,10 +694,14 @@ fn expected(s: &Sexp) -> Result<Expected, String> {
                 t => Value::F32(float::parse(t, float::F32).map_err(|e| format!("{e:?}"))? as u32),
             }
         }
-        "ref.null" => match arg.and_then(|a| a.atom()) {
-            Some("func" | "funcref") => Value::FuncRef(None),
-            Some("extern" | "externref") => Value::ExternRef(None),
-            _ => return Err("expected a heap type".into()),
+        // `(ref.null)` alone, as a result: any null reference.
+        "ref.null" if arg.is_none() => return Ok(Expected::AnyNull),
+        "ref.null" => match arg
+            .and_then(|a| a.atom())
+            .and_then(|a| HeapType::from_name(a.strip_suffix("ref").unwrap_or(a)))
+        {
+            Some(h) => Value::null(h),
+            None => return Err("expected a heap type".into()),
         },
         "ref.extern" => Value::ExternRef(Some(parse_int(text()?, 32)? as u32)),
         "ref.func" if arg.is_none() => return Ok(Expected::AnyFuncRef),
@@ -767,5 +781,37 @@ mod tests {
         assert_eq!(res.passed, 14, "{:#?}", res.failures);
         assert_eq!(res.failed, 1);
         assert_eq!(res.failures[0].command, "assert_return_canonical_nan");
+    }
+
+    #[test]
+    fn exceptions_unwind_through_calls() {
+        let src = r#"
+(module
+  (tag $e (param i32))
+  (tag $other)
+  (func $deep (param i32) (if (local.get 0) (then (throw $e (local.get 0)))))
+  (func (export "catch") (param i32) (result i32)
+    (block $h (result i32)
+      (block $o
+        (try_table (catch $other $o) (catch $e $h) (call $deep (local.get 0))))
+      (i32.const -1)))
+  (func (export "rethrow") (result i32)
+    (block $h (result i32)
+      (try_table (catch $e $h)
+        (block $r (result exnref)
+          (try_table (catch_all_ref $r) (throw $e (i32.const 9)))
+          (unreachable))
+        (throw_ref))
+      (i32.const -1)))
+  (func (export "escape") (throw $other))
+)
+(assert_return (invoke "catch" (i32.const 5)) (i32.const 5))
+(assert_return (invoke "catch" (i32.const 0)) (i32.const -1))
+(assert_return (invoke "rethrow") (i32.const 9))
+(assert_exception (invoke "escape"))
+"#;
+        let res = Runner::new().run_script(src);
+        assert_eq!(res.passed, 5, "{:#?}", res.failures);
+        assert_eq!(res.failed, 0);
     }
 }

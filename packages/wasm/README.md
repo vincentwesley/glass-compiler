@@ -18,10 +18,11 @@ Glass Wasm runs the WebAssembly working group's own testsuite: every `.wast`
 file in `test/core` of [WebAssembly/spec at tag `wg-3.0`](https://github.com/WebAssembly/spec/tree/wg-3.0/test/core)
 and its subdirectories, a shallow git submodule at `packages/wasm/spec`.
 
-**63,685 of 65,199 commands pass, and 211 of the 258 files pass completely.**
-The failures are the files for the rest of WebAssembly 3.0: typed function
-references, exceptions and garbage collection (DECISIONS S36). They stay in the
-count until Glass Wasm does them. The page shows the recorded count per file
+**64,417 of 65,199 commands pass, and 238 of the 258 files pass completely.**
+The failures are the files for the last part of WebAssembly 3.0, garbage
+collection: `gc/`, and the recursive type groups in `type-rec`,
+`type-equivalence`, `type-canon` and three commands of `exceptions/tag`
+(DECISIONS S36, S37). They stay in the count until Glass Wasm does them. The page shows the recorded count per file
 and can run the same files again in your browser.
 
 How it's graded:
@@ -31,7 +32,8 @@ How it's graded:
   An `(either …)` result accepts any of its choices (relaxed SIMD); Glass
   Wasm always gives the first one the spec lists (DECISIONS S36).
 - `assert_trap` and `assert_exhaustion` need a trap whose message starts with
-  the expected text, as in the reference interpreter.
+  the expected text, as in the reference interpreter. `assert_exception` needs
+  an exception to escape (DECISIONS S37).
 - `assert_malformed`, `assert_invalid` and `assert_unlinkable` need the module
   to be rejected at the right stage: decoding or parsing, validation, or
   linking. They don't need the exact wording, as is usual for independent
@@ -92,9 +94,10 @@ On Linux x86-64 the command-line build can compile WebAssembly to machine code
   every function before its first call.
 
 **Graded by the same testsuite:** `glass-wasm spec spec/test/core --jit` passes
-the same **63,685 of 65,199** commands as the interpreter. 5,405 functions are
-compiled; 681 are left to the interpreter: those with tail calls, and those in
-modules with several memories or with 64-bit memories or tables.
+the same **64,417 of 65,199** commands as the interpreter. 5,617 functions are
+compiled; 773 are left to the interpreter: those with tail calls, typed
+function references or exceptions, and those in modules with several memories
+or with 64-bit memories or tables.
 
 `glass-wasm bench` (on a 4-core Intel Xeon at 2.1 GHz; your numbers will differ):
 

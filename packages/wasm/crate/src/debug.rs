@@ -53,6 +53,11 @@ fn value_json(v: &Value) -> String {
             r.map_or("null".into(), |a| format!("extern {a}")),
             r.map_or("null".into(), |a| format!("{a}")),
         ),
+        Value::ExnRef(r) => (
+            "exnref",
+            r.map_or("null".into(), |a| format!("exception {a}")),
+            r.map_or("null".into(), |a| format!("{a}")),
+        ),
         Value::V128(b) => (
             "v128",
             crate::simd::fmt_v128(&b),
@@ -116,10 +121,8 @@ pub fn parse_arg(text: &str, ty: ValType) -> Result<Value, String> {
         }
         ValType::F64 => Value::F64(crate::float::parse(t, crate::float::F64).map_err(|_| bad())?),
         // A reference argument: only null can be typed in.
-        ValType::FuncRef | ValType::ExternRef if t == "null" => Value::default_of(ty),
-        ValType::FuncRef | ValType::ExternRef => {
-            return Err(format!("only null can be given for a {ty}"))
-        }
+        ValType::Ref(r) if r.nullable && t == "null" => Value::default_of(ty),
+        ValType::Ref(_) => return Err(format!("only null can be given for a {ty}")),
         // A vector: its 128 bits as one hex number, like `0x0001…`.
         ValType::V128 => {
             let h = t.strip_prefix("0x").ok_or_else(bad)?.replace('_', "");

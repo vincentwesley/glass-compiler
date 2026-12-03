@@ -134,24 +134,53 @@ impl<'a> Reader<'a> {
     }
 
     fn valtype(&mut self) -> Result<ValType> {
-        match self.byte()? {
-            0x7f => Ok(ValType::I32),
-            0x7e => Ok(ValType::I64),
-            0x7d => Ok(ValType::F32),
-            0x7c => Ok(ValType::F64),
-            0x70 => Ok(ValType::FuncRef),
-            0x6f => Ok(ValType::ExternRef),
-            0x7b => Ok(ValType::V128),
+        match self.peek()? {
+            0x7b..=0x7f => Ok(match self.byte()? {
+                0x7f => ValType::I32,
+                0x7e => ValType::I64,
+                0x7d => ValType::F32,
+                0x7c => ValType::F64,
+                _ => ValType::V128,
+            }),
+            b if is_ref_start(b) => self.reftype(),
             _ => self.err("malformed value type"),
         }
     }
 
+    /// A reference type: `0x63 ht` (nullable), `0x64 ht`, or an abstract heap
+    /// type's one-byte shorthand for its nullable reference (`0x70` funcref…).
     fn reftype(&mut self) -> Result<ValType> {
         match self.byte()? {
-            0x70 => Ok(ValType::FuncRef),
-            0x6f => Ok(ValType::ExternRef),
-            _ => self.err("malformed reference type"),
+            0x63 => Ok(ValType::null_ref(self.heaptype()?)),
+            0x64 => Ok(ValType::non_null(self.heaptype()?)),
+            b => match abstract_heap(b) {
+                Some(h) => Ok(ValType::null_ref(h)),
+                None => self.err("malformed reference type"),
+            },
         }
+    }
+
+    /// A heap type: an abstract one's byte, or a type index (a non-negative s33).
+    fn heaptype(&mut self) -> Result<HeapType> {
+        if let Some(h) = abstract_heap(self.peek()?) {
+            self.pos += 1;
+            return Ok(h);
+        }
+        let i = self.sleb(33)?;
+        if i < 0 {
+            return self.err("malformed heap type");
+        }
+        Ok(HeapType::Type(i as u32))
+    }
+
+    fn peek(&self) -> Result<u8> {
+        self.bytes
+            .get(self.pos)
+            .copied()
+            .ok_or_else(|| DecodeError {
+                message: self.eof_message().into(),
+                offset: self.pos,
+            })
     }
 
     fn limits(&mut self) -> Result<Limits> {
@@ -183,6 +212,14 @@ impl<'a> Reader<'a> {
             elem,
             limits: self.limits()?,
         })
+    }
+
+    /// A tag: an attribute byte (0, an exception) and its type index.
+    fn tag_type(&mut self) -> Result<u32> {
+        if self.byte()? != 0 {
+            return self.err("malformed tag attribute");
+        }
+        self.u32()
     }
 
     fn global_type(&mut self) -> Result<GlobalType> {
@@ -219,7 +256,8 @@ impl<'a> Reader<'a> {
                 self.pos += 1;
                 Ok(BlockType::Empty)
             }
-            0x7f | 0x7e | 0x7d | 0x7c | 0x7b | 0x70 | 0x6f => Ok(BlockType::Value(self.valtype()?)),
+            0x7b..=0x7f => Ok(BlockType::Value(self.valtype()?)),
+            b if is_ref_start(b) => Ok(BlockType::Value(self.valtype()?)),
             _ => {
                 let i = self.sleb(33)?;
                 if i < 0 {
@@ -256,7 +294,7 @@ impl<'a> Reader<'a> {
             }
             let funcs = self.vec(|r| r.u32())?;
             Ok(Elem {
-                ty: ValType::FuncRef,
+                ty: ValType::non_null(HeapType::Func),
                 mode,
                 init: funcs
                     .into_iter()
@@ -267,7 +305,7 @@ impl<'a> Reader<'a> {
             let ty = if explicit_kind {
                 self.reftype()?
             } else {
-                ValType::FuncRef
+                ValType::FUNCREF
             };
             let init = self.vec(|r| Ok(r.expr()?.0))?;
             Ok(Elem { ty, mode, init })
@@ -313,6 +351,26 @@ impl<'a> Reader<'a> {
                         end: UNLINKED,
                     }
                 }
+                0x1f => {
+                    depth += 1;
+                    let ty = self.block_type()?;
+                    let catches = self.vec(|r| {
+                        Ok(match r.byte()? {
+                            0 => Catch::Catch(r.u32()?, r.u32()?),
+                            1 => Catch::CatchRef(r.u32()?, r.u32()?),
+                            2 => Catch::CatchAll(r.u32()?),
+                            3 => Catch::CatchAllRef(r.u32()?),
+                            _ => return r.err("malformed catch clause"),
+                        })
+                    })?;
+                    Instr::TryTable {
+                        ty,
+                        catches: catches.into(),
+                        end: UNLINKED,
+                    }
+                }
+                0x08 => Instr::Throw(self.u32()?),
+                0x0a => Instr::ThrowRef,
                 0x04 => {
                     depth += 1;
                     Instr::If {
@@ -336,6 +394,8 @@ impl<'a> Reader<'a> {
                     Instr::CallIndirect(t, self.u32()?)
                 }
                 0x12 => Instr::ReturnCall(self.u32()?),
+                0x14 => Instr::CallRef(self.u32()?),
+                0x15 => Instr::ReturnCallRef(self.u32()?),
                 0x13 => {
                     let t = self.u32()?;
                     Instr::ReturnCallIndirect(t, self.u32()?)
@@ -362,7 +422,10 @@ impl<'a> Reader<'a> {
                     debug_assert!(num_op(op).is_some() && mem_op(op).is_none());
                     Instr::Num(op)
                 }
-                0xd0 => Instr::RefNull(self.reftype()?),
+                0xd0 => Instr::RefNull(ValType::null_ref(self.heaptype()?)),
+                0xd4 => Instr::RefAsNonNull,
+                0xd5 => Instr::BrOnNull(self.u32()?),
+                0xd6 => Instr::BrOnNonNull(self.u32()?),
                 0xd1 => Instr::RefIsNull,
                 0xd2 => Instr::RefFunc(self.u32()?),
                 0xfc => match self.u32()? {
@@ -481,15 +544,15 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
         let section_end = r.pos + size;
         r.end = section_end;
         if id != 0 {
-            if id > 12 {
+            if id > 13 {
                 return r.err("malformed section id");
             }
-            // The data count section (12) sits between elements (9) and code (10).
+            // The tag section (13) sits between memories (5) and globals (6),
+            // the data count section (12) between elements (9) and code (10).
             let rank = match id {
-                12 => 10,
-                10 => 11,
-                11 => 12,
-                x => x,
+                13 => 11,
+                12 => 19,
+                x => x * 2,
             };
             if rank <= last_id {
                 return r.err("unexpected content after last section");
@@ -521,14 +584,31 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
                         1 => ImportDesc::Table(r.table_type()?),
                         2 => ImportDesc::Memory(r.limits()?),
                         3 => ImportDesc::Global(r.global_type()?),
+                        4 => ImportDesc::Tag(r.tag_type()?),
                         _ => return r.err("malformed import kind"),
                     };
                     Ok(Import { module, name, desc })
                 })?
             }
             3 => func_types = r.vec(|r| r.u32())?,
-            4 => m.tables = r.vec(|r| r.table_type())?,
+            4 => {
+                // A table, or (WebAssembly 3.0) 0x40 0x00, a table and its initial value.
+                let tables = r.vec(|r| {
+                    if r.peek()? == 0x40 {
+                        r.pos += 1;
+                        if r.byte()? != 0 {
+                            return r.err("malformed table");
+                        }
+                        let t = r.table_type()?;
+                        Ok((t, Some(r.expr()?.0)))
+                    } else {
+                        Ok((r.table_type()?, None))
+                    }
+                })?;
+                (m.tables, m.table_inits) = tables.into_iter().unzip();
+            }
             5 => m.memories = r.vec(|r| r.limits())?,
+            13 => m.tags = r.vec(|r| r.tag_type())?,
             6 => {
                 m.globals = r.vec(|r| {
                     let ty = r.global_type()?;
@@ -544,6 +624,7 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
                         1 => ExternKind::Table,
                         2 => ExternKind::Memory,
                         3 => ExternKind::Global,
+                        4 => ExternKind::Tag,
                         _ => return r.err("malformed export kind"),
                     };
                     Ok(Export {
@@ -732,6 +813,30 @@ fn apply_map(m: &mut Module, r: &mut Reader) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The abstract heap type a byte stands for (also the shorthand for its nullable reference).
+fn abstract_heap(b: u8) -> Option<HeapType> {
+    Some(match b {
+        0x70 => HeapType::Func,
+        0x73 => HeapType::NoFunc,
+        0x6f => HeapType::Extern,
+        0x72 => HeapType::NoExtern,
+        0x69 => HeapType::Exn,
+        0x74 => HeapType::NoExn,
+        0x6e => HeapType::Any,
+        0x6d => HeapType::Eq,
+        0x6c => HeapType::I31,
+        0x6b => HeapType::Struct,
+        0x6a => HeapType::Array,
+        0x71 => HeapType::None,
+        _ => return None,
+    })
+}
+
+/// Whether a byte starts a reference type.
+fn is_ref_start(b: u8) -> bool {
+    b == 0x63 || b == 0x64 || abstract_heap(b).is_some()
 }
 
 #[cfg(test)]

@@ -19,6 +19,8 @@ pub const MAX_PAGES: u32 = 65536;
 pub const MAX_FRAMES: usize = 1024;
 /// The most elements a table may grow to (the spec's limit is 2^32 - 1; growing past this fails, as a host may).
 pub const MAX_TABLE: u32 = 10_000_000;
+/// The trap an exception travels as until a `try_table` catches it.
+pub const UNCAUGHT: &str = "uncaught exception";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Trap(pub String);
@@ -87,17 +89,17 @@ impl TableInst {
 
 /// A reference of type `ty` as a value.
 pub fn ref_value(ty: ValType, r: Option<u32>) -> Value {
-    if ty == ValType::ExternRef {
-        Value::ExternRef(r)
-    } else {
-        Value::FuncRef(r)
+    match ty.ref_type().map(|t| t.heap.top()) {
+        Some(HeapType::Extern) => Value::ExternRef(r),
+        Some(HeapType::Exn) => Value::ExnRef(r),
+        _ => Value::FuncRef(r),
     }
 }
 
 /// The reference inside a reference value.
 pub fn ref_of(v: Value) -> Option<u32> {
     match v {
-        Value::FuncRef(r) | Value::ExternRef(r) => r,
+        Value::FuncRef(r) | Value::ExternRef(r) | Value::ExnRef(r) => r,
         _ => unreachable!("validated: a reference"),
     }
 }
@@ -177,6 +179,7 @@ pub enum ExternVal {
     Table(u32),
     Memory(u32),
     Global(u32),
+    Tag(u32),
 }
 
 impl ExternVal {
@@ -186,6 +189,7 @@ impl ExternVal {
             ExternVal::Table(_) => ExternKind::Table,
             ExternVal::Memory(_) => ExternKind::Memory,
             ExternVal::Global(_) => ExternKind::Global,
+            ExternVal::Tag(_) => ExternKind::Tag,
         }
     }
 }
@@ -202,7 +206,14 @@ pub struct ModuleInst {
     pub globals: Vec<u32>,
     pub elems: Vec<u32>,
     pub datas: Vec<u32>,
+    pub tags: Vec<u32>,
     pub exports: BTreeMap<String, ExternVal>,
+}
+
+/// A thrown exception: its tag (a store address) and payload.
+pub struct ExnInst {
+    pub tag: u32,
+    pub fields: Vec<Value>,
 }
 
 #[derive(Default)]
@@ -214,6 +225,15 @@ pub struct Store {
     pub elems: Vec<ElemInst>,
     /// Data segments' bytes, until `data.drop` (or instantiation, for active ones) empties them.
     pub datas: Vec<Vec<u8>>,
+    /// Every function type seen, by its canonical key (see [`type_key`]): two
+    /// modules' types are the same type exactly when they get the same index.
+    pub type_keys: BTreeMap<String, u32>,
+    /// Exception tags, by their (canonical) type: each is a distinct identity.
+    pub tags: Vec<FuncType>,
+    /// Every exception thrown so far (an exnref is an index here).
+    pub exns: Vec<ExnInst>,
+    /// The exception in flight while an "uncaught exception" trap unwinds.
+    pub pending_exn: Option<u32>,
     /// Lines printed by host functions (the spectest `print*` imports, `pane.print`, `c.write`).
     pub output: Vec<String>,
     /// Bytes written after the last newline (`c.write`).
@@ -323,14 +343,28 @@ impl Store {
         if imports.len() != m.imports.len() {
             return Err(InstantiateError::Unlinkable("unknown import".into()));
         }
+        // Canonical type indices, shared by every module in this store; the
+        // instance's types refer to each other by them.
+        let mut gids: Vec<u32> = Vec::new();
+        for (i, ft) in m.types.iter().enumerate() {
+            let key = type_key(ft, i as u32, &|k| gids[k as usize]);
+            let next = self.type_keys.len() as u32;
+            gids.push(*self.type_keys.entry(key).or_insert(next));
+        }
+        let canon = |t: ValType| map_types(t, &|k| gids[k as usize]);
         let mut inst = ModuleInst {
-            types: m.types.clone(),
+            types: m
+                .types
+                .iter()
+                .map(|ft| map_func_type(ft, &|k| gids[k as usize]))
+                .collect(),
             funcs: Vec::new(),
             tables: Vec::new(),
             memories: Vec::new(),
             globals: Vec::new(),
             elems: Vec::new(),
             datas: Vec::new(),
+            tags: Vec::new(),
             exports: BTreeMap::new(),
         };
         let bad = |what: &str| {
@@ -341,13 +375,17 @@ impl Store {
         for (imp, ext) in m.imports.iter().zip(imports) {
             match (&imp.desc, *ext) {
                 (ImportDesc::Func(t), ExternVal::Func(a)) => {
-                    if *self.funcs[a as usize].ty() != m.types[*t as usize] {
+                    if *self.funcs[a as usize].ty() != inst.types[*t as usize] {
                         return bad("function signature");
                     }
                     inst.funcs.push(a);
                 }
                 (ImportDesc::Table(t), ExternVal::Table(a)) => {
-                    if !table_fits(&self.tables[a as usize], *t) {
+                    let t = TableType {
+                        elem: canon(t.elem),
+                        ..*t
+                    };
+                    if !table_fits(&self.tables[a as usize], t) {
                         return bad("table limits");
                     }
                     inst.tables.push(a);
@@ -359,10 +397,23 @@ impl Store {
                     inst.memories.push(a);
                 }
                 (ImportDesc::Global(g), ExternVal::Global(a)) => {
-                    if self.globals[a as usize].ty != *g {
+                    // A constant global may be of a subtype; a mutable one must match.
+                    let have = self.globals[a as usize].ty;
+                    let want = canon(g.ty);
+                    let same = |x: u32, y: u32| x == y;
+                    let fits = have.mutable == g.mutable
+                        && val_sub(have.ty, want, &same)
+                        && (!g.mutable || val_sub(want, have.ty, &same));
+                    if !fits {
                         return bad("global type");
                     }
                     inst.globals.push(a);
+                }
+                (ImportDesc::Tag(t), ExternVal::Tag(a)) => {
+                    if self.tags[a as usize] != inst.types[*t as usize] {
+                        return bad("tag type");
+                    }
+                    inst.tags.push(a);
                 }
                 _ => return bad("kind"),
             }
@@ -373,8 +424,21 @@ impl Store {
         for i in 0..m.funcs.len() {
             inst.funcs.push(first_func + i as u32);
         }
-        for t in &m.tables {
-            inst.tables.push(self.add_table(*t));
+        for (i, t) in m.tables.iter().enumerate() {
+            let a = self.add_table(TableType {
+                elem: canon(t.elem),
+                ..*t
+            });
+            // Its initial value (3.0), which may read imported globals.
+            if let Some(Some(init)) = m.table_inits.get(i) {
+                let r = ref_of(self.eval_const(&inst, init));
+                self.tables[a as usize].elems.fill(r);
+            }
+            inst.tables.push(a);
+        }
+        for &t in &m.tags {
+            self.tags.push(inst.types[t as usize].clone());
+            inst.tags.push(self.tags.len() as u32 - 1);
         }
         for l in &m.memories {
             inst.memories
@@ -382,7 +446,11 @@ impl Store {
         }
         for g in &m.globals {
             let v = self.eval_const(&inst, &g.init);
-            inst.globals.push(self.add_global(g.ty, v));
+            let ty = GlobalType {
+                ty: canon(g.ty.ty),
+                ..g.ty
+            };
+            inst.globals.push(self.add_global(ty, v));
         }
         // Segment instances (their expressions may name the instance's functions).
         for e in &m.elems {
@@ -391,7 +459,10 @@ impl Store {
                 .iter()
                 .map(|x| ref_of(self.eval_const(&inst, x)))
                 .collect();
-            self.elems.push(ElemInst { ty: e.ty, items });
+            self.elems.push(ElemInst {
+                ty: canon(e.ty),
+                items,
+            });
             inst.elems.push(self.elems.len() as u32 - 1);
         }
         for d in &m.datas {
@@ -404,13 +475,14 @@ impl Store {
                 ExternKind::Table => ExternVal::Table(inst.tables[e.index as usize]),
                 ExternKind::Memory => ExternVal::Memory(inst.memories[e.index as usize]),
                 ExternKind::Global => ExternVal::Global(inst.globals[e.index as usize]),
+                ExternKind::Tag => ExternVal::Tag(inst.tags[e.index as usize]),
             };
             inst.exports.insert(e.name.clone(), v);
         }
         let inst = Rc::new(inst);
         for (i, f) in m.funcs.iter().enumerate() {
             self.funcs.push(FuncInst::Wasm {
-                ty: m.types[f.type_idx as usize].clone(),
+                ty: inst.types[f.type_idx as usize].clone(),
                 module: inst.clone(),
                 code: Rc::new(f.clone()),
                 index: (m.imported(ExternKind::Func) + i) as u32,
@@ -565,7 +637,7 @@ impl Thread {
     /// Pushes the arguments and enters `func` (host functions run immediately).
     pub fn start(&mut self, store: &mut Store, func: u32, args: &[Value]) -> Result<(), Trap> {
         let ty = store.funcs[func as usize].ty().clone();
-        if args.len() != ty.params.len() || args.iter().zip(&ty.params).any(|(a, t)| a.ty() != *t) {
+        if args.len() != ty.params.len() || args.iter().zip(&ty.params).any(|(a, t)| !a.fits(*t)) {
             return Err(Trap::new("argument type mismatch"));
         }
         self.stack.extend_from_slice(args);
@@ -707,8 +779,53 @@ impl Thread {
         }
     }
 
-    /// Executes exactly one instruction of the innermost frame.
+    /// Executes exactly one instruction of the innermost frame. A thrown
+    /// exception is caught here: the thread unwinds to the nearest `try_table`
+    /// with a matching catch clause, or, with none in this thread, the
+    /// "uncaught exception" trap goes on to whoever started it.
     pub fn step(&mut self, store: &mut Store) -> Result<(), Trap> {
+        match self.step_one(store) {
+            Err(t) if t.0 == UNCAUGHT && store.pending_exn.is_some() => self.unwind(store, t),
+            r => r,
+        }
+    }
+
+    fn unwind(&mut self, store: &mut Store, trap: Trap) -> Result<(), Trap> {
+        let exn = store.pending_exn.unwrap();
+        let tag = store.exns[exn as usize].tag;
+        while let Some(frame) = self.frames.last() {
+            let (code, module, base) = (frame.code.clone(), frame.module.clone(), frame.label_base);
+            while self.labels.len() > base {
+                let label = self.labels.pop().unwrap();
+                let Instr::TryTable { catches, .. } = &code.body[label.start] else {
+                    continue;
+                };
+                let hit = catches.iter().find(|k| match k.tag() {
+                    Some(x) => module.tags[x as usize] == tag,
+                    None => true,
+                });
+                if let Some(k) = hit {
+                    self.stack.truncate(label.height);
+                    if k.tag().is_some() {
+                        let fields = store.exns[exn as usize].fields.clone();
+                        self.stack.extend(fields);
+                    }
+                    if k.with_ref() {
+                        self.stack.push(Value::ExnRef(Some(exn)));
+                    }
+                    store.pending_exn = None;
+                    // The catch label counts from outside the try_table.
+                    self.branch(k.label());
+                    return Ok(());
+                }
+            }
+            let f = self.frames.pop().unwrap();
+            self.stack.truncate(f.stack_base);
+        }
+        Err(trap)
+    }
+
+    fn step_one(&mut self, store: &mut Store) -> Result<(), Trap> {
         let frame = self.frames.last().unwrap();
         let pc = frame.pc;
         let code = frame.code.clone();
@@ -732,6 +849,32 @@ impl Thread {
                     start: pc,
                 })
             }
+            TryTable { ty, end, .. } => {
+                // Runs as a block; its catch clauses are read when unwinding.
+                let (np, nr) = ty.arity(&module.types);
+                self.labels.push(Label {
+                    arity: nr,
+                    target: *end as usize,
+                    is_loop: false,
+                    height: self.stack.len() - np,
+                    start: pc,
+                })
+            }
+            Throw(x) => {
+                let tag = module.tags[*x as usize];
+                let n = store.tags[tag as usize].params.len();
+                let fields = self.stack.split_off(self.stack.len() - n);
+                store.exns.push(ExnInst { tag, fields });
+                store.pending_exn = Some(store.exns.len() as u32 - 1);
+                return Err(Trap::new(UNCAUGHT));
+            }
+            ThrowRef => match self.pop() {
+                Value::ExnRef(Some(e)) => {
+                    store.pending_exn = Some(e);
+                    return Err(Trap::new(UNCAUGHT));
+                }
+                _ => return Err(Trap::new("null exception reference")),
+            },
             Loop { ty, .. } => {
                 // A branch back to a loop carries its parameters.
                 let (np, _) = ty.arity(&module.types);
@@ -795,6 +938,34 @@ impl Thread {
             ReturnCallIndirect(t, x) => {
                 let f = self.indirect(store, &module, *t, *x)?;
                 self.tail_call(store, f)?;
+            }
+            CallRef(_) | ReturnCallRef(_) => {
+                let Some(f) = ref_of(self.pop()) else {
+                    return Err(Trap::new("null function reference"));
+                };
+                if matches!(ins, CallRef(_)) {
+                    self.call(store, f)?;
+                } else {
+                    self.tail_call(store, f)?;
+                }
+            }
+            RefAsNonNull => {
+                if self.stack.last().unwrap().is_null() {
+                    return Err(Trap::new("null reference"));
+                }
+            }
+            BrOnNull(l) => {
+                if self.stack.last().unwrap().is_null() {
+                    self.pop();
+                    self.branch(*l);
+                }
+            }
+            BrOnNonNull(l) => {
+                if self.stack.last().unwrap().is_null() {
+                    self.pop();
+                } else {
+                    self.branch(*l);
+                }
             }
             Drop => {
                 self.pop();

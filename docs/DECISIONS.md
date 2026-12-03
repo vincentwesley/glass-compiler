@@ -818,3 +818,32 @@ garbage collection.
   of wrapping. A 64-bit memory may declare up to 2^48 pages. A memory is still
   one `Vec<u8>`, so growing past what the host can allocate fails (returns −1)
   as the standard allows.
+
+## S37. WebAssembly 3.0, part 2: typed function references and exceptions
+
+- **One reference type.** `ValType::Ref(RefType { nullable, heap })` replaces
+  `funcref` and `externref`, which are now shorthands. `HeapType` already
+  names GC's abstract types (`any`, `eq`, `i31`, `struct`, `array`, `none`)
+  so part 3 adds behaviour, not another type change. Until then a defined
+  type is always a function type.
+- **Type equivalence by canonical index.** Each module type gets a key (its
+  structure, with references to its own module's types written as their
+  canonical indices). The store keeps one index per key, and an instance's
+  types are rewritten to those indices. Equality of types is then equality
+  of values, which is what import matching, `call_indirect` and `call_ref`
+  need. Today every type is its own recursion group; GC's `rec` groups will
+  make the key the group's, plus the index within it.
+- **Exceptions travel as a trap.** A thrown exception is stored on the store
+  and the interpreter returns the trap "uncaught exception". The step that
+  sees it unwinds that thread's labels and frames to the nearest `try_table`
+  with a matching catch. A thread with no handler passes the trap on, so it
+  goes through host functions, nested invocations and JIT code unchanged;
+  the next interpreted thread out picks it up. Alternatives were a separate
+  result type through every call path, or teaching the JIT to unwind; both
+  cost more than the feature is worth here.
+- **The JIT refuses `try_table`, `throw`, `throw_ref` and the typed reference
+  instructions.** Those functions run interpreted. A thrown exception can
+  still cross JIT frames, as a trap.
+- **Grading.** `assert_exception` passes when an exception escapes the
+  invocation. Exceptions keep the tag's identity by store address, so two
+  instances of one module have different tags, as the spec says.
