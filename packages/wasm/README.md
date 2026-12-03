@@ -18,11 +18,8 @@ Glass Wasm runs the WebAssembly working group's own testsuite: every `.wast`
 file in `test/core` of [WebAssembly/spec at tag `wg-3.0`](https://github.com/WebAssembly/spec/tree/wg-3.0/test/core)
 and its subdirectories, a shallow git submodule at `packages/wasm/spec`.
 
-**64,417 of 65,199 commands pass, and 238 of the 258 files pass completely.**
-The failures are the files for the last part of WebAssembly 3.0, garbage
-collection: `gc/`, and the recursive type groups in `type-rec`,
-`type-equivalence`, `type-canon` and three commands of `exceptions/tag`
-(DECISIONS S36, S37). They stay in the count until Glass Wasm does them. The page shows the recorded count per file
+**All 65,199 commands pass, in all 258 files**: every feature of
+WebAssembly 3.0, garbage collection included (DECISIONS S36, S37, S38). The page shows the recorded count per file
 and can run the same files again in your browser.
 
 How it's graded:
@@ -94,10 +91,10 @@ On Linux x86-64 the command-line build can compile WebAssembly to machine code
   every function before its first call.
 
 **Graded by the same testsuite:** `glass-wasm spec spec/test/core --jit` passes
-the same **64,417 of 65,199** commands as the interpreter. 5,617 functions are
-compiled; 773 are left to the interpreter: those with tail calls, typed
-function references or exceptions, and those in modules with several memories
-or with 64-bit memories or tables.
+the same **65,199 of 65,199** commands as the interpreter. 5,635 functions are
+compiled; 986 are left to the interpreter: those with tail calls, typed
+function references, exceptions or GC instructions, and those in modules with
+several memories, 64-bit memories or tables, or GC types.
 
 `glass-wasm bench` (on a 4-core Intel Xeon at 2.1 GHz; your numbers will differ):
 

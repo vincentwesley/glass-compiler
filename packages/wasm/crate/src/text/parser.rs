@@ -302,6 +302,14 @@ fn reftype(s: &Sexp, names: &Space) -> Result<ValType> {
 }
 
 /// A heap type: an abstract one's name (`func`, `extern`…) or a type index.
+/// A reference type written out, as a [`RefType`].
+fn ref_of_type(s: &Sexp, names: &Space) -> Result<RefType> {
+    match reftype(s, names)? {
+        ValType::Ref(r) => Ok(r),
+        _ => fail("unexpected token", s),
+    }
+}
+
 fn heaptype(s: &Sexp, names: &Space) -> Result<HeapType> {
     if let Some(h) = s.atom().and_then(HeapType::from_name) {
         return Ok(h);
@@ -332,6 +340,10 @@ enum Kind {
 
 struct Ctx {
     types: Vec<FuncType>,
+    /// The explicit types' structure (implicit function types come after them).
+    defs: Vec<SubType>,
+    /// Each explicit struct type's field names.
+    fields: Vec<Space>,
     type_names: Space,
     funcs: Space,
     tables: Space,
@@ -397,8 +409,115 @@ fn parse_typeuse(items: &[Sexp], ctx: &Ctx, allow_names: bool) -> Result<(TypeUs
     Ok((tu, i))
 }
 
+/// A type definition: `(sub final? $super? comptype)` or a comptype, which is
+/// `(func …)`, `(struct (field …)*)` or `(array fieldtype)`. Also returns the
+/// struct's field names.
+fn type_def(def: &Sexp, ctx: &Ctx) -> Result<(FuncType, SubType, Space)> {
+    let (is_final, sup, comp) = if def.is_form("sub") {
+        let mut l = &def.list().unwrap()[1..];
+        let is_final = l.first().and_then(|x| x.atom()) == Some("final");
+        if is_final {
+            l = &l[1..];
+        }
+        let Some((comp, sups)) = l.split_last() else {
+            return fail("unexpected token", def);
+        };
+        if sups.len() > 1 {
+            return fail("multiple supertypes", def);
+        }
+        let sup = match sups.first() {
+            Some(s) => Some(ctx.type_names.resolve(s, "type")?),
+            None => None,
+        };
+        (is_final, sup, comp)
+    } else {
+        (true, None, def)
+    };
+    let mut names = Space::default();
+    let body = comp.list().map(|l| &l[1..]).unwrap_or(&[]);
+    let (ft, comp) = match comp.head() {
+        Some("func") => {
+            let (tu, used) = parse_typeuse(body, ctx, true)?;
+            if used != body.len() || tu.index.is_some() {
+                return fail("unexpected token", comp);
+            }
+            let ft = FuncType {
+                params: tu.params.iter().map(|p| p.1).collect(),
+                results: tu.results,
+            };
+            (ft, CompType::Func)
+        }
+        Some("struct") => {
+            let mut fs = Vec::new();
+            for field in body {
+                if !field.is_form("field") {
+                    return fail("unexpected token", field);
+                }
+                let l = &field.list().unwrap()[1..];
+                if let Some(id) = l.first().and_then(|x| x.id()) {
+                    let [_, t] = l else {
+                        return fail("unexpected token", field);
+                    };
+                    names.add(Some(id), field, "field")?;
+                    fs.push(field_type(t, ctx)?);
+                } else {
+                    for t in l {
+                        names.add(None, field, "field")?;
+                        fs.push(field_type(t, ctx)?);
+                    }
+                }
+            }
+            (FuncType::default(), CompType::Struct(fs))
+        }
+        Some("array") => {
+            let [t] = body else {
+                return fail("unexpected token", comp);
+            };
+            (FuncType::default(), CompType::Array(field_type(t, ctx)?))
+        }
+        _ => return fail("unexpected token", comp),
+    };
+    let d = SubType {
+        is_final,
+        sup,
+        comp,
+        group: (0, 0),
+    };
+    Ok((ft, d, names))
+}
+
+/// `(mut storagetype)` or `storagetype`: `i8`, `i16` or a value type.
+fn field_type(s: &Sexp, ctx: &Ctx) -> Result<FieldType> {
+    let (mutable, st) = if s.is_form("mut") {
+        match &s.list().unwrap()[1..] {
+            [t] => (true, t),
+            _ => return fail("unexpected token", s),
+        }
+    } else {
+        (false, s)
+    };
+    let storage = match st.atom() {
+        Some("i8") => Storage::I8,
+        Some("i16") => Storage::I16,
+        _ => Storage::Val(valtype(st, &ctx.type_names)?),
+    };
+    Ok(FieldType { storage, mutable })
+}
+
 /// Turns a typeuse into a type index, appending an implicit type when needed.
-fn resolve_typeuse(tu: &TypeUse, types: &mut Vec<FuncType>, at: &Sexp) -> Result<u32> {
+fn resolve_typeuse(
+    tu: &TypeUse,
+    types: &mut Vec<FuncType>,
+    defs: &[SubType],
+    at: &Sexp,
+) -> Result<u32> {
+    // An implicit type matches only a plain function type: final, with no
+    // supertype, alone in its recursion group.
+    let plain = |i: usize| {
+        defs.get(i).is_none_or(|d| {
+            d.is_final && d.sup.is_none() && d.group.1 == 1 && d.comp == CompType::Func
+        })
+    };
     let inline = FuncType {
         params: tu.params.iter().map(|p| p.1).collect(),
         results: tu.results.clone(),
@@ -407,7 +526,11 @@ fn resolve_typeuse(tu: &TypeUse, types: &mut Vec<FuncType>, at: &Sexp) -> Result
         Some(idx) => {
             if tu.inline {
                 match types.get(idx as usize) {
-                    Some(t) if *t == inline => {}
+                    Some(t)
+                        if *t == inline
+                            && defs
+                                .get(idx as usize)
+                                .is_none_or(|d| d.comp == CompType::Func) => {}
                     Some(_) => return fail("inline function type", at),
                     None => return fail("unknown type", at),
                 }
@@ -415,7 +538,7 @@ fn resolve_typeuse(tu: &TypeUse, types: &mut Vec<FuncType>, at: &Sexp) -> Result
             Ok(idx)
         }
         None => {
-            if let Some(pos) = types.iter().position(|t| *t == inline) {
+            if let Some(pos) = (0..types.len()).position(|i| types[i] == inline && plain(i)) {
                 Ok(pos as u32)
             } else {
                 types.push(inline);
@@ -518,6 +641,8 @@ fn field_id(items: &[Sexp]) -> (Option<&str>, &[Sexp]) {
 pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
     let mut ctx = Ctx {
         types: Vec::new(),
+        defs: Vec::new(),
+        fields: Vec::new(),
         type_names: Space::default(),
         funcs: Space::default(),
         tables: Space::default(),
@@ -531,9 +656,17 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
     // Pass 0: the explicit types' names, so a type can refer to itself (or,
     // in a reference type, to any type by name).
     for f in fields {
-        if f.head() == Some("type") {
-            let (id, _) = field_id(&f.list().unwrap()[1..]);
-            ctx.type_names.add(id, f, "type")?;
+        let group: &[Sexp] = match f.head() {
+            Some("type") => core::slice::from_ref(f),
+            Some("rec") => &f.list().unwrap()[1..],
+            _ => continue,
+        };
+        for t in group {
+            if !t.is_form("type") {
+                return fail("unexpected token", t);
+            }
+            let (id, _) = field_id(&t.list().unwrap()[1..]);
+            ctx.type_names.add(id, t, "type")?;
         }
     }
 
@@ -570,21 +703,24 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
             space.add(id, f, what).map(|_| ())
         };
         match head {
-            "type" => {
-                let [def] = rest else {
-                    return fail("unexpected token", f);
+            "type" | "rec" => {
+                let group: &[Sexp] = if head == "rec" {
+                    items
+                } else {
+                    core::slice::from_ref(f)
                 };
-                if !def.is_form("func") {
-                    return fail("unexpected token", def);
+                let start = ctx.types.len() as u32;
+                for t in group {
+                    let (_, rest) = field_id(&t.list().unwrap()[1..]);
+                    let [def] = rest else {
+                        return fail("unexpected token", t);
+                    };
+                    let (ft, mut d, names) = type_def(def, &ctx)?;
+                    d.group = (start, group.len() as u32);
+                    ctx.types.push(ft);
+                    ctx.defs.push(d);
+                    ctx.fields.push(names);
                 }
-                let (tu, used) = parse_typeuse(&def.list().unwrap()[1..], &ctx, true)?;
-                if used != def.list().unwrap().len() - 1 || tu.index.is_some() {
-                    return fail("unexpected token", def);
-                }
-                ctx.types.push(FuncType {
-                    params: tu.params.iter().map(|p| p.1).collect(),
-                    results: tu.results,
-                });
             }
             "import" => {
                 let [_, _, desc] = items else {
@@ -651,7 +787,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
         let items = &f.list().unwrap()[1..];
         let (id, rest) = field_id(items);
         match head {
-            "type" => {}
+            "type" | "rec" => {}
             "import" => {
                 let module = string_of(&items[0])?;
                 let name = string_of(&items[1])?;
@@ -681,7 +817,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                     if used != rest.len() {
                         return fail("unexpected token", &rest[used]);
                     }
-                    let t = resolve_typeuse(&tu, &mut ctx.types, f)?;
+                    let t = resolve_typeuse(&tu, &mut ctx.types, &ctx.defs, f)?;
                     m.imports.push(Import {
                         module,
                         name,
@@ -973,6 +1109,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
         }
     }
     m.types = ctx.types;
+    m.defs = ctx.defs;
     Ok(m)
 }
 
@@ -1021,7 +1158,7 @@ fn import_desc(kind: &str, items: &[Sexp], at: &Sexp, ctx: &mut Ctx) -> Result<I
             if used != items.len() {
                 return fail("unexpected token", &items[used]);
             }
-            ImportDesc::Func(resolve_typeuse(&tu, &mut ctx.types, at)?)
+            ImportDesc::Func(resolve_typeuse(&tu, &mut ctx.types, &ctx.defs, at)?)
         }
         "table" => match table_type(items, at, &ctx.type_names)? {
             (t, []) => ImportDesc::Table(t),
@@ -1045,7 +1182,7 @@ fn tag_type(items: &[Sexp], at: &Sexp, ctx: &mut Ctx) -> Result<u32> {
     if used != items.len() {
         return fail("unexpected token", &items[used]);
     }
-    resolve_typeuse(&tu, &mut ctx.types, at)
+    resolve_typeuse(&tu, &mut ctx.types, &ctx.defs, at)
 }
 
 /// `(offset instr*)` or a single folded instruction.
@@ -1069,7 +1206,7 @@ fn const_expr(items: &[Sexp], ctx: &mut Ctx, _at: &Sexp) -> Result<Vec<Instr>> {
 
 fn parse_func(items: &[Sexp], name: Option<&str>, at: &Sexp, ctx: &mut Ctx) -> Result<Func> {
     let (tu, used) = parse_typeuse(items, ctx, true)?;
-    let type_idx = resolve_typeuse(&tu, &mut ctx.types, at)?;
+    let type_idx = resolve_typeuse(&tu, &mut ctx.types, &ctx.defs, at)?;
     let mut locals_space = Space::default();
     let mut local_names = Vec::new();
     // Parameters come from the inline list, or from the referenced type when there is none.
@@ -1214,7 +1351,12 @@ impl<'c> Body<'c> {
                 Some(t) => BlockType::Value(*t),
             }
         } else {
-            BlockType::Type(resolve_typeuse(&tu, &mut self.ctx.types, at)?)
+            BlockType::Type(resolve_typeuse(
+                &tu,
+                &mut self.ctx.types,
+                &self.ctx.defs,
+                at,
+            )?)
         };
         Ok((label, ty, i))
     }
@@ -1419,8 +1561,12 @@ impl<'c> Body<'c> {
                 self.emit(Instr::End, end_at);
             }
             _ => {
-                // Immediates are the leading non-list items; the rest are folded operands.
-                let n_imm = rest.iter().take_while(|x| x.list().is_none()).count();
+                // Immediates are the leading non-list items (and reference types,
+                // `(ref …)`); the rest are folded operands.
+                let n_imm = rest
+                    .iter()
+                    .take_while(|x| x.list().is_none() || x.is_form("ref"))
+                    .count();
                 // call_indirect's typeuse is made of lists; it is part of the immediates.
                 let typeuse_len =
                     if op == "call_indirect" || op == "return_call_indirect" || op == "select" {
@@ -1542,6 +1688,13 @@ impl<'c> Body<'c> {
             "ref.is_null" => Some(Instr::RefIsNull),
             "ref.as_non_null" => Some(Instr::RefAsNonNull),
             "throw_ref" => Some(Instr::ThrowRef),
+            "ref.eq" => Some(Instr::RefEq),
+            "array.len" => Some(Instr::ArrayLen),
+            "any.convert_extern" => Some(Instr::AnyConvertExtern),
+            "extern.convert_any" => Some(Instr::ExternConvertAny),
+            "ref.i31" => Some(Instr::RefI31),
+            "i31.get_s" => Some(Instr::I31Get(true)),
+            "i31.get_u" => Some(Instr::I31Get(false)),
             _ => None,
         };
         // Memory instructions take an optional memory index (multiple memories).
@@ -1674,7 +1827,7 @@ impl<'c> Body<'c> {
                     k = 1;
                 }
                 let (tu, used) = parse_typeuse(&imm[k..], self.ctx, false)?;
-                let t = resolve_typeuse(&tu, &mut self.ctx.types, at_s)?;
+                let t = resolve_typeuse(&tu, &mut self.ctx.types, &self.ctx.defs, at_s)?;
                 self.emit(
                     if op == "call_indirect" {
                         Instr::CallIndirect(t, table)
@@ -1702,6 +1855,91 @@ impl<'c> Body<'c> {
                 };
                 self.emit(ins, at);
                 return Ok(k);
+            }
+            "struct.new" | "struct.new_default" | "array.new" | "array.new_default"
+            | "array.get" | "array.get_s" | "array.get_u" | "array.set" | "array.fill" => {
+                need(1)?;
+                let t = self.ctx.type_names.resolve(&imm[0], "type")?;
+                let ins = match op {
+                    "struct.new" => Instr::StructNew(t),
+                    "struct.new_default" => Instr::StructNewDefault(t),
+                    "array.new" => Instr::ArrayNew(t),
+                    "array.new_default" => Instr::ArrayNewDefault(t),
+                    "array.get" => Instr::ArrayGet(t, None),
+                    "array.get_s" => Instr::ArrayGet(t, Some(true)),
+                    "array.get_u" => Instr::ArrayGet(t, Some(false)),
+                    "array.set" => Instr::ArraySet(t),
+                    _ => Instr::ArrayFill(t),
+                };
+                self.emit(ins, at);
+                return Ok(1);
+            }
+            "struct.get" | "struct.get_s" | "struct.get_u" | "struct.set" => {
+                need(2)?;
+                let t = self.ctx.type_names.resolve(&imm[0], "type")?;
+                let f = match self.ctx.fields.get(t as usize) {
+                    Some(names) => names.resolve(&imm[1], "field")?,
+                    None => Space::default().resolve(&imm[1], "field")?,
+                };
+                let ins = match op {
+                    "struct.get" => Instr::StructGet(t, f, None),
+                    "struct.get_s" => Instr::StructGet(t, f, Some(true)),
+                    "struct.get_u" => Instr::StructGet(t, f, Some(false)),
+                    _ => Instr::StructSet(t, f),
+                };
+                self.emit(ins, at);
+                return Ok(2);
+            }
+            "array.new_fixed" | "array.new_data" | "array.new_elem" | "array.copy"
+            | "array.init_data" | "array.init_elem" => {
+                need(2)?;
+                let t = self.ctx.type_names.resolve(&imm[0], "type")?;
+                let ins = match op {
+                    "array.new_fixed" => Instr::ArrayNewFixed(t, self.locals_like_nat(&imm[1])?),
+                    "array.new_data" => {
+                        Instr::ArrayNewData(t, self.ctx.datas.resolve(&imm[1], "data segment")?)
+                    }
+                    "array.init_data" => {
+                        Instr::ArrayInitData(t, self.ctx.datas.resolve(&imm[1], "data segment")?)
+                    }
+                    "array.new_elem" => {
+                        Instr::ArrayNewElem(t, self.ctx.elems.resolve(&imm[1], "elem segment")?)
+                    }
+                    "array.init_elem" => {
+                        Instr::ArrayInitElem(t, self.ctx.elems.resolve(&imm[1], "elem segment")?)
+                    }
+                    _ => Instr::ArrayCopy(t, self.ctx.type_names.resolve(&imm[1], "type")?),
+                };
+                self.emit(ins, at);
+                return Ok(2);
+            }
+            "ref.test" | "ref.cast" => {
+                need(1)?;
+                let r = ref_of_type(&imm[0], &self.ctx.type_names)?;
+                self.emit(
+                    if op == "ref.test" {
+                        Instr::RefTest(r)
+                    } else {
+                        Instr::RefCast(r)
+                    },
+                    at,
+                );
+                return Ok(1);
+            }
+            "br_on_cast" | "br_on_cast_fail" => {
+                need(3)?;
+                let l = self.label(&imm[0])?;
+                let from = ref_of_type(&imm[1], &self.ctx.type_names)?;
+                let to = ref_of_type(&imm[2], &self.ctx.type_names)?;
+                self.emit(
+                    if op == "br_on_cast" {
+                        Instr::BrOnCast(l, from, to)
+                    } else {
+                        Instr::BrOnCastFail(l, from, to)
+                    },
+                    at,
+                );
+                return Ok(3);
             }
             "ref.null" => {
                 need(1)?;

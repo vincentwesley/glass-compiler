@@ -847,3 +847,35 @@ garbage collection.
 - **Grading.** `assert_exception` passes when an exception escapes the
   invocation. Exceptions keep the tag's identity by store address, so two
   instances of one module have different tags, as the spec says.
+
+## S38. WebAssembly 3.0, part 3: garbage collection
+
+- **Structure beside signatures.** `Module.types` keeps every type's
+  signature (empty for structs and arrays), so the code that only cares about
+  function types is unchanged. `Module.defs` adds each type's structure and
+  place in the hierarchy; a missing entry is a plain function type, which is
+  what the text parser's implicit types are.
+- **Recursion groups canonicalised as wholes.** A group's key is its types'
+  structure, with references inside the group written as positions and
+  references outside it as canonical ids. Equal keys are the same group
+  (iso-recursive equivalence). Function types are compared by canonical id
+  everywhere, since two groups can hold the same signature and still differ.
+- **Subtyping needs context.** `heap_sub` and `val_sub` take a `TypeCtx`: the
+  validator's (module indices) or the store's (canonical ids). Only the
+  validator, casts, tables and default values need to know whether a defined
+  type is a function, struct or array. Elsewhere a reference is its payload,
+  and a null is any null.
+- **One 32-bit payload for `anyref`.** An `i31` sets the top bit; a host
+  reference converted from `externref` sets the next one; anything else is an
+  object's index in the store's heap. So `ref.eq` is equality of payloads,
+  and tables, globals and the JIT's slots keep holding one number.
+- **No collector yet.** Objects are never freed; a store lives for one page
+  run or one spec file. A collector needs the roots of every thread,
+  including threads nested in host calls and JIT frames, so it waits for a
+  milestone of its own that the debugger can also show.
+- **The JIT stays out of GC.** It refuses GC instructions, and every function
+  of a module whose types, globals or tables mention the `any` hierarchy.
+- **Grading.** The runner accepts the GC result patterns (`ref.struct`,
+  `ref.array`, `ref.i31`, `ref.eq`, `ref.any`, `ref.extern`) and
+  `ref.host n`. Any null satisfies an expected null, since validation fixes
+  which hierarchy it is in.

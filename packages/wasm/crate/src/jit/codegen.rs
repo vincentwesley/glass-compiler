@@ -70,6 +70,28 @@ pub struct Compiled {
 }
 
 /// Compiles `code` (a function of `module`) or says why not.
+/// Whether a module's types, globals or tables mention the `any` hierarchy: a
+/// value of it crossing into compiled code would lose which hierarchy it is in.
+fn uses_gc(store: &Store, module: &ModuleInst) -> bool {
+    use crate::module::{HeapType, ValType};
+    let gc = |t: &ValType| match t {
+        ValType::Ref(r) => r.heap.top_in(store) == HeapType::Any,
+        _ => false,
+    };
+    module
+        .types
+        .iter()
+        .any(|ft| ft.params.iter().chain(&ft.results).any(gc))
+        || module
+            .globals
+            .iter()
+            .any(|&g| gc(&store.globals[g as usize].ty.ty))
+        || module
+            .tables
+            .iter()
+            .any(|&t| gc(&store.tables[t as usize].ty))
+}
+
 pub fn compile(
     store: &Store,
     module: &ModuleInst,
@@ -78,6 +100,9 @@ pub fn compile(
     results: usize,
     hp: &Helpers,
 ) -> Result<Compiled, String> {
+    if uses_gc(store, module) {
+        return Err("modules with garbage-collected types are left to the interpreter".into());
+    }
     let mut a = Asm::new();
     let nlocals = params + func.locals.len();
     let slot = |i: usize| -> Mem { mem(RBX, (SLOT * i) as i32) };
@@ -244,6 +269,12 @@ pub fn compile(
             }
             // Typed function references run in the interpreter, for now.
             // So do exceptions: the interpreter unwinds to their handlers.
+            RefEq | StructNew(_) | StructNewDefault(_) | StructGet(..) | StructSet(..)
+            | ArrayNew(_) | ArrayNewDefault(_) | ArrayNewFixed(..) | ArrayNewData(..)
+            | ArrayNewElem(..) | ArrayGet(..) | ArraySet(_) | ArrayLen | ArrayFill(_)
+            | ArrayCopy(..) | ArrayInitData(..) | ArrayInitElem(..) | RefTest(_) | RefCast(_)
+            | BrOnCast(..) | BrOnCastFail(..) | AnyConvertExtern | ExternConvertAny | RefI31
+            | I31Get(_) => return Err("garbage collection is left to the interpreter".into()),
             TryTable { .. } | Throw(_) | ThrowRef => {
                 return Err("exception handling is left to the interpreter".into())
             }

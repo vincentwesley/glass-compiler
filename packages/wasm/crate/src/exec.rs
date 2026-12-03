@@ -361,7 +361,11 @@ pub fn store(mem: &mut [u8], op: u8, addr: u64, offset: u64, v: Value) -> Result
         I64(x) => x as u64,
         F32(x) => x as u64,
         F64(x) => x,
-        Value::FuncRef(_) | Value::ExternRef(_) | Value::ExnRef(_) | Value::V128(_) => {
+        Value::FuncRef(_)
+        | Value::ExternRef(_)
+        | Value::ExnRef(_)
+        | Value::AnyRef(_)
+        | Value::V128(_) => {
             unreachable!("validated: no reference is stored to memory")
         }
     };

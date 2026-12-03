@@ -98,6 +98,7 @@ impl Runner {
             datas: vec![],
             tags: vec![],
             exports,
+            type_ids: vec![],
         };
         self.registry.insert(name.to_string(), Rc::new(inst));
     }
@@ -215,6 +216,7 @@ impl Runner {
             datas: vec![],
             tags: vec![],
             exports,
+            type_ids: vec![],
         };
         self.registry.insert("spectest".into(), Rc::new(inst));
     }
@@ -433,7 +435,7 @@ impl Runner {
                     ));
                 }
                 for (g, w) in got.iter().zip(&want) {
-                    if !w.accepts(g) {
+                    if !w.accepts(g, &self.store) {
                         return Err(format!("expected {}, got {g}", w.describe()));
                     }
                 }
@@ -595,6 +597,9 @@ enum Expected {
     ArithmeticNan(bool),
     AnyFuncRef,
     AnyNull,
+    /// `(ref.struct)`, `(ref.array)`, `(ref.i31)`, `(ref.eq)`, `(ref.any)`,
+    /// `(ref.extern)`: any non-null reference of that heap type.
+    Kind(HeapType),
     /// A vector, lane by lane (`w`-bit lanes): a float lane may be a NaN pattern.
     Lanes(u32, Vec<LanePat>),
     /// `(either r1 r2 …)`: any one of them (relaxed SIMD's allowed results).
@@ -608,16 +613,28 @@ enum LanePat {
 }
 
 impl Expected {
-    fn accepts(&self, v: &Value) -> bool {
+    fn accepts(&self, v: &Value, store: &Store) -> bool {
         match (self, v) {
+            // A null's hierarchy is fixed by validation; any null will do.
+            (Expected::Exact(w), g) if w.is_null() => g.is_null(),
             (Expected::Exact(w), g) => w == g,
+            (Expected::Kind(h), g) => {
+                !g.is_null()
+                    && store.ref_matches(
+                        *g,
+                        RefType {
+                            nullable: false,
+                            heap: *h,
+                        },
+                    )
+            }
             (Expected::CanonicalNan(false), Value::F32(b)) => float::is_canonical_nan32(*b),
             (Expected::CanonicalNan(true), Value::F64(b)) => float::is_canonical_nan64(*b),
             (Expected::ArithmeticNan(false), Value::F32(b)) => float::is_arithmetic_nan32(*b),
             (Expected::ArithmeticNan(true), Value::F64(b)) => float::is_arithmetic_nan64(*b),
             (Expected::AnyFuncRef, Value::FuncRef(Some(_))) => true,
             (Expected::AnyNull, v) => v.is_null(),
-            (Expected::Either(es), g) => es.iter().any(|e| e.accepts(g)),
+            (Expected::Either(es), g) => es.iter().any(|e| e.accepts(g, store)),
             (Expected::Lanes(w, pats), Value::V128(v)) => pats.iter().enumerate().all(|(i, p)| {
                 let x = crate::simd::lane(v, *w, i);
                 match (p, w) {
@@ -643,6 +660,7 @@ impl Expected {
             }
             Expected::AnyFuncRef => "ref.func".into(),
             Expected::AnyNull => "ref.null".into(),
+            Expected::Kind(h) => format!("ref.{h}"),
             Expected::Lanes(w, pats) => {
                 let l: Vec<String> = pats
                     .iter()
@@ -703,7 +721,12 @@ fn expected(s: &Sexp) -> Result<Expected, String> {
             Some(h) => Value::null(h),
             None => return Err("expected a heap type".into()),
         },
+        "ref.extern" if arg.is_none() => return Ok(Expected::Kind(HeapType::Extern)),
         "ref.extern" => Value::ExternRef(Some(parse_int(text()?, 32)? as u32)),
+        "ref.host" => Value::AnyRef(Some(parse_int(text()?, 32)? as u32 | HOST_TAG)),
+        "ref.struct" | "ref.array" | "ref.i31" | "ref.eq" | "ref.any" if arg.is_none() => {
+            return Ok(Expected::Kind(HeapType::from_name(&op[4..]).unwrap()))
+        }
         "ref.func" if arg.is_none() => return Ok(Expected::AnyFuncRef),
         "v128.const" => {
             let shape = arg.and_then(|a| a.atom()).ok_or("expected a shape")?;
@@ -781,6 +804,48 @@ mod tests {
         assert_eq!(res.passed, 14, "{:#?}", res.failures);
         assert_eq!(res.failed, 1);
         assert_eq!(res.failures[0].command, "assert_return_canonical_nan");
+    }
+
+    #[test]
+    fn gc_structs_arrays_and_casts() {
+        let src = r#"
+(module
+  (rec (type $node (sub (struct (field $v i32) (field $next (ref null $node))))))
+  (type $leaf (sub final $node (struct (field $v i32) (field $next (ref null $node)) (field i8))))
+  (type $bytes (array (mut i8)))
+  (func (export "sum") (result i32)
+    (local $n (ref null $node)) (local $s i32)
+    (local.set $n (struct.new $node (i32.const 1)
+      (struct.new $leaf (i32.const 2) (ref.null $node) (i32.const 300))))
+    (block $done
+      (loop $l
+        (br_if $done (ref.is_null (local.get $n)))
+        (local.set $s (i32.add (local.get $s) (struct.get $node $v (local.get $n))))
+        (local.set $n (struct.get $node $next (local.get $n)))
+        (br $l)))
+    (local.get $s))
+  (func (export "packed") (result i32)
+    (local $a (ref null $bytes))
+    (local.set $a (array.new $bytes (i32.const 255) (i32.const 3)))
+    (array.set $bytes (local.get $a) (i32.const 1) (i32.const 7))
+    (i32.add (array.get_s $bytes (local.get $a) (i32.const 0))
+             (i32.add (array.get_u $bytes (local.get $a) (i32.const 0)) (array.len (local.get $a)))))
+  (func (export "is-leaf") (result i32)
+    (ref.test (ref $leaf) (struct.new_default $leaf)))
+  (func (export "leaf") (result anyref)
+    (struct.new_default $leaf))
+  (func (export "bad") (result i32)
+    (struct.get $leaf 0 (ref.cast (ref $leaf) (ref.i31 (i32.const 5)))))
+)
+(assert_return (invoke "sum") (i32.const 3))
+(assert_return (invoke "packed") (i32.const 257))
+(assert_return (invoke "is-leaf") (i32.const 1))
+(assert_return (invoke "leaf") (ref.struct))
+(assert_trap (invoke "bad") "cast failure")
+"#;
+        let res = Runner::new().run_script(src);
+        assert_eq!(res.passed, 6, "{:#?}", res.failures);
+        assert_eq!(res.failed, 0);
     }
 
     #[test]

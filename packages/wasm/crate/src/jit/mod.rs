@@ -312,7 +312,9 @@ pub fn to_bits(v: Value) -> u64 {
         Value::F32(x) => x as u64,
         Value::F64(x) => x,
         // References: the address plus one, so null is 0.
-        Value::FuncRef(r) | Value::ExternRef(r) | Value::ExnRef(r) => r.map_or(0, |a| a as u64 + 1),
+        Value::FuncRef(r) | Value::ExternRef(r) | Value::ExnRef(r) | Value::AnyRef(r) => {
+            r.map_or(0, |a| a as u64 + 1)
+        }
         Value::V128(_) => unreachable!("a v128 takes a whole slot: write_slot"),
     }
 }
@@ -328,6 +330,7 @@ pub fn from_bits(t: ValType, b: u64) -> Value {
             match r.heap.top() {
                 HeapType::Extern => Value::ExternRef(a),
                 HeapType::Exn => Value::ExnRef(a),
+                HeapType::Any => Value::AnyRef(a),
                 _ => Value::FuncRef(a),
             }
         }
@@ -569,7 +572,11 @@ extern "sysv64" fn helper_call_indirect(
     let Some(f) = *slot else {
         return fail(ctx, Trap::new(&alloc::format!("uninitialized element {i}")));
     };
-    if *store.funcs[f as usize].ty() != ty {
+    if !crate::module::TypeCtx::sub_def(
+        store,
+        store.func_type_id(f),
+        module.type_ids[type_idx as usize],
+    ) {
         return fail(ctx, Trap::new("indirect call type mismatch"));
     }
     call_through(ctx, f, &ty, slots)

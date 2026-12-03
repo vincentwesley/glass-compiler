@@ -173,6 +173,93 @@ impl<'a> Reader<'a> {
         Ok(HeapType::Type(i as u32))
     }
 
+    /// A garbage-collection instruction, after its 0xFB prefix.
+    fn gc_instr(&mut self) -> Result<Instr> {
+        use Instr::*;
+        let sub = self.u32()?;
+        let mut x = || self.u32();
+        Ok(match sub {
+            0 => StructNew(x()?),
+            1 => StructNewDefault(x()?),
+            2..=4 => {
+                let t = x()?;
+                let f = x()?;
+                StructGet(t, f, [None, Some(true), Some(false)][sub as usize - 2])
+            }
+            5 => {
+                let t = x()?;
+                StructSet(t, x()?)
+            }
+            6 => ArrayNew(x()?),
+            7 => ArrayNewDefault(x()?),
+            8 => {
+                let t = x()?;
+                ArrayNewFixed(t, x()?)
+            }
+            9 => {
+                let t = x()?;
+                ArrayNewData(t, x()?)
+            }
+            10 => {
+                let t = x()?;
+                ArrayNewElem(t, x()?)
+            }
+            11..=13 => ArrayGet(x()?, [None, Some(true), Some(false)][sub as usize - 11]),
+            14 => ArraySet(x()?),
+            15 => ArrayLen,
+            16 => ArrayFill(x()?),
+            17 => {
+                let t = x()?;
+                ArrayCopy(t, x()?)
+            }
+            18 => {
+                let t = x()?;
+                ArrayInitData(t, x()?)
+            }
+            19 => {
+                let t = x()?;
+                ArrayInitElem(t, x()?)
+            }
+            20..=23 => {
+                let r = RefType {
+                    nullable: sub & 1 == 1,
+                    heap: self.heaptype()?,
+                };
+                if sub < 22 {
+                    RefTest(r)
+                } else {
+                    RefCast(r)
+                }
+            }
+            24 | 25 => {
+                let flags = self.byte()?;
+                if flags > 3 {
+                    return self.err("malformed cast flags");
+                }
+                let l = self.u32()?;
+                let from = RefType {
+                    nullable: flags & 1 != 0,
+                    heap: self.heaptype()?,
+                };
+                let to = RefType {
+                    nullable: flags & 2 != 0,
+                    heap: self.heaptype()?,
+                };
+                if sub == 24 {
+                    BrOnCast(l, from, to)
+                } else {
+                    BrOnCastFail(l, from, to)
+                }
+            }
+            26 => AnyConvertExtern,
+            27 => ExternConvertAny,
+            28 => RefI31,
+            29 => I31Get(true),
+            30 => I31Get(false),
+            _ => return self.err("illegal opcode"),
+        })
+    }
+
     fn peek(&self) -> Result<u8> {
         self.bytes
             .get(self.pos)
@@ -212,6 +299,64 @@ impl<'a> Reader<'a> {
             elem,
             limits: self.limits()?,
         })
+    }
+
+    /// A defined type: `sub final? supertypes` (0x50, 0x4f) or none, then a
+    /// function (0x60), struct (0x5f) or array (0x5e) type.
+    fn subtype(&mut self) -> Result<(FuncType, SubType)> {
+        let b = self.peek()?;
+        let (is_final, sup) = if b == 0x50 || b == 0x4f {
+            self.pos += 1;
+            let sups = self.vec(|r| r.u32())?;
+            if sups.len() > 1 {
+                return self.err("multiple supertypes");
+            }
+            (b == 0x4f, sups.first().copied())
+        } else {
+            (true, None)
+        };
+        let (ft, comp) = match self.byte()? {
+            0x60 => {
+                let params = self.vec(|r| r.valtype())?;
+                let results = self.vec(|r| r.valtype())?;
+                (FuncType { params, results }, CompType::Func)
+            }
+            0x5f => (
+                FuncType::default(),
+                CompType::Struct(self.vec(|r| r.field_type())?),
+            ),
+            0x5e => (FuncType::default(), CompType::Array(self.field_type()?)),
+            _ => return self.err("integer representation too long"),
+        };
+        Ok((
+            ft,
+            SubType {
+                is_final,
+                sup,
+                comp,
+                group: (0, 0),
+            },
+        ))
+    }
+
+    fn field_type(&mut self) -> Result<FieldType> {
+        let storage = match self.peek()? {
+            0x78 => {
+                self.pos += 1;
+                Storage::I8
+            }
+            0x77 => {
+                self.pos += 1;
+                Storage::I16
+            }
+            _ => Storage::Val(self.valtype()?),
+        };
+        let mutable = match self.byte()? {
+            0 => false,
+            1 => true,
+            _ => return self.err("malformed mutability"),
+        };
+        Ok(FieldType { storage, mutable })
     }
 
     /// A tag: an attribute byte (0, an exception) and its type index.
@@ -424,6 +569,8 @@ impl<'a> Reader<'a> {
                 }
                 0xd0 => Instr::RefNull(ValType::null_ref(self.heaptype()?)),
                 0xd4 => Instr::RefAsNonNull,
+                0xd3 => Instr::RefEq,
+                0xfb => self.gc_instr()?,
                 0xd5 => Instr::BrOnNull(self.u32()?),
                 0xd6 => Instr::BrOnNonNull(self.u32()?),
                 0xd1 => Instr::RefIsNull,
@@ -566,14 +713,24 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
                 r.pos = section_end;
             }
             1 => {
-                m.types = r.vec(|r| {
-                    if r.byte()? != 0x60 {
-                        return r.err("integer representation too long");
+                // Each entry is a recursion group: `rec` (0x4e) and its types, or one type.
+                let groups = r.vec(|r| {
+                    if r.peek()? == 0x4e {
+                        r.pos += 1;
+                        r.vec(|r| r.subtype())
+                    } else {
+                        Ok(vec![r.subtype()?])
                     }
-                    let params = r.vec(|r| r.valtype())?;
-                    let results = r.vec(|r| r.valtype())?;
-                    Ok(FuncType { params, results })
-                })?
+                })?;
+                for g in groups {
+                    let start = m.types.len() as u32;
+                    let len = g.len() as u32;
+                    for (ft, mut d) in g {
+                        d.group = (start, len);
+                        m.types.push(ft);
+                        m.defs.push(d);
+                    }
+                }
             }
             2 => {
                 m.imports = r.vec(|r| {
@@ -717,9 +874,15 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
     }
     if m.data_count.is_none()
         && m.funcs.iter().any(|f| {
-            f.body
-                .iter()
-                .any(|i| matches!(i, Instr::MemoryInit(..) | Instr::DataDrop(_)))
+            f.body.iter().any(|i| {
+                matches!(
+                    i,
+                    Instr::MemoryInit(..)
+                        | Instr::DataDrop(_)
+                        | Instr::ArrayNewData(..)
+                        | Instr::ArrayInitData(..)
+                )
+            })
         })
     {
         return Err(DecodeError {
