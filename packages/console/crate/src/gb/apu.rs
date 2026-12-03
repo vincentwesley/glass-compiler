@@ -192,6 +192,8 @@ pub struct Apu {
     pub muted: u8,
     /// Each channel's current output level, 0–15.
     pub levels: [u8; 4],
+    /// Game Boy Color: power off clears the length counters too, and they can't be written while off.
+    pub cgb: bool,
 }
 
 impl Default for Apu {
@@ -210,6 +212,7 @@ impl Default for Apu {
             samples: Vec::new(),
             muted: 0,
             levels: [0; 4],
+            cgb: false,
         };
         // The state the boot ROM leaves.
         for (r, v) in [
@@ -263,6 +266,7 @@ impl Apu {
             let on = v & 0x80 != 0;
             if self.power && !on {
                 // Powering off clears every register, but on the DMG not the length counters.
+                let keep = !self.cgb;
                 let lengths = [
                     self.ch1.length,
                     self.ch2.length,
@@ -274,12 +278,14 @@ impl Apu {
                 self.ch2 = Square::default();
                 self.ch3 = Wave::default();
                 self.ch4 = Noise::default();
-                [
-                    self.ch1.length,
-                    self.ch2.length,
-                    self.ch3.length,
-                    self.ch4.length,
-                ] = lengths;
+                if keep {
+                    [
+                        self.ch1.length,
+                        self.ch2.length,
+                        self.ch3.length,
+                        self.ch4.length,
+                    ] = lengths;
+                }
             }
             if !self.power && on {
                 self.seq_step = 0;
@@ -292,6 +298,9 @@ impl Apu {
         }
         if !self.power {
             // While off only the length counters can be written (DMG).
+            if self.cgb {
+                return;
+            }
             match addr {
                 0xFF11 => self.ch1.length = 64 - (v & 63) as u16,
                 0xFF16 => self.ch2.length = 64 - (v & 63) as u16,

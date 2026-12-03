@@ -25,13 +25,14 @@ the flags, the six COSMAC VIP quirks, all three keypad opcodes, and the beep
 (graded from the buzzer: SOS on its own, a tone exactly while B is held). The
 scrolling test is skipped because it needs SUPER-CHIP or XO-CHIP.
 
-## The Game Boy, graded by Blargg, Mooneye and dmg-acid2
+## The Game Boy and Game Boy Color, graded by Blargg, Mooneye and the acid2 tests
 
 ![The Game Boy: dmg-acid2's face, a pixel of its nose traced to sprite 1](../../docs/screenshots/gameboy-desktop-dark.png)
 
 The SM83 CPU, timer, picture processor, four-channel sound, OAM DMA, joypad,
 serial port and MBC1/2/3/5 cartridges. **109 of 126 graded test ROMs pass**
-(from the pinned collection c-sp/gameboy-test-roms v7.0, test time only):
+on the DMG, and **108 of 119** on the Game Boy Color (from the pinned collection
+c-sp/gameboy-test-roms v7.0, test time only). On the DMG:
 
 - **Blargg:** all of cpu_instrs, instr_timing, mem_timing and mem_timing-2,
   halt_bug, and 9 of 12 dmg_sound (the three left read or write wave RAM while
@@ -40,6 +41,17 @@ serial port and MBC1/2/3/5 cartridges. **109 of 126 graded test ROMs pass**
 - **Mooneye (tests for the original Game Boy):** 80 of 94. Not yet: picture
   processor timing to the dot (mode 3 is a fixed 172 dots), the exact power-on
   state of DIV and some I/O, a rapid timer toggle, and the MBC1 multicart.
+
+**The Game Boy Color** runs any cartridge that asks for one (header byte
+0x143): double speed, two VRAM banks, eight work RAM banks, eight background
+and eight sprite palettes of 15-bit colours, the background attribute map
+(palette, bank, flips, priority), OAM-order sprite priority, and VRAM DMA
+(general and H-blank). Graded on it: 30 of 32 Blargg tests (every CPU and
+timing test, `interrupt_time` in double speed, 10 of 12 cgb_sound),
+**cgb-acid2 pixel for pixel**, and 77 of 86 Mooneye tests for the CGB. On the
+page it draws in colour, shows the sixteen palettes and both tile banks, and
+names the palette and bank of any pixel you click. Its power-on colourisation
+of old DMG games is not modelled: they run as a DMG.
 
 On the page: click any pixel to see its layer, tile, sprite and colour; watch
 all 384 tiles and the sprites on screen; step one instruction back exactly

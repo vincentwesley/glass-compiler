@@ -105,8 +105,9 @@ Each milestone gets its own PR, merged when its checks pass.
 | M8 ✓ | **Wasm JIT** (done 2026-12-02) | A one-pass x86-64 JIT in Glass Wasm's command-line build (Linux), W^X, no dependencies: native integer, memory, control flow, calls and f32/f64 arithmetic, helpers for the rest, so every function compiles. The spec testsuite with the JIT: 19,270 / 19,270, 2,886 functions compiled. 18x to 40x faster than the interpreter on four benchmarks. |
 | M9 ✓ | **Glass Wasm: WebAssembly 2.0** (done 2026-12-02) | Sign extension, non-trapping float-to-int, multi-value, reference types (multiple tables, funcref/externref, table instructions), bulk memory and the new segment forms, in the text and binary formats, the validator, the interpreter and the debugger. Graded by the `wg-2.0` core testsuite (without SIMD), which replaces the 1.0 one (DECISIONS S33): 28,018 / 28,018, interpreted and with the JIT. SIMD after. |
 | M10 ✓ | **Glass Wasm: SIMD** (done 2026-12-03) | `v128` and all 236 fixed-width SIMD instructions in the binary and text formats, the validator, the interpreter, the debugger and the JIT (native SSE2 for loads, stores, lanes and integer/bitwise arithmetic; helpers for the rest). Graded by `test/core/simd/` added to the run: 54,006 / 54,006 in 148 files, interpreted and with the JIT (5,106 functions compiled). |
+| M11 ✓ | **Glass Console: Game Boy Color** (done 2026-12-03) | Double speed, VRAM and WRAM banks, colour palettes, the background attribute map, CGB sprite priority, VRAM DMA, the CGB's power-on state and sound differences. Cartridges that ask for a Game Boy Color get one. Graded on it: 108 / 119 (cgb-acid2 pixel for pixel); the DMG's 109 / 126 unchanged. The page draws in colour and shows the palettes and both tile banks. |
 
-Stretch: threads, later Wasm proposals, Game Boy Color.
+Stretch: threads, later Wasm proposals.
 
 ## Definition of done for every member
 

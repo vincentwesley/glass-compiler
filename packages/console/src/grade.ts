@@ -9,6 +9,7 @@ export interface Grade {
     testsuite: string;
     /** Mooneye tests written for other models, not graded. */
     notForDmg: number;
+    notForCgb?: number;
     results: { suite: string; name: string; outcome: 'pass' | 'fail'; reason?: string }[];
   };
 }
@@ -32,7 +33,14 @@ export function gradeHtml(g: Grade | null): string {
     .join(' ')}</p>`;
 }
 
-const SUITE_NAMES: Record<string, string> = { blargg: "Blargg's tests", mooneye: 'Mooneye test suite (DMG tests)', acid2: 'dmg-acid2' };
+const SUITE_NAMES: Record<string, string> = {
+  blargg: "Blargg's tests (DMG)",
+  mooneye: 'Mooneye test suite (DMG tests)',
+  acid2: 'dmg-acid2',
+  'cgb-blargg': "Blargg's tests (Game Boy Color)",
+  'cgb-mooneye': 'Mooneye test suite (Game Boy Color tests)',
+  'cgb-acid2': 'cgb-acid2',
+};
 
 /** The Game Boy's grade: pass counts per suite, and every test that does not pass with the reason. */
 export function gameBoyGradeHtml(g: Grade | null): string {
@@ -60,5 +68,5 @@ export function gameBoyGradeHtml(g: Grade | null): string {
 <h3 class="pixel-label grade-sub">Not passing, with the reason</h3>
 <div class="table-wrap" role="region" aria-label="Game Boy tests that do not pass" tabindex="0"><table class="grade-table"><thead><tr><th scope="col">Test</th><th scope="col">Suite</th><th scope="col">What happened</th></tr></thead><tbody>${fails}</tbody></table></div>
 <details class="grade-passes"><summary>The ${passed} tests that pass</summary><ul>${passes}</ul></details>
-<p class="small muted">${esc(gb.testsuite)}, run headless. Blargg's tests report over the serial port, in cartridge RAM, or on screen (compared with their reference picture); Mooneye's end with LD B,B and pass with 3 5 8 13 21 34 in B C D E H L; dmg-acid2 must equal its reference picture pixel for pixel. ${gb.notForDmg} Mooneye tests are written for other models (Super Game Boy, Game Boy Color and so on) and are not graded.</p>`;
+<p class="small muted">${esc(gb.testsuite)}, run headless. Blargg's tests report over the serial port, in cartridge RAM, or on screen (compared with their reference picture); Mooneye's end with LD B,B and pass with 3 5 8 13 21 34 in B C D E H L; dmg-acid2 and cgb-acid2 must equal their reference pictures pixel for pixel. Each machine runs the tests written for it: ${gb.notForDmg} Mooneye tests are for other models than the DMG${gb.notForCgb === undefined ? '' : `, and ${gb.notForCgb} for other models than the Game Boy Color`}.</p>`;
 }

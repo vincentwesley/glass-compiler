@@ -2,6 +2,11 @@
 //! 8×8 tiles (background, window) and up to 40 sprites, with the mode timing
 //! and interrupts games depend on. Each pixel remembers where it came from,
 //! for the page's pixel explainer.
+//!
+//! In Game Boy Color mode (`cgb`) there are two VRAM banks, eight background
+//! and eight sprite palettes of four 15-bit colours each, and a second tile
+//! map in bank 1 giving every background tile its palette, bank, flips and
+//! priority. Sprites then take their priority from their place in OAM.
 
 pub const LCD_W: usize = 160;
 pub const LCD_H: usize = 144;
@@ -21,7 +26,13 @@ pub struct Origin {
     pub sprite: u8,
     /// The 2-bit colour index before the palette.
     pub color: u8,
+    /// Game Boy Color: the palette (0–7) and the VRAM bank of the tile.
+    pub palette: u8,
+    pub bank: u8,
 }
+
+/// A 15-bit colour (bits 0–4 red, 5–9 green, 10–14 blue) for each DMG shade, lightest first.
+pub const DMG_RGB: [u16; 4] = [0x7FFF, 0x56B5, 0x294A, 0x0000];
 
 #[derive(Clone)]
 pub struct Ppu {
@@ -43,8 +54,24 @@ pub struct Ppu {
     window_line: u8,
     window_drawn: bool,
     stat_line: bool,
-    /// Shades 0 (lightest) to 3 for each pixel of the last finished frame being drawn.
+    /// Shades 0 (lightest) to 3 for each pixel of the last finished frame being drawn
+    /// (Game Boy Color: the colour's index in its palette).
     pub frame: Vec<u8>,
+    /// Each pixel's colour, 15-bit (`DMG_RGB` for the shades on a DMG).
+    pub rgb: Vec<u16>,
+    /// Game Boy Color mode.
+    pub cgb: bool,
+    /// The VRAM bank the CPU sees (0 or 1).
+    pub vbk: u8,
+    /// Palette memory: 8 palettes × 4 colours × 2 bytes, for the background and for sprites.
+    pub bg_pal: [u8; 64],
+    pub ob_pal: [u8; 64],
+    bcps: u8,
+    ocps: u8,
+    /// Sprite priority: 0 by OAM order (Game Boy Color), 1 by X as on the DMG.
+    opri: u8,
+    /// Set when a visible line's H-blank begins (HDMA copies a block then).
+    pub hblank: bool,
     pub origin: Vec<Origin>,
     pub frames: u64,
     pub irq_vblank: bool,
@@ -54,7 +81,7 @@ pub struct Ppu {
 impl Default for Ppu {
     fn default() -> Self {
         Ppu {
-            vram: vec![0; 0x2000],
+            vram: vec![0; 0x4000],
             oam: vec![0; 0xA0],
             lcdc: 0x91,
             stat: 0x85,
@@ -73,6 +100,16 @@ impl Default for Ppu {
             window_drawn: false,
             stat_line: false,
             frame: vec![0; LCD_W * LCD_H],
+            rgb: vec![0x7FFF; LCD_W * LCD_H],
+            cgb: false,
+            vbk: 0,
+            // The boot ROM leaves the background palettes white.
+            bg_pal: [0xFF; 64],
+            ob_pal: [0; 64],
+            bcps: 0,
+            ocps: 0,
+            opri: 1,
+            hblank: false,
             origin: vec![
                 Origin {
                     layer: 3,
@@ -92,15 +129,38 @@ impl Ppu {
         self.lcdc & 0x80 != 0
     }
 
+    /// Switches to Game Boy Color mode (at power on).
+    pub fn set_cgb(&mut self) {
+        self.cgb = true;
+        self.opri = 0;
+    }
+
+    fn vram_index(&self, addr: u16) -> usize {
+        self.vbk as usize * 0x2000 + (addr - 0x8000) as usize
+    }
+
+    /// A palette colour: `pal` is `bg_pal` or `ob_pal`, `p` the palette, `c` the colour index.
+    pub fn color(pal: &[u8; 64], p: u8, c: u8) -> u16 {
+        let i = p as usize * 8 + c as usize * 2;
+        (pal[i] as u16 | (pal[i + 1] as u16) << 8) & 0x7FFF
+    }
+
     pub fn read(&self, addr: u16) -> u8 {
+        let locked = self.lcd_on() && self.mode == 3;
         match addr {
             0x8000..=0x9FFF => {
-                if self.lcd_on() && self.mode == 3 {
+                if locked {
                     0xFF
                 } else {
-                    self.vram[(addr - 0x8000) as usize]
+                    self.vram[self.vram_index(addr)]
                 }
             }
+            0xFF4F if self.cgb => 0xFE | self.vbk,
+            0xFF68 if self.cgb => 0x40 | self.bcps,
+            0xFF69 if self.cgb && !locked => self.bg_pal[(self.bcps & 0x3F) as usize],
+            0xFF6A if self.cgb => 0x40 | self.ocps,
+            0xFF6B if self.cgb && !locked => self.ob_pal[(self.ocps & 0x3F) as usize],
+            0xFF6C if self.cgb => 0xFE | self.opri,
             0xFE00..=0xFE9F => {
                 if self.lcd_on() && (self.mode == 2 || self.mode == 3) {
                     0xFF
@@ -128,12 +188,35 @@ impl Ppu {
     }
 
     pub fn write(&mut self, addr: u16, v: u8) {
+        let locked = self.lcd_on() && self.mode == 3;
         match addr {
             0x8000..=0x9FFF => {
-                if !(self.lcd_on() && self.mode == 3) {
-                    self.vram[(addr - 0x8000) as usize] = v;
+                if !locked {
+                    let i = self.vram_index(addr);
+                    self.vram[i] = v;
                 }
             }
+            0xFF4F if self.cgb => self.vbk = v & 1,
+            0xFF68 if self.cgb => self.bcps = v & 0xBF,
+            0xFF69 if self.cgb => {
+                if !locked {
+                    self.bg_pal[(self.bcps & 0x3F) as usize] = v;
+                }
+                // The index still advances when the write is blocked.
+                if self.bcps & 0x80 != 0 {
+                    self.bcps = 0x80 | ((self.bcps + 1) & 0x3F);
+                }
+            }
+            0xFF6A if self.cgb => self.ocps = v & 0xBF,
+            0xFF6B if self.cgb => {
+                if !locked {
+                    self.ob_pal[(self.ocps & 0x3F) as usize] = v;
+                }
+                if self.ocps & 0x80 != 0 {
+                    self.ocps = 0x80 | ((self.ocps + 1) & 0x3F);
+                }
+            }
+            0xFF6C if self.cgb => self.opri = v & 1,
             0xFE00..=0xFE9F => {
                 if !(self.lcd_on() && (self.mode == 2 || self.mode == 3)) {
                     self.oam[(addr - 0xFE00) as usize] = v;
@@ -148,6 +231,7 @@ impl Ppu {
                     self.dot = 0;
                     self.mode = 0;
                     self.frame.fill(0);
+                    self.rgb.fill(0x7FFF);
                 } else if !was_on && self.lcd_on() {
                     self.ly = 0;
                     self.dot = 4;
@@ -188,12 +272,12 @@ impl Ppu {
         self.stat_line = on;
     }
 
-    /// Advances 4 dots (one M-cycle).
-    pub fn step(&mut self) {
+    /// Advances `dots` dots: 4 for one M-cycle, 2 in the Game Boy Color's double speed.
+    pub fn step(&mut self, dots: u32) {
         if !self.lcd_on() {
             return;
         }
-        for _ in 0..4 {
+        for _ in 0..dots {
             self.dot += 1;
             if self.ly < 144 {
                 if self.dot == 80 {
@@ -201,6 +285,7 @@ impl Ppu {
                 } else if self.dot == 80 + 172 {
                     self.render_line();
                     self.mode = 0;
+                    self.hblank = true;
                 }
             }
             if self.dot == 456 {
@@ -222,8 +307,8 @@ impl Ppu {
         }
     }
 
-    fn tile_row(&self, tile_addr: u16, row: u8) -> (u8, u8) {
-        let a = (tile_addr - 0x8000) as usize + row as usize * 2;
+    fn tile_row(&self, tile_addr: u16, bank: u8, row: u8) -> (u8, u8) {
+        let a = bank as usize * 0x2000 + (tile_addr - 0x8000) as usize + row as usize * 2;
         (self.vram[a], self.vram[a + 1])
     }
 
@@ -239,16 +324,20 @@ impl Ppu {
     fn render_line(&mut self) {
         let ly = self.ly as usize;
         let shade = |pal: u8, c: u8| (pal >> (c * 2)) & 3;
+        let cgb = self.cgb;
         let mut bg_color = [0u8; LCD_W];
+        // Game Boy Color: the background tile asked to be drawn over sprites.
+        let mut bg_prio = [false; LCD_W];
         let window = self.lcdc & 0x20 != 0
-            && self.lcdc & 0x01 != 0
+            && (cgb || self.lcdc & 0x01 != 0)
             && self.wy as usize <= ly
             && self.wx <= 166;
         self.window_drawn = false;
         for x in 0..LCD_W {
             let i = ly * LCD_W + x;
-            if self.lcdc & 0x01 == 0 {
+            if !cgb && self.lcdc & 0x01 == 0 {
                 self.frame[i] = shade(self.bgp, 0);
+                self.rgb[i] = DMG_RGB[self.frame[i] as usize];
                 self.origin[i] = Origin {
                     layer: 3,
                     ..Default::default()
@@ -280,21 +369,36 @@ impl Ppu {
                     0,
                 )
             };
-            let tile = self.vram[map as usize - 0x8000 + (py as usize / 8) * 32 + px as usize / 8];
+            let at = map as usize - 0x8000 + (py as usize / 8) * 32 + px as usize / 8;
+            let tile = self.vram[at];
+            // Bank 1's map: palette (bits 0–2), tile bank (3), X and Y flip (5, 6), priority (7).
+            let attr = if cgb { self.vram[0x2000 + at] } else { 0 };
             let addr = self.bg_tile_addr(tile);
-            let (lo, hi) = self.tile_row(addr, py % 8);
-            let bit = 7 - (px % 8);
+            let bank = (attr >> 3) & 1;
+            let row = if attr & 0x40 != 0 { 7 - py % 8 } else { py % 8 };
+            let col = if attr & 0x20 != 0 { 7 - px % 8 } else { px % 8 };
+            let (lo, hi) = self.tile_row(addr, bank, row);
+            let bit = 7 - col;
             let c = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
             bg_color[x] = c;
-            self.frame[i] = shade(self.bgp, c);
+            bg_prio[x] = attr & 0x80 != 0;
+            if cgb {
+                self.frame[i] = c;
+                self.rgb[i] = Self::color(&self.bg_pal, attr & 7, c);
+            } else {
+                self.frame[i] = shade(self.bgp, c);
+                self.rgb[i] = DMG_RGB[self.frame[i] as usize];
+            }
             self.origin[i] = Origin {
                 layer,
                 tile,
                 tile_addr: addr,
-                row: py % 8,
-                col: px % 8,
+                row,
+                col,
                 sprite: 0,
                 color: c,
+                palette: attr & 7,
+                bank,
             };
         }
         if self.window_drawn {
@@ -303,7 +407,8 @@ impl Ppu {
         if self.lcdc & 0x02 == 0 {
             return;
         }
-        // Sprites: the first ten in OAM order on this line; on DMG the smaller X wins, then OAM order.
+        // Sprites: the first ten in OAM order on this line; on DMG the smaller X wins, then OAM
+        // order; on the Game Boy Color, OAM order alone.
         let h = if self.lcdc & 0x04 != 0 { 16 } else { 8 };
         let mut line: Vec<usize> = (0..40)
             .filter(|&s| {
@@ -312,7 +417,9 @@ impl Ppu {
             })
             .take(10)
             .collect();
-        line.sort_by_key(|&s| (self.oam[s * 4 + 1], s));
+        if self.opri & 1 != 0 {
+            line.sort_by_key(|&s| (self.oam[s * 4 + 1], s));
+        }
         for x in 0..LCD_W {
             for &s in &line {
                 let sx = self.oam[s * 4 + 1] as i32 - 8;
@@ -329,7 +436,8 @@ impl Ppu {
                     tile &= 0xFE;
                 }
                 let addr = 0x8000 + tile as u16 * 16;
-                let (lo, hi) = self.tile_row(addr, row);
+                let bank = if cgb { (attr >> 3) & 1 } else { 0 };
+                let (lo, hi) = self.tile_row(addr, bank, row);
                 let mut col = (x as i32 - sx) as u8;
                 if attr & 0x20 != 0 {
                     col = 7 - col;
@@ -339,16 +447,28 @@ impl Ppu {
                 if c == 0 {
                     continue; // transparent: the next sprite may show
                 }
-                if attr & 0x80 == 0 || bg_color[x] == 0 {
+                // Game Boy Color: with LCDC bit 0 clear, sprites are always on top.
+                let on_top = if cgb {
+                    self.lcdc & 0x01 == 0 || bg_color[x] == 0 || (attr & 0x80 == 0 && !bg_prio[x])
+                } else {
+                    attr & 0x80 == 0 || bg_color[x] == 0
+                };
+                if on_top {
                     let i = ly * LCD_W + x;
-                    self.frame[i] = shade(
-                        if attr & 0x10 != 0 {
-                            self.obp1
-                        } else {
-                            self.obp0
-                        },
-                        c,
-                    );
+                    if cgb {
+                        self.frame[i] = c;
+                        self.rgb[i] = Self::color(&self.ob_pal, attr & 7, c);
+                    } else {
+                        self.frame[i] = shade(
+                            if attr & 0x10 != 0 {
+                                self.obp1
+                            } else {
+                                self.obp0
+                            },
+                            c,
+                        );
+                        self.rgb[i] = DMG_RGB[self.frame[i] as usize];
+                    }
                     self.origin[i] = Origin {
                         layer: 2,
                         tile: self.oam[s * 4 + 2],
@@ -357,6 +477,8 @@ impl Ppu {
                         col,
                         sprite: s as u8,
                         color: c,
+                        palette: if cgb { attr & 7 } else { (attr >> 4) & 1 },
+                        bank,
                     };
                 }
                 break;

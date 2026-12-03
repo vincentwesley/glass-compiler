@@ -719,3 +719,46 @@ Glass Compiler compiles Pane to a WebAssembly 1.0 module
   one implementation, graded twice.
 - **The site carries the SIMD testsuite too:** 58 more `.wast` files, about
   7 MB, fetched only when the visitor presses "Run the testsuite".
+
+## S35. The Game Boy Color
+
+- **Which machine.** A cartridge whose header byte 0x143 has bit 7 set gets a
+  Game Boy Color; any other gets a DMG. Real CGBs run DMG cartridges in a
+  compatibility mode that colours them from a table in Nintendo's boot ROM.
+  We don't ship that ROM or copy its table, so DMG cartridges run as a DMG.
+  The command line can force either model (`--dmg`, `--cgb`). The DMG grade
+  uses `--dmg`, because Blargg's ROMs say they also suit a Game Boy Color.
+- **What is modelled:**
+  - double speed (KEY1 and STOP, with DIV reset; the CPU and timer run twice
+    as fast, the PPU and sound do not);
+  - two VRAM banks and eight WRAM banks;
+  - palette memory with auto-increment (blocked in mode 3);
+  - the background attribute map (palette, tile bank, X and Y flip, priority);
+    sprites' own palette and bank;
+  - the CGB's priority rules: LCDC bit 0 makes sprites always win, and sprite
+    order follows OAM unless OPRI says otherwise;
+  - general and H-blank VRAM DMA, which stall the CPU 8 M-cycles per block;
+  - the CGB's power-on registers and DIV (Mooneye's boot tests fix both);
+  - the sound unit's CGB differences: power-off clears the length counters,
+    and nothing is writable while off;
+  - FF72–FF77.
+- **Not modelled:**
+  - the time a speed switch takes;
+  - the DMG-compatibility palettes;
+  - the infrared port;
+  - the exact power-on state of every I/O register (boot_hwio-C).
+- **Colour on screen.** The PPU keeps each pixel's 15-bit colour beside its
+  shade (DMG shades map to four greys there). The page draws the 15-bit colour
+  on a Game Boy Color, widened as `(x << 3) | (x >> 2)` (cgb-acid2's rule).
+  The DMG keeps the house greens.
+- **Graded with the same collection** (c-sp/gameboy-test-roms v7.0), in a
+  second battery run with `--cgb`:
+  - Blargg's CPU, timing and cgb_sound tests;
+  - halt_bug, mem_timing-2 and interrupt_time against their CGB pictures,
+    colour for colour;
+  - cgb-acid2 pixel for pixel;
+  - Mooneye's tests whose names include C, `cgb` or `cgbABCDE`, plus those
+    for every model.
+
+  The DMG's grade is unchanged. **cgb-acid2 is bundled** (MIT, by the same
+  author as dmg-acid2) as the page's colour example.

@@ -66,7 +66,8 @@ and sound channels, and, for any pixel you click, where it came from. Step
 forwards and back. The CHIP-8 passes **9 of 9** graded tests of Timendus's
 suite, screens equal to its pictures pixel for pixel; the Game Boy passes
 **109 of 126** graded Blargg, Mooneye and dmg-acid2 test ROMs, including every
-Blargg CPU and timing test and dmg-acid2.
+Blargg CPU and timing test and dmg-acid2, and the Game Boy Color, for
+cartridges that ask for one, **108 of 119**, cgb-acid2 included.
 
 ![Glass Console: Br8kout, with a pixel traced to the instruction that drew it](docs/screenshots/console-desktop-dark.png)
 
@@ -79,7 +80,7 @@ More in [packages/console/README.md](packages/console/README.md).
 | 1 | [Glass Compiler](packages/compiler) | Pane through tokens, syntax tree, bytecode and a stack VM, every stage linked | Unit tests, browser checks with axe | **Live** |
 | 2 | [Glass Wasm](packages/wasm) | A WebAssembly VM from scratch in Rust, with a debugger for the value stack, locals, linear memory and frames | The official WebAssembly 2.0 spec testsuite, SIMD included: 54,006 / 54,006 | **Live** |
 | 3 | [Small C](packages/small-c) | Most of C compiled to WebAssembly in the spirit of chibicc: tokens, typed tree and Wasm, running in Glass Wasm | c-testsuite: 220 / 220 on two engines | **Live** |
-| 4 | [Glass Console](packages/console) | A CHIP-8 and a Game Boy, with registers, memory, tiles, sprites and every pixel's origin on show | CHIP-8 suite 9 / 9; Game Boy ROMs 109 / 126 | **Live** |
+| 4 | [Glass Console](packages/console) | A CHIP-8, a Game Boy and a Game Boy Color, with registers, memory, tiles, sprites and every pixel's origin on show | CHIP-8 suite 9 / 9; Game Boy ROMs 109 / 126; Game Boy Color 108 / 119 | **Live** |
 | 5 | Glass Kernel | A tiny teaching OS on a simulated RISC-V machine | Known-answer system-call tests | Planned (M6) |
 | 6 | Glass Language Tools | A language server for Pane in VS Code and a web playground | LSP request and response tests | Planned (M7) |
 

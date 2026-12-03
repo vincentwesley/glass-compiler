@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// Grades Glass Console's Game Boy (DMG) with Blargg's test ROMs, the Mooneye
-// test suite and dmg-acid2, from the pinned collection fetch-gb-tests.mjs
-// downloads. Each ROM runs headless in the release CLI:
+// Grades Glass Console's Game Boy (DMG) and Game Boy Color with Blargg's test
+// ROMs, the Mooneye test suite, dmg-acid2 and cgb-acid2, from the pinned
+// collection fetch-gb-tests.mjs downloads. Each machine runs the tests meant
+// for it, forced with --dmg or --cgb (Blargg's ROMs ask for a Game Boy Color). Each ROM runs headless in the release CLI:
 // - Blargg's report "Passed"/"Failed" over the serial port, or in cartridge RAM
 //   (status byte at A000 after the DE B0 61 signature); two report only on
 //   screen and are compared with their reference picture;
 // - Mooneye's end with LD B,B and pass with 3 5 8 13 21 34 in B C D E H L;
-// - dmg-acid2's screen must equal its reference picture pixel for pixel.
-// Only tests meant for the original Game Boy (DMG) are graded: Mooneye names
-// the models a test is for in its file name.
+// - dmg-acid2's and cgb-acid2's screens must equal their reference pictures
+//   pixel for pixel (Game Boy Color colours widened as (x << 3) | (x >> 2)).
+// Mooneye names the models a test is for in its file name.
 //   node packages/console/scripts/grade-gb.mjs [--json]
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -23,10 +24,11 @@ execFileSync('node', [join(import.meta.dirname, 'fetch-gb-tests.mjs')], { stdio:
 execFileSync('cargo', ['build', '--quiet', '--release', '-p', 'glass-console'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
 const bin = join(root, 'target/release/glass-console');
 
+let model = '--dmg';
 const run = (rom, frames, extra = []) => {
-  const out = execFileSync(bin, ['gb', rom, '--frames', String(frames), ...extra], { maxBuffer: 1 << 24 }).toString().trimEnd().split('\n');
+  const out = execFileSync(bin, ['gb', rom, '--frames', String(frames), model, ...extra], { maxBuffer: 1 << 26 }).toString().trimEnd().split('\n');
   const status = out.slice(-3).join('\n');
-  return { out, status, screen: extra.includes('--screen') ? out.slice(0, 144) : [] };
+  return { out, status, screen: extra.includes('--screen') || extra.includes('--rgb') ? out.slice(0, 144) : [] };
 };
 
 /** Compares a screen (rows of shades 0–3) with a reference picture (white is shade 0, black 3). */
@@ -34,6 +36,22 @@ function pictureDiff(screen, png) {
   const img = readPng(readFileSync(png));
   let diff = 0;
   for (let y = 0; y < 144; y++) for (let x = 0; x < 160; x++) if (Math.round((255 - img.lum(x, y)) / 85) !== Number(screen[y][x])) diff++;
+  return diff;
+}
+
+/** Compares a screen of 15-bit colours (--rgb) with a reference picture. */
+function colourDiff(screen, png) {
+  const img = readPng(readFileSync(png));
+  const e = (v) => (v << 3) | (v >> 2);
+  let diff = 0;
+  for (let y = 0; y < 144; y++) {
+    const row = screen[y].split(' ');
+    for (let x = 0; x < 160; x++) {
+      const c = parseInt(row[x], 16);
+      const [r, g, b] = img.rgb(x, y);
+      if (e(c & 31) !== r || e((c >> 5) & 31) !== g || e((c >> 10) & 31) !== b) diff++;
+    }
+  }
   return diff;
 }
 
@@ -103,7 +121,69 @@ for (const f of mooneye) {
   add('mooneye', name, pass, regs?.[1] === 'true' ? (regs[2].trim() === '42 42 42 42 42 42' ? 'the test reported a failure' : `registers ${regs[2].trim()}`) : 'did not finish');
 }
 
+// ------------------------------------------------------------ Game Boy Color
+// The same kinds of test, on the Game Boy Color: Blargg's CPU, timing and CGB sound tests, cgb-acid2,
+// and Mooneye's tests for the CGB (C in the models after the dash, or cgbABCDE).
+model = '--cgb';
+const cgbBlargg = [
+  ...readdirSync(join(B, 'cpu_instrs/individual')).map((f) => ['cpu_instrs/individual/' + f, 2400]),
+  ['cpu_instrs/cpu_instrs.gb', 4000],
+  ['instr_timing/instr_timing.gb', 300],
+  ...readdirSync(join(B, 'mem_timing/individual')).map((f) => ['mem_timing/individual/' + f, 300]),
+  ['mem_timing/mem_timing.gb', 300],
+  ...readdirSync(join(B, 'cgb_sound/rom_singles')).map((f) => ['cgb_sound/rom_singles/' + f, 2400]),
+];
+for (const [rel, frames] of cgbBlargg) {
+  const { status } = run(join(B, rel), frames);
+  const serial = /serial="(.*)"/.exec(status)?.[1] ?? '';
+  const ram = /ram_status=(\w+) ram_text="(.*)"/.exec(status);
+  const text = ram ? ram[2] : serial;
+  const pass = ram ? ram[1] === '00' : /Passed/.test(serial) && !/Failed/.test(serial);
+  add('cgb-blargg', rel.replace(/\.gb$/, '').replace('/rom_singles/', '/').replace('/individual/', '/'), pass, (text.replace(/\\n/g, ' ').trim() || 'no result').slice(-160));
+}
+for (const [rel, png, frames] of [
+  ['halt_bug.gb', 'halt_bug-dmg-cgb.png', 120],
+  ['mem_timing-2/mem_timing.gb', 'mem_timing-2/mem_timing-dmg-cgb.png', 240],
+  ['interrupt_time/interrupt_time.gb', 'interrupt_time/interrupt_time-cgb.png', 120],
+]) {
+  const { screen } = run(join(B, rel), frames, ['--rgb']);
+  const diff = colourDiff(screen, join(B, png));
+  add('cgb-blargg', rel.replace(/\.gb$/, '').replace('mem_timing-2/mem_timing', 'mem_timing-2').replace('interrupt_time/interrupt_time', 'interrupt_time'), diff === 0, `${diff} pixels differ from ${png}`);
+}
+{
+  const { screen } = run(join(roms, 'cgb-acid2/cgb-acid2.gbc'), 120, ['--rgb', '--mooneye']);
+  const diff = colourDiff(screen, join(roms, 'cgb-acid2/cgb-acid2.png'));
+  add('cgb-acid2', 'cgb-acid2', diff === 0, `${diff} pixels differ from cgb-acid2.png`);
+}
+/** Mooneye's tests for the Game Boy Color: C among the models after the dash, or the CGB's revisions A to E. */
+export function forCgb(name) {
+  const m = /-([A-Za-z0-9]+)$/.exec(name);
+  if (!m) return true;
+  const suffix = m[1];
+  if (suffix === 'cgb' || suffix === 'cgbABCDE') return true;
+  if (/^(dmg|mgb|sgb|sgb2|cgb0|agb|ags)/.test(suffix)) return false;
+  return /^[ABCGSM]+$/.test(suffix) ? suffix.includes('C') : true;
+}
+let notForCgb = 0;
+for (const f of [...mooneye, ...files(join(M, 'misc'))].sort()) {
+  const name = relative(M, f).replace(/\.gb$/, '');
+  if (!forCgb(basename(name))) {
+    notForCgb++;
+    continue;
+  }
+  const { status } = run(f, 1200, ['--mooneye']);
+  const regs = /ld_b_b=(\w+) regs=([0-9A-F ]+) pc/.exec(status);
+  const pass = regs?.[1] === 'true' && regs[2].trim() === '03 05 08 0D 15 22';
+  add('cgb-mooneye', name, pass, regs?.[1] === 'true' ? (regs[2].trim() === '42 42 42 42 42 42' ? 'the test reported a failure' : `registers ${regs[2].trim()}`) : 'did not finish');
+}
+
 const commit = 'c-sp/gameboy-test-roms v7.0';
 const passed = results.filter((r) => r.outcome === 'pass').length;
-if (json) console.log(JSON.stringify({ commit, passed, total: results.length, notForDmg, results }));
-else console.log(`\n${passed} / ${results.length} pass (${notForDmg} Mooneye tests are for other models and not graded)`);
+const dmg = results.filter((r) => !r.suite.startsWith('cgb-'));
+const cgb = results.filter((r) => r.suite.startsWith('cgb-'));
+const count = (rs) => rs.filter((r) => r.outcome === 'pass').length;
+if (json) console.log(JSON.stringify({ commit, passed, total: results.length, notForDmg, notForCgb, results }));
+else {
+  console.log(`\nDMG: ${count(dmg)} / ${dmg.length} pass (${notForDmg} Mooneye tests are for other models and not graded)`);
+  console.log(`Game Boy Color: ${count(cgb)} / ${cgb.length} pass (${notForCgb} Mooneye tests are for other models and not graded)`);
+}

@@ -269,7 +269,18 @@ pub extern "C" fn gb_screen() -> *const u8 {
     })
 }
 
-/// Video RAM (8 KiB) and OAM (160 bytes).
+/// The screen's colours: 160×144 15-bit values (bits 0–4 red, 5–9 green, 10–14 blue).
+#[no_mangle]
+pub extern "C" fn gb_rgb() -> *const u16 {
+    GB.with(|s| {
+        s.borrow()
+            .as_ref()
+            .map(|s| s.gb.ppu.rgb.as_ptr())
+            .unwrap_or(std::ptr::null())
+    })
+}
+
+/// Video RAM (8 KiB, bank 0; the Game Boy Color's bank 1 follows it) and OAM (160 bytes).
 #[no_mangle]
 pub extern "C" fn gb_vram() -> *const u8 {
     GB.with(|s| {
@@ -332,7 +343,8 @@ pub extern "C" fn gb_state() -> usize {
                 "\"ime\":{},\"halted\":{},\"ie\":{},\"if\":{},\"cycles\":{},\"steps\":{},\"frame\":{},",
                 "\"lcdc\":{},\"stat\":{},\"ly\":{},\"lyc\":{},\"scx\":{},\"scy\":{},\"wx\":{},\"wy\":{},\"bgp\":{},\"obp0\":{},\"obp1\":{},\"mode\":{},",
                 "\"div\":{},\"tima\":{},\"tma\":{},\"tac\":{},\"levels\":[{},{},{},{}],\"buttons\":{},",
-                "\"title\":{},\"mbc\":\"{:?}\",\"back\":{},\"last\":{},\"error\":{}}}"
+                "\"title\":{},\"mbc\":\"{:?}\",\"back\":{},\"last\":{},\"error\":{},",
+                "\"cgb\":{},\"doubleSpeed\":{},\"vbk\":{},\"bgPal\":[{}],\"obPal\":[{}]}}"
             ),
             g.r.a,
             g.r.f,
@@ -376,11 +388,24 @@ pub extern "C" fn gb_state() -> usize {
             g.cart.mbc,
             s.can_go_back(),
             last,
-            g.locked.as_deref().map(json::string).unwrap_or_else(|| "null".into())
+            g.locked.as_deref().map(json::string).unwrap_or_else(|| "null".into()),
+            g.cgb(),
+            g.double_speed,
+            p.vbk,
+            colours(&p.bg_pal),
+            colours(&p.ob_pal)
         )
     })
     .unwrap_or_else(|| "null".into());
     set_out(j.into_bytes())
+}
+
+/// A palette memory's 32 colours as a JSON list of 15-bit numbers.
+fn colours(pal: &[u8; 64]) -> String {
+    (0..32)
+        .map(|i| crate::gb::ppu::Ppu::color(pal, (i / 4) as u8, (i % 4) as u8).to_string())
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// Where pixel (x, y) of the screen came from, as JSON.
@@ -389,12 +414,13 @@ pub extern "C" fn gb_pixel(x: u32, y: u32) -> usize {
     let j = with_gb(|s| {
         let i = (y as usize).min(143) * 160 + (x as usize).min(159);
         let shade = s.gb.ppu.frame[i];
+        let rgb = s.gb.ppu.rgb[i];
         match s.gb.ppu.origin.get(i) {
             Some(o) => format!(
-                "{{\"layer\":{},\"tile\":{},\"tileAddr\":{},\"row\":{},\"col\":{},\"sprite\":{},\"color\":{},\"shade\":{shade}}}",
-                o.layer, o.tile, o.tile_addr, o.row, o.col, o.sprite, o.color
+                "{{\"layer\":{},\"tile\":{},\"tileAddr\":{},\"row\":{},\"col\":{},\"sprite\":{},\"color\":{},\"palette\":{},\"bank\":{},\"shade\":{shade},\"rgb\":{rgb}}}",
+                o.layer, o.tile, o.tile_addr, o.row, o.col, o.sprite, o.color, o.palette, o.bank
             ),
-            None => format!("{{\"layer\":4,\"shade\":{shade}}}"),
+            None => format!("{{\"layer\":4,\"shade\":{shade},\"rgb\":{rgb}}}"),
         }
     })
     .unwrap_or_else(|| "null".into());

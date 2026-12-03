@@ -57,6 +57,19 @@ test('dmg-acid2 draws, and a pixel is traced to its layer and tile', async ({ pa
   await expect(page.locator('#oam')).toContainText('X-flip');
 });
 
+test('cgb-acid2 runs on a Game Boy Color: colours, palettes and two VRAM banks', async ({ page }) => {
+  await open(page);
+  await page.locator('#rom').selectOption('cgb-acid2');
+  await expect.poll(async () => (await state(page)).frame).toBeGreaterThan(30);
+  await pause(page);
+  await expect(page.locator('.cgb-pals')).toBeVisible();
+  await expect(page.locator('#tile-note')).toContainText('bank 0 above bank 1');
+  const canvas = page.locator('#screen');
+  const box = (await canvas.boundingBox())!;
+  await canvas.click({ position: { x: (box.width / 160) * 80.5, y: (box.height / 144) * 72.5 } });
+  await expect(page.locator('#pixel-explain')).toContainText(/palette \d turns into #[0-9a-f]{6}/);
+});
+
 test('steps one instruction and back, exactly', async ({ page }) => {
   await open(page);
   await pause(page);

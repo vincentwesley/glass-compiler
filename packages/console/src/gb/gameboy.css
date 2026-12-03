@@ -146,7 +146,8 @@
 .tiles {
   display: block;
   width: 256px;
-  height: 384px;
+  /* 384px for the DMG's 384 tiles; twice that with the Game Boy Color's second bank. */
+  height: auto;
   image-rendering: pixelated;
   border: 1px solid var(--line-strong);
 }
@@ -183,7 +184,6 @@
 @media (max-width: 420px) {
   .tiles {
     width: 128px;
-    height: 192px;
   }
   .channel {
     grid-template-columns: auto 1fr 60px;
@@ -193,4 +193,16 @@
 /* Instructions are up to three bytes. */
 .gb-grid .crow {
   grid-template-columns: 3.6em 6.4em minmax(0, 1fr);
+}
+
+/* The Game Boy Color's palettes: a 9×8 canvas, one pixel per colour, scaled up. */
+.cgb-pals-fig {
+  margin: 0.5rem 0 0;
+}
+.cgb-pals {
+  display: block;
+  width: 144px;
+  height: 128px;
+  image-rendering: pixelated;
+  border: 1px solid var(--line-strong);
 }
