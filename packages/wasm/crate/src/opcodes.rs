@@ -391,6 +391,11 @@ pub fn instr_name(i: &crate::module::Instr) -> &'static str {
         DataDrop(_) => "data.drop",
         MemoryCopy => "memory.copy",
         MemoryFill => "memory.fill",
+        V128Const(_) => "v128.const",
+        Shuffle(_) => "i8x16.shuffle",
+        SimdMem(op, _) | SimdMemLane(op, ..) | SimdLane(op, _) | Simd(op) => {
+            crate::simd::simd_name(*op)
+        }
     }
 }
 

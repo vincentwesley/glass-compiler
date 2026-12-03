@@ -1,24 +1,24 @@
 {
   "member": "wasm",
-  "testsuite": "WebAssembly/spec tag wg-2.0 (fffc6e1), test/core",
+  "testsuite": "WebAssembly/spec tag wg-2.0 (fffc6e1), test/core and test/core/simd",
   "suites": [
     {
-      "name": "Spec testsuite commands, 90 .wast files (WebAssembly 2.0 without SIMD)",
-      "passed": 28018,
+      "name": "Spec testsuite commands, 148 .wast files (WebAssembly 2.0, SIMD included)",
+      "passed": 54006,
       "failed": 0,
       "skipped": 0,
-      "total": 28018
+      "total": 54006
     },
     {
-      "name": "The same commands with the JIT (x86-64): 3580 functions compiled, 0 left to the interpreter",
-      "passed": 28018,
+      "name": "The same commands with the JIT (x86-64): 5106 functions compiled, 0 left to the interpreter",
+      "passed": 54006,
       "failed": 0,
       "skipped": 0,
-      "total": 28018
+      "total": 54006
     }
   ],
   "jit": {
-    "compiled": 3580,
+    "compiled": 5106,
     "notCompiled": 0
   },
   "files": [
@@ -559,6 +559,354 @@
     {
       "file": "utf8-invalid-encoding.wast",
       "passed": 176,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_address.wast",
+      "passed": 49,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_align.wast",
+      "passed": 100,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_bit_shift.wast",
+      "passed": 252,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_bitwise.wast",
+      "passed": 169,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_boolean.wast",
+      "passed": 277,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_const.wast",
+      "passed": 757,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_conversions.wast",
+      "passed": 282,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_f32x4.wast",
+      "passed": 790,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_f32x4_arith.wast",
+      "passed": 1822,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_f32x4_cmp.wast",
+      "passed": 2607,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_f32x4_pmin_pmax.wast",
+      "passed": 3887,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_f32x4_rounding.wast",
+      "passed": 201,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_f64x2.wast",
+      "passed": 803,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_f64x2_arith.wast",
+      "passed": 1825,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_f64x2_cmp.wast",
+      "passed": 2685,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_f64x2_pmin_pmax.wast",
+      "passed": 3887,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_f64x2_rounding.wast",
+      "passed": 201,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i16x8_arith.wast",
+      "passed": 194,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i16x8_arith2.wast",
+      "passed": 172,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i16x8_cmp.wast",
+      "passed": 465,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i16x8_extadd_pairwise_i8x16.wast",
+      "passed": 21,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i16x8_extmul_i8x16.wast",
+      "passed": 117,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i16x8_q15mulr_sat_s.wast",
+      "passed": 30,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i16x8_sat_arith.wast",
+      "passed": 222,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i32x4_arith.wast",
+      "passed": 194,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i32x4_arith2.wast",
+      "passed": 149,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i32x4_cmp.wast",
+      "passed": 475,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i32x4_dot_i16x8.wast",
+      "passed": 32,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i32x4_extadd_pairwise_i16x8.wast",
+      "passed": 21,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i32x4_extmul_i16x8.wast",
+      "passed": 117,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i32x4_trunc_sat_f32x4.wast",
+      "passed": 107,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i32x4_trunc_sat_f64x2.wast",
+      "passed": 107,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i64x2_arith.wast",
+      "passed": 200,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i64x2_arith2.wast",
+      "passed": 25,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i64x2_cmp.wast",
+      "passed": 113,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i64x2_extmul_i32x4.wast",
+      "passed": 117,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i8x16_arith.wast",
+      "passed": 131,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i8x16_arith2.wast",
+      "passed": 211,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i8x16_cmp.wast",
+      "passed": 445,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_i8x16_sat_arith.wast",
+      "passed": 214,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_int_to_int_extend.wast",
+      "passed": 253,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_lane.wast",
+      "passed": 475,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_linking.wast",
+      "passed": 3,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_load.wast",
+      "passed": 39,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_load16_lane.wast",
+      "passed": 36,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_load32_lane.wast",
+      "passed": 24,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_load64_lane.wast",
+      "passed": 16,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_load8_lane.wast",
+      "passed": 52,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_load_extend.wast",
+      "passed": 104,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_load_splat.wast",
+      "passed": 126,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_load_zero.wast",
+      "passed": 39,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_select.wast",
+      "passed": 7,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_splat.wast",
+      "passed": 185,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_store.wast",
+      "passed": 28,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_store16_lane.wast",
+      "passed": 36,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_store32_lane.wast",
+      "passed": 24,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_store64_lane.wast",
+      "passed": 16,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "simd_store8_lane.wast",
+      "passed": 52,
       "failed": 0,
       "failures": []
     }

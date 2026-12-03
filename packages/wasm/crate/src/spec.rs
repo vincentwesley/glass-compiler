@@ -536,6 +536,14 @@ enum Expected {
     CanonicalNan(bool),
     ArithmeticNan(bool),
     AnyFuncRef,
+    /// A vector, lane by lane (`w`-bit lanes): a float lane may be a NaN pattern.
+    Lanes(u32, Vec<LanePat>),
+}
+
+enum LanePat {
+    Bits(u64),
+    CanonicalNan,
+    ArithmeticNan,
 }
 
 impl Expected {
@@ -547,6 +555,16 @@ impl Expected {
             (Expected::ArithmeticNan(false), Value::F32(b)) => float::is_arithmetic_nan32(*b),
             (Expected::ArithmeticNan(true), Value::F64(b)) => float::is_arithmetic_nan64(*b),
             (Expected::AnyFuncRef, Value::FuncRef(Some(_))) => true,
+            (Expected::Lanes(w, pats), Value::V128(v)) => pats.iter().enumerate().all(|(i, p)| {
+                let x = crate::simd::lane(v, *w, i);
+                match (p, w) {
+                    (LanePat::Bits(b), _) => x == *b,
+                    (LanePat::CanonicalNan, 32) => float::is_canonical_nan32(x as u32),
+                    (LanePat::CanonicalNan, _) => float::is_canonical_nan64(x),
+                    (LanePat::ArithmeticNan, 32) => float::is_arithmetic_nan32(x as u32),
+                    (LanePat::ArithmeticNan, _) => float::is_arithmetic_nan64(x),
+                }
+            }),
             _ => false,
         }
     }
@@ -561,6 +579,17 @@ impl Expected {
                 format!("{}:nan:arithmetic", if *d { "f64" } else { "f32" })
             }
             Expected::AnyFuncRef => "ref.func".into(),
+            Expected::Lanes(w, pats) => {
+                let l: Vec<String> = pats
+                    .iter()
+                    .map(|p| match p {
+                        LanePat::Bits(b) => format!("{b:#x}"),
+                        LanePat::CanonicalNan => "nan:canonical".into(),
+                        LanePat::ArithmeticNan => "nan:arithmetic".into(),
+                    })
+                    .collect();
+                format!("v128 ({w}-bit lanes) {}", l.join(" "))
+            }
         }
     }
 }
@@ -599,6 +628,41 @@ fn expected(s: &Sexp) -> Result<Expected, String> {
         },
         "ref.extern" => Value::ExternRef(Some(parse_int(text()?, 32)? as u32)),
         "ref.func" if arg.is_none() => return Ok(Expected::AnyFuncRef),
+        "v128.const" => {
+            let shape = arg.and_then(|a| a.atom()).ok_or("expected a shape")?;
+            let (w, is_float) = crate::simd::shape_width(shape).ok_or("unknown shape")?;
+            let n = (128 / w) as usize;
+            if l.len() != 2 + n {
+                return Err("wrong number of lane literals".into());
+            }
+            let mut pats = Vec::with_capacity(n);
+            for x in &l[2..] {
+                let t = x.atom().ok_or("expected a lane")?;
+                pats.push(match t {
+                    "nan:canonical" if is_float => LanePat::CanonicalNan,
+                    "nan:arithmetic" if is_float => LanePat::ArithmeticNan,
+                    t if is_float => {
+                        let fmt = if w == 32 { float::F32 } else { float::F64 };
+                        LanePat::Bits(float::parse(t, fmt).map_err(|e| format!("{e:?}"))?)
+                    }
+                    t => LanePat::Bits(
+                        parse_int(t, w)? & if w == 64 { u64::MAX } else { (1 << w) - 1 },
+                    ),
+                });
+            }
+            if pats.iter().all(|p| matches!(p, LanePat::Bits(_))) {
+                let bits: Vec<u64> = pats
+                    .iter()
+                    .map(|p| match p {
+                        LanePat::Bits(b) => *b,
+                        _ => 0,
+                    })
+                    .collect();
+                Value::V128(crate::simd::build(w, |i| bits[i]))
+            } else {
+                return Ok(Expected::Lanes(w, pats));
+            }
+        }
         _ => return Err(format!("unknown constant {op}")),
     }))
 }

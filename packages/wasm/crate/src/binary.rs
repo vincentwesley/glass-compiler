@@ -141,6 +141,7 @@ impl<'a> Reader<'a> {
             0x7c => Ok(ValType::F64),
             0x70 => Ok(ValType::FuncRef),
             0x6f => Ok(ValType::ExternRef),
+            0x7b => Ok(ValType::V128),
             _ => self.err("malformed value type"),
         }
     }
@@ -212,7 +213,7 @@ impl<'a> Reader<'a> {
                 self.pos += 1;
                 Ok(BlockType::Empty)
             }
-            0x7f | 0x7e | 0x7d | 0x7c | 0x70 | 0x6f => Ok(BlockType::Value(self.valtype()?)),
+            0x7f | 0x7e | 0x7d | 0x7c | 0x7b | 0x70 | 0x6f => Ok(BlockType::Value(self.valtype()?)),
             _ => {
                 let i = self.sleb(33)?;
                 if i < 0 {
@@ -398,6 +399,29 @@ impl<'a> Reader<'a> {
                         })
                     }
                 },
+                0xfd => {
+                    let sub = self.u32()?;
+                    let Some(o) = crate::simd::simd_op(sub) else {
+                        return Err(DecodeError {
+                            message: "illegal opcode".into(),
+                            offset: at as usize,
+                        });
+                    };
+                    use crate::simd::Kind;
+                    match o.kind {
+                        Kind::Load(_) | Kind::Store => Instr::SimdMem(o.code, self.memarg()?),
+                        Kind::LoadLane(_) | Kind::StoreLane(_) => {
+                            let m = self.memarg()?;
+                            Instr::SimdMemLane(o.code, m, self.byte()?)
+                        }
+                        Kind::Const => Instr::V128Const(self.take(16)?.try_into().unwrap()),
+                        Kind::Shuffle => Instr::Shuffle(self.take(16)?.try_into().unwrap()),
+                        Kind::Extract(..) | Kind::Replace(..) => {
+                            Instr::SimdLane(o.code, self.byte()?)
+                        }
+                        _ => Instr::Simd(o.code),
+                    }
+                }
                 _ => {
                     return Err(DecodeError {
                         message: "illegal opcode".into(),

@@ -200,7 +200,7 @@ impl Jit {
             calls: Vec::new(),
             failed: Vec::new(),
             threshold: threshold.max(1),
-            vstack: alloc::vec![0; VSTACK],
+            vstack: alloc::vec![0; VSTACK * SLOT / 8],
             vbase: core::ptr::null_mut(),
             vsp: 0,
             enter: enter_at,
@@ -212,6 +212,7 @@ impl Jit {
                 global_set: helper_global_set as *const () as usize as u64,
                 memory_grow: helper_memory_grow as *const () as usize as u64,
                 store_op: helper_store_op as *const () as usize as u64,
+                simd: helper_simd as *const () as usize as u64,
                 trap_exit: exit_at,
             },
             stats: Stats::default(),
@@ -219,7 +220,7 @@ impl Jit {
         let p: *mut Jit = &mut *jit;
         jit.ctx.jit = p;
         jit.vbase = jit.vstack.as_mut_ptr();
-        jit.ctx.vstack_end = jit.vbase as u64 + (VSTACK * 8) as u64;
+        jit.ctx.vstack_end = jit.vbase as u64 + (VSTACK * SLOT) as u64;
         Ok(jit)
     }
 
@@ -270,6 +271,40 @@ fn trampoline() -> (Vec<u8>, Vec<u8>) {
     (enter, x.finish())
 }
 
+/// Bytes per value-stack slot: room for a v128 (scalars use the low 8).
+pub const SLOT: usize = 16;
+
+/// Slot `k` counted from `p` (in u64 words, SLOT / 8 per slot).
+///
+/// # Safety
+/// `p` points into the value stack with room for slot `k`.
+unsafe fn slot_ptr(p: *mut u64, k: usize) -> *mut u64 {
+    p.add(k * (SLOT / 8))
+}
+
+/// The value of type `t` in the slot at `p`.
+///
+/// # Safety
+/// `p` points to a slot of the value stack.
+unsafe fn read_slot(t: ValType, p: *mut u64) -> Value {
+    match t {
+        ValType::V128 => Value::V128(core::ptr::read_unaligned(p as *const [u8; 16])),
+        _ => from_bits(t, *p),
+    }
+}
+
+/// Stores `v` in the slot at `p`.
+///
+/// # Safety
+/// `p` points to a slot of the value stack.
+unsafe fn write_slot(p: *mut u64, v: Value) {
+    match v {
+        // One 16-byte store, so compiled code's 16-byte loads of it forward.
+        Value::V128(b) => core::ptr::write_unaligned(p as *mut [u8; 16], b),
+        _ => *p = to_bits(v),
+    }
+}
+
 pub fn to_bits(v: Value) -> u64 {
     match v {
         Value::I32(x) => x as u32 as u64,
@@ -278,6 +313,7 @@ pub fn to_bits(v: Value) -> u64 {
         Value::F64(x) => x,
         // References: the address plus one, so null is 0.
         Value::FuncRef(r) | Value::ExternRef(r) => r.map_or(0, |a| a as u64 + 1),
+        Value::V128(_) => unreachable!("a v128 takes a whole slot: write_slot"),
     }
 }
 
@@ -289,6 +325,7 @@ pub fn from_bits(t: ValType, b: u64) -> Value {
         ValType::F64 => Value::F64(b),
         ValType::FuncRef => Value::FuncRef(b.checked_sub(1).map(|a| a as u32)),
         ValType::ExternRef => Value::ExternRef(b.checked_sub(1).map(|a| a as u32)),
+        ValType::V128 => unreachable!("a v128 takes a whole slot: read_slot"),
     }
 }
 
@@ -403,7 +440,7 @@ fn run(
         }
         let vstack = (*jp).vbase;
         for (k, v) in args.iter().enumerate() {
-            *vstack.add(base + k) = to_bits(*v);
+            write_slot(slot_ptr(vstack, base + k), *v);
         }
         let ctx: *mut Ctx = core::ptr::addr_of_mut!((*jp).ctx);
         let saved = (
@@ -419,7 +456,7 @@ fn run(
         let enter: extern "sysv64" fn(*mut Ctx, *mut u64, u64) -> u64 =
             core::mem::transmute((*jp).enter as usize);
         let code = (&(*jp).code)[func as usize];
-        let status = enter(ctx, vstack.add(base), code);
+        let status = enter(ctx, slot_ptr(vstack, base), code);
         (*ctx).entry_rsp = saved.0;
         (*ctx).depth = saved.1;
         (*ctx).store = saved.3;
@@ -429,7 +466,7 @@ fn run(
                 .results
                 .iter()
                 .enumerate()
-                .map(|(k, t)| from_bits(*t, *vstack.add(base + k)))
+                .map(|(k, t)| read_slot(*t, slot_ptr(vstack, base + k)))
                 .collect()),
             6 => Err((*ctx).pending.take().unwrap_or_else(|| Trap::new("trap"))),
             c => Err(Trap::new(TrapCode::message(c))),
@@ -454,16 +491,12 @@ extern "sysv64" fn helper_num(ctx: *mut Ctx, op: u64, slots: *mut u64) -> u64 {
     let info = crate::opcodes::num_op(op as u8).unwrap();
     let n = info.params.len();
     // SAFETY: the operands are the top n slots of the caller's frame.
-    let s = unsafe { core::slice::from_raw_parts_mut(slots, n) };
-    let mut stack: alloc::vec::Vec<Value> = info
-        .params
-        .iter()
-        .zip(s.iter())
-        .map(|(t, b)| from_bits(*t, *b))
+    let mut stack: alloc::vec::Vec<Value> = (0..n)
+        .map(|k| unsafe { read_slot(info.params[k], slot_ptr(slots, k)) })
         .collect();
     match crate::exec::exec_num(&mut stack, op as u8) {
         Ok(()) => {
-            s[0] = to_bits(stack[0]);
+            unsafe { write_slot(slots, stack[0]) };
             0
         }
         Err(t) => fail(ctx, t),
@@ -490,10 +523,10 @@ fn call_through(ctx: *mut Ctx, func: u32, ty: &FuncType, slots: *mut u64) -> u64
             .params
             .iter()
             .enumerate()
-            .map(|(k, t)| from_bits(*t, *slots.add(k)))
+            .map(|(k, t)| read_slot(*t, slot_ptr(slots, k)))
             .collect();
         let saved_vsp = (*jp).vsp;
-        (*jp).vsp = (slots as usize - (*jp).vbase as usize) / 8 + np.max(nr);
+        (*jp).vsp = (slots as usize - (*jp).vbase as usize) / SLOT + np.max(nr);
         let mem = (*ctx).mem_addr;
         let r = (&mut *sp).invoke(func, &args);
         (*jp).vsp = saved_vsp;
@@ -501,7 +534,7 @@ fn call_through(ctx: *mut Ctx, func: u32, ty: &FuncType, slots: *mut u64) -> u64
         match r {
             Ok(out) => {
                 for (k, v) in out.into_iter().enumerate() {
-                    *slots.add(k) = to_bits(v);
+                    write_slot(slot_ptr(slots, k), v);
                 }
                 0
             }
@@ -522,7 +555,7 @@ extern "sysv64" fn helper_call_indirect(
     let store = unsafe { &*(*ctx).store };
     let (type_idx, table_idx) = (type_idx as u32, (type_idx >> 32) as u32);
     let ty = module.types[type_idx as usize].clone();
-    let i = unsafe { *slots.add(ty.params.len()) } as u32 as usize;
+    let i = unsafe { *slot_ptr(slots, ty.params.len()) } as u32 as usize;
     let table = &store.tables[module.tables[table_idx as usize] as usize];
     let Some(slot) = table.elems.get(i) else {
         return fail(ctx, Trap::new("undefined element"));
@@ -540,7 +573,7 @@ extern "sysv64" fn helper_call_indirect(
 extern "sysv64" fn helper_global_get(ctx: *mut Ctx, global: u64, slot: *mut u64) -> u64 {
     unsafe {
         let store: &Store = &*(*ctx).store;
-        *slot = to_bits(store.globals[global as usize].value);
+        write_slot(slot, store.globals[global as usize].value);
     }
     0
 }
@@ -549,7 +582,7 @@ extern "sysv64" fn helper_global_set(ctx: *mut Ctx, global: u64, slot: *mut u64)
     unsafe {
         let store: &mut Store = &mut *(*ctx).store;
         let g = &mut store.globals[global as usize];
-        g.value = from_bits(g.ty.ty, *slot);
+        g.value = read_slot(g.ty.ty, slot);
     }
     0
 }
@@ -592,7 +625,7 @@ extern "sysv64" fn helper_store_op(ctx: *mut Ctx, ins: u64, slots: *mut u64, mod
         let mut stack: alloc::vec::Vec<Value> = params
             .iter()
             .enumerate()
-            .map(|(k, t)| from_bits(*t, *slots.add(k)))
+            .map(|(k, t)| read_slot(*t, slot_ptr(slots, k)))
             .collect();
         let r = crate::runtime::exec_store_op(store, module, ins, &mut stack);
         let mem = (*ctx).mem_addr;
@@ -600,7 +633,37 @@ extern "sysv64" fn helper_store_op(ctx: *mut Ctx, ins: u64, slots: *mut u64, mod
         match r {
             Ok(()) => {
                 if result.is_some() {
-                    *slots = to_bits(stack[0]);
+                    write_slot(slots, stack[0]);
+                }
+                0
+            }
+            Err(t) => fail(ctx, t),
+        }
+    }
+}
+
+/// A SIMD instruction by the interpreter's simd::exec_instr: `ins` points into
+/// the compiled function's body, `slots` at its operands (results go there too).
+extern "sysv64" fn helper_simd(ctx: *mut Ctx, ins: u64, slots: *mut u64) -> u64 {
+    // SAFETY: as helper_store_op: the body outlives the code, the slots are the
+    // caller's, and the store and its memory are the running ones.
+    unsafe {
+        let ins = &*(ins as *const Instr);
+        let mut stack: alloc::vec::Vec<Value> = crate::simd::operand_types(ins)
+            .iter()
+            .enumerate()
+            .map(|(k, t)| read_slot(*t, slot_ptr(slots, k)))
+            .collect();
+        let mem = if matches!(ins, Instr::SimdMem(..) | Instr::SimdMemLane(..)) {
+            let store: &mut crate::runtime::Store = &mut *(*ctx).store;
+            Some(&mut store.memories[(*ctx).mem_addr as usize].data[..])
+        } else {
+            None
+        };
+        match crate::simd::exec_instr(ins, &mut stack, mem) {
+            Ok(_) => {
+                for (k, v) in stack.into_iter().enumerate() {
+                    write_slot(slot_ptr(slots, k), v);
                 }
                 0
             }
@@ -711,6 +774,66 @@ mod tests {
         let s = &r.store.jit.as_ref().unwrap().stats;
         assert_eq!(s.not_compiled, 0);
         assert!(s.compiled >= 18, "{s:?}");
+    }
+
+    /// v128 values in every place a value can be: parameters, results, locals,
+    /// globals, calls both ways, branches, select, memory; native and helper ops.
+    const SIMD_SCRIPT: &str = r#"
+(module
+  (memory 1)
+  (global $g (mut v128) (v128.const i32x4 1 2 3 4))
+  (func $add (export "add") (param v128 v128) (result v128) (i32x4.add (local.get 0) (local.get 1)))
+  (func (export "via-call") (param i32) (result i32)
+    (i32x4.extract_lane 2 (call $add (i32x4.splat (local.get 0)) (global.get $g))))
+  (func (export "glob") (result v128)
+    (global.set $g (i32x4.mul (global.get $g) (global.get $g))) (global.get $g))
+  (func (export "br") (param i32) (result v128)
+    (block (result v128)
+      (br_if 0 (v128.const i64x2 7 8) (local.get 0))
+      (drop)
+      (v128.const i64x2 9 10)))
+  (func (export "sel") (param i32) (result v128)
+    (select (v128.const i8x16 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1) (v128.const f32x4 1 2 3 4) (local.get 0)))
+  (func (export "mem") (param i32) (result v128) (local v128)
+    (v128.store offset=16 (local.get 0) (f32x4.mul (v128.const f32x4 1.5 2 -3 4) (v128.const f32x4 2 2 2 2)))
+    (local.set 1 (v128.load offset=16 (local.get 0)))
+    (local.get 1))
+  (func (export "lanes") (param i32) (result i64)
+    (i64x2.extract_lane 1 (i64x2.replace_lane 1 (v128.const i64x2 0 0) (i64.extend_i32_s (local.get 0)))))
+  (func (export "helped") (param v128) (result v128) (i8x16.popcnt (i8x16.shuffle 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0 (local.get 0) (local.get 0))))
+  (func (export "bits") (param v128 v128 v128) (result v128) (v128.bitselect (local.get 0) (local.get 1) (local.get 2)))
+  (func (export "cmp") (param v128 v128) (result v128) (f64x2.ge (local.get 0) (local.get 1)))
+  (func (export "oob") (result v128) (v128.load (i32.const 65530)))
+)
+(assert_return (invoke "via-call" (i32.const 10)) (i32.const 13))
+(assert_return (invoke "add" (v128.const i32x4 1 2 3 4) (v128.const i32x4 -1 -2 -3 -4)) (v128.const i32x4 0 0 0 0))
+(assert_return (invoke "glob") (v128.const i32x4 1 4 9 16))
+(assert_return (invoke "glob") (v128.const i32x4 1 16 81 256))
+(assert_return (invoke "br" (i32.const 1)) (v128.const i64x2 7 8))
+(assert_return (invoke "br" (i32.const 0)) (v128.const i64x2 9 10))
+(assert_return (invoke "sel" (i32.const 1)) (v128.const i8x16 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1))
+(assert_return (invoke "sel" (i32.const 0)) (v128.const f32x4 1 2 3 4))
+(assert_return (invoke "mem" (i32.const 100)) (v128.const f32x4 3 4 -6 8))
+(assert_return (invoke "lanes" (i32.const -5)) (i64.const -5))
+(assert_return (invoke "helped" (v128.const i8x16 0 1 3 7 15 31 63 127 255 0 0 0 0 0 0 0)) (v128.const i8x16 0 0 0 0 0 0 0 8 7 6 5 4 3 2 1 0))
+(assert_return (invoke "bits" (v128.const i64x2 -1 0) (v128.const i64x2 0 -1) (v128.const i64x2 0xff 0xff)) (v128.const i64x2 0xff 0xffffffffffffff00))
+(assert_return (invoke "cmp" (v128.const f64x2 2 nan) (v128.const f64x2 1 1)) (v128.const i64x2 -1 0))
+(assert_trap (invoke "oob") "out of bounds memory access")
+"#;
+
+    #[test]
+    fn simd_compiled_and_mixed() {
+        for t in [1, 2, 3] {
+            assert_eq!(
+                run(SIMD_SCRIPT, t),
+                alloc::vec::Vec::<alloc::string::String>::new(),
+                "threshold {t}"
+            );
+        }
+        let mut r = Runner::new();
+        r.store.jit = Some(super::Jit::new(1).unwrap());
+        r.run_script(SIMD_SCRIPT);
+        assert_eq!(r.store.jit.as_ref().unwrap().stats.not_compiled, 0);
     }
 
     #[test]

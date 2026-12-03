@@ -273,6 +273,26 @@ impl Asm {
         self.b(prefix);
         self.op_mem(w, &[0x0f, op], xmm, m);
     }
+    /// A packed SSE/SSE2 instruction, register to register: [prefix] 0F op dst, src.
+    pub fn sse_rr(&mut self, prefix: Option<u8>, op: u8, dst: u8, src: u8) {
+        if let Some(p) = prefix {
+            self.b(p);
+        }
+        self.op_rr(false, &[0x0f, op], dst, src);
+    }
+    /// The same with an 8-bit immediate (cmpps/cmppd, pshufd).
+    pub fn sse_rr_imm(&mut self, prefix: Option<u8>, op: u8, dst: u8, src: u8, imm: u8) {
+        self.sse_rr(prefix, op, dst, src);
+        self.b(imm);
+    }
+    /// movups xmm, [m]: 16 bytes, any alignment.
+    pub fn movups_load(&mut self, xmm: u8, m: Mem) {
+        self.op_mem(false, &[0x0f, 0x10], xmm, m);
+    }
+    /// movups [m], xmm
+    pub fn movups_store(&mut self, m: Mem, xmm: u8) {
+        self.op_mem(false, &[0x0f, 0x11], xmm, m);
+    }
     /// movq xmm, [m]
     pub fn movq_load(&mut self, xmm: u8, m: Mem) {
         self.sse_mem(0xf3, false, 0x7e, xmm, m);
@@ -285,6 +305,11 @@ impl Asm {
     pub fn movq_to_gpr(&mut self, r: u8, xmm: u8) {
         self.b(0x66);
         self.op_rr(true, &[0x0f, 0x7e], xmm, r);
+    }
+    /// movq xmm, r64 (66 REX.W 0F 6E /r)
+    pub fn movq_from_gpr(&mut self, xmm: u8, r: u8) {
+        self.b(0x66);
+        self.op_rr(true, &[0x0f, 0x6e], xmm, r);
     }
     /// movd r32, xmm
     pub fn movd_to_gpr(&mut self, r: u8, xmm: u8) {

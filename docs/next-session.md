@@ -52,9 +52,9 @@
     message; 32 / 32 known-answer sessions. The hub is at `/series/`.
   - Glass Wasm's command-line build has an x86-64 JIT (S32): the spec
     testsuite passes with every function compiled; `glass-wasm bench`.
-- **Next: SIMD** (the rest of WebAssembly 2.0: `v128` in every layer, graded
-  by `test/core/simd/` of the same `wg-2.0` submodule). Stretch list after
-  that: threads and later Wasm proposals in Glass Wasm (each graded
+- Glass Wasm is all of WebAssembly 2.0, SIMD included (S34): 54,006 / 54,006
+  in 148 files, interpreted and with the JIT.
+- Stretch list: threads and later Wasm proposals in Glass Wasm (each graded
   by its own spec tests); Game Boy Color; and, for the JIT, values in registers
   and on-stack replacement. Owner-only steps are in NEEDS-VIN.md (publishing
   the VS Code extension; branch protection names).

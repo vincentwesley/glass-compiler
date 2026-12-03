@@ -306,7 +306,12 @@ pub fn exec_trunc_sat(s: &mut Vec<Value>, sub: u8) {
 }
 
 /// The bytes a memory access touches, or the trap if they're out of bounds.
-fn range(len: usize, addr: i32, offset: u32, n: usize) -> Result<core::ops::Range<usize>, Trap> {
+pub fn range(
+    len: usize,
+    addr: i32,
+    offset: u32,
+    n: usize,
+) -> Result<core::ops::Range<usize>, Trap> {
     let ea = addr as u32 as u64 + offset as u64;
     if ea + n as u64 > len as u64 {
         return Err(trap("out of bounds memory access"));
@@ -346,7 +351,7 @@ pub fn store(mem: &mut [u8], op: u8, addr: i32, offset: u32, v: Value) -> Result
         I64(x) => x as u64,
         F32(x) => x as u64,
         F64(x) => x,
-        Value::FuncRef(_) | Value::ExternRef(_) => {
+        Value::FuncRef(_) | Value::ExternRef(_) | Value::V128(_) => {
             unreachable!("validated: no reference is stored to memory")
         }
     };

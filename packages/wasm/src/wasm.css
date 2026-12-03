@@ -237,6 +237,7 @@
 .v-i64 { color: var(--c-literal); }
 .v-f32,
 .v-f64 { color: var(--c-string); }
+.v-v128 { color: var(--c-operator); }
 .v-funcref,
 .v-externref { color: var(--c-keyword); }
 

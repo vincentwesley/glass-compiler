@@ -21,6 +21,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M7 | Glass Language Tools | **Done** (2026-12-01) |
 | M8 | Wasm JIT | **Done** (2026-12-02) |
 | M9 | Glass Wasm: WebAssembly 2.0 (all but SIMD) | **Done** (2026-12-02) |
+| M10 | Glass Wasm: SIMD | **Done** (2026-12-03) |
 
 ## M1: what changed
 
@@ -65,7 +66,7 @@ robustness pass) is in `packages/compiler/docs/`.
   - C-ABI exports for the browser.
 - **The testsuite.** `packages/wasm/spec` is a shallow submodule of
   WebAssembly/spec, at tag `wg-1.0` until M9 (73 files, 19,270 / 19,270) and
-  `wg-2.0` since (90 files, **28,018 / 28,018 commands**). That holds natively and when the VM itself runs
+  `wg-2.0` since (90 files, 28,018 / 28,018 at M9; with `simd/` since M10, 148 files, **54,006 / 54,006 commands**). That holds natively and when the VM itself runs
   as WebAssembly in Node or the browser (about 0.5 s for the whole suite).
 - **The debugger page** at `/glass-compiler/wasm/` has:
   - a module editor and run bar;
@@ -286,6 +287,38 @@ robustness pass) is in `packages/compiler/docs/`.
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
 
+## M10: SIMD
+
+- **Glass Wasm is all of WebAssembly 2.0** (DECISIONS S34): `v128` and the
+  236 fixed-width SIMD instructions, from one table in `crate/src/simd.rs`
+  (name, sub-opcode, kind) that the decoder, parser, validator, interpreter,
+  disassembler and JIT all read. Float lanes reuse the scalar float code, so
+  NaN and rounding behave exactly as the scalar instructions do.
+- **The testsuite now includes `test/core/simd/`**: 148 files, **54,006 /
+  54,006** commands, interpreted and with the JIT (5,106 functions compiled,
+  none left to the interpreter). The page runs all 148 in the browser.
+- **The JIT's slots are 16 bytes.** Native SSE2 for v128.const, loads and
+  stores, splats, lanes, and integer and bitwise lane arithmetic; a helper for
+  the rest. Moves are sized by type: mixing widths stalled store forwarding
+  and cost 4x to 8x until fixed. `glass-wasm bench` has a `simd` benchmark
+  (about 100x).
+- The debugger shows v128 values as `i32x4 0x… ×4` and takes them as arguments
+  in hex. Glass OS's disk was rebuilt (its `wasm` program is this VM).
+
+## Verification for M10 (local, 2026-12-03)
+
+- The spec testsuite with SIMD: 54,006 / 54,006 in 148 files interpreted, and
+  with the JIT in release and debug builds (5,106 functions compiled, none
+  refused).
+- `cargo test -p glass-wasm` (35) and `-p glass-kernel` (20) pass; fmt and
+  clippy clean, std and no_std RISC-V (and `glass-os-wasm`).
+- `glass-wasm bench`: answers agree; fib 15x, loop 29x, sieve 27x, mandel 21x,
+  simd 109x (a noisy shared machine; scalar results match M9 in an A/B run).
+- `npm run verify`: pass; `check:site`: 14 pages; `check:results`: all six
+  members current.
+- e2e: Glass Wasm 25 (all 148 files run in the browser match the recorded
+  counts), hub 32, kernel 16, Small C 18.
+
 ## Verification for M9 (local, 2026-12-02)
 
 - The 2.0 spec testsuite: 28,018 / 28,018 interpreted, and with the JIT in
@@ -432,8 +465,8 @@ robustness pass) is in `packages/compiler/docs/`.
 
 - Glass Compiler live at https://vincentwesley.github.io/glass-compiler/, with all
   old links and `#code=` share links unchanged.
-- Glass Wasm live at `/glass-compiler/wasm/`: the WebAssembly 2.0 testsuite
-  (all but SIMD) passes (28,018 / 28,018), and it debugs compiled Pane and C
+- Glass Wasm live at `/glass-compiler/wasm/`: the WebAssembly 2.0 testsuite,
+  SIMD included, passes (54,006 / 54,006), and it debugs compiled Pane and C
   programs.
 - Pane → WebAssembly in Glass Compiler (M3).
 - Small C at `/glass-compiler/small-c/`: c-testsuite 220 / 220 on two engines.
@@ -486,8 +519,8 @@ robustness pass) is in `packages/compiler/docs/`.
 - Pane string ordering in WebAssembly is by code point. It differs from the VM's
   UTF-16 order only for characters above U+FFFF against U+E000 to U+FFFF
   (DECISIONS S16).
-- Wasm proposals beyond 1.0 (multi-value, sign extension, bulk memory, SIMD and
-  so on): not attempted yet, by design (1.0 first).
+- Wasm proposals beyond 2.0 (threads, tail calls, exceptions, GC and so on):
+  not attempted yet.
 - "Follow a program" lives on Glass Kernel's page and links out to each stage's
   page; the other pages do not yet link forward to it.
 - e2e tests run locally, not in CI. That's a deliberate saving of Actions

@@ -1,7 +1,7 @@
 # Glass Wasm
 
 **A WebAssembly machine you can see through.** A WebAssembly 2.0 virtual
-machine (everything but SIMD) written from scratch in Rust, with no dependencies. It is compiled to
+machine (SIMD included) written from scratch in Rust, with no dependencies. It is compiled to
 WebAssembly itself, so its debugger runs in your browser: the value stack, call
 frames and their locals, open blocks and linear memory are on show at every
 step.
@@ -14,12 +14,12 @@ step.
 
 Glass Wasm runs the WebAssembly working group's own testsuite: every `.wast`
 file in `test/core` of [WebAssembly/spec at tag `wg-2.0`](https://github.com/WebAssembly/spec/tree/wg-2.0/test/core)
-(all but the `simd/` directory),
+and its `simd/` directory,
 a shallow git submodule at `packages/wasm/spec`.
 
-**28,018 of 28,018 commands pass, in all 90 files.** The page shows the
+**54,006 of 54,006 commands pass, in all 148 files.** The page shows the
 recorded count per file and can run the same files again in your browser
-(about 4 seconds on the live site, fetching the 90 files included).
+(about 4 seconds on the live site, fetching the 148 files included).
 
 How it's graded:
 
@@ -86,8 +86,8 @@ On Linux x86-64 the command-line build can compile WebAssembly to machine code
   number of times (`Jit::new(n)`); the spec run and the benchmarks compile
   every function before its first call.
 
-**Graded by the same testsuite:** `glass-wasm spec spec/test/core --jit` passes
-**28,018 of 28,018** commands with all 3,580 functions compiled, none left to
+**Graded by the same testsuite:** `glass-wasm spec spec/test/core spec/test/core/simd --jit` passes
+**54,006 of 54,006** commands with all 5,106 functions compiled, none left to
 the interpreter.
 
 `glass-wasm bench` (on a 4-core Intel Xeon at 2.1 GHz; your numbers will differ):
@@ -98,6 +98,7 @@ the interpreter.
 | an i64 checksum loop, 10 million times round | 1.38 s | 0.034 s | about 40x |
 | the sieve of Eratosthenes below 2 million (memory) | 0.56 s | 0.017 s | about 30x |
 | Mandelbrot on a 200 by 200 grid (f64) | 0.18 s | 0.010 s | about 18x |
+| 64 KiB summed sixteen bytes at a time, 500 passes (v128) | 1.30 s | 0.012 s | about 100x |
 
 Design notes: [docs/DECISIONS.md](../../docs/DECISIONS.md) S32.
 
@@ -112,7 +113,7 @@ npm run spec -w @glass/wasm             # the whole testsuite, file by file
 npm run dev -w @glass/wasm              # the debugger at http://localhost:5173/glass-compiler/wasm/
 npm run test:e2e -w @glass/wasm         # Playwright + axe on the built site
 node scripts/record-results.mjs wasm    # re-record results.json after a change
-cargo run --release -p glass-wasm -- spec packages/wasm/spec/test/core --jit   # the testsuite with the JIT
+cargo run --release -p glass-wasm -- spec packages/wasm/spec/test/core packages/wasm/spec/test/core/simd --jit   # the testsuite with the JIT
 cargo run --release -p glass-wasm -- bench                                    # the JIT against the interpreter
 ```
 

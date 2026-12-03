@@ -1,4 +1,4 @@
-//! The in-memory form of a WebAssembly 2.0 module (without SIMD), shared by the text parser,
+//! The in-memory form of a WebAssembly 2.0 module, shared by the text parser,
 //! the binary decoder, the validator and the interpreter.
 //!
 //! Instructions are kept flat (one `Vec<Instr>` per function, ending in `End`),
@@ -20,6 +20,8 @@ pub enum ValType {
     FuncRef,
     /// A reference to something of the host's (or null).
     ExternRef,
+    /// A 128-bit vector (SIMD).
+    V128,
 }
 
 impl ValType {
@@ -31,6 +33,7 @@ impl ValType {
             ValType::F64 => "f64",
             ValType::FuncRef => "funcref",
             ValType::ExternRef => "externref",
+            ValType::V128 => "v128",
         }
     }
 
@@ -88,6 +91,8 @@ pub enum Value {
     FuncRef(Option<u32>),
     /// A host reference (the spec scripts' `ref.extern n`), or null.
     ExternRef(Option<u32>),
+    /// A 128-bit vector, as its 16 bytes in little-endian (memory) order.
+    V128([u8; 16]),
 }
 
 impl Value {
@@ -99,6 +104,7 @@ impl Value {
             Value::F64(_) => ValType::F64,
             Value::FuncRef(_) => ValType::FuncRef,
             Value::ExternRef(_) => ValType::ExternRef,
+            Value::V128(_) => ValType::V128,
         }
     }
 
@@ -110,6 +116,7 @@ impl Value {
             ValType::F64 => Value::F64(0),
             ValType::FuncRef => Value::FuncRef(None),
             ValType::ExternRef => Value::ExternRef(None),
+            ValType::V128 => Value::V128([0; 16]),
         }
     }
 }
@@ -125,6 +132,7 @@ impl fmt::Display for Value {
             Value::FuncRef(Some(a)) => write!(f, "ref.func {a}"),
             Value::ExternRef(None) => write!(f, "ref.null extern"),
             Value::ExternRef(Some(n)) => write!(f, "ref.extern {n}"),
+            Value::V128(v) => write!(f, "v128:{}", crate::simd::fmt_v128(&v)),
         }
     }
 }
@@ -240,6 +248,18 @@ pub enum Instr {
     DataDrop(u32),
     MemoryCopy,
     MemoryFill,
+    /// `v128.const`, as its 16 bytes.
+    V128Const([u8; 16]),
+    /// `i8x16.shuffle`: the 16 lane indices.
+    Shuffle([u8; 16]),
+    /// SIMD loads and `v128.store`, by their 0xFD sub-opcode (see [`crate::simd`]).
+    SimdMem(u8, MemArg),
+    /// `v128.loadN_lane` / `v128.storeN_lane`: (sub-opcode, memarg, lane).
+    SimdMemLane(u8, MemArg, u8),
+    /// `*.extract_lane` / `*.replace_lane`: (sub-opcode, lane).
+    SimdLane(u8, u8),
+    /// Every other SIMD instruction, by its sub-opcode.
+    Simd(u8),
 }
 
 #[derive(Clone, Debug, PartialEq)]

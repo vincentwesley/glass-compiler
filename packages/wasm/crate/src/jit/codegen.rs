@@ -1,11 +1,11 @@
 //! Compiles one WebAssembly function to x86-64, in a single pass.
 //!
-//! Every value lives in a slot of the JIT's value stack (8 bytes each): the
+//! Every value lives in a slot of the JIT's value stack (16 bytes each, so a v128 fits): the
 //! function's parameters and locals first, then its operand stack. Because
 //! validation fixes the operand-stack height at every instruction, each operand
 //! has a slot known at compile time, and an instruction becomes a few moves and
 //! one machine operation: `i32.add` at height h is
-//!   mov eax, [rbx + 8*(L+h-2)] ; add eax, [rbx + 8*(L+h-1)] ; mov [rbx + 8*(L+h-2)], rax
+//!   mov eax, [rbx + 16*(L+h-2)] ; add eax, [rbx + 16*(L+h-1)] ; mov [rbx + 16*(L+h-2)], rax
 //! A call's arguments already sit where the callee's first locals go, so the
 //! callee's frame starts at them, as in the interpreter.
 //!
@@ -17,9 +17,14 @@
 //! memory.grow, and WebAssembly 2.0's table, segment and bulk-memory
 //! instructions) calls a Rust helper that reuses the interpreter's own code.
 //! References are native: a slot holds the store address plus one (0 is null).
+//! SIMD: v128.const, loads, stores, splats, lanes and the integer and bitwise
+//! lane arithmetic are SSE2 (movups, so slots need no alignment); the rest goes
+//! through `simd::exec_instr`. Moves are sized by type (8 bytes for scalars,
+//! 16 for v128): a 16-byte load of a slot written by an 8-byte store stalls
+//! store forwarding, which cost 4x to 8x on the scalar benchmarks.
 
 use super::x64::*;
-use super::{ctx_off, TrapCode};
+use super::{ctx_off, TrapCode, SLOT};
 use crate::module::{BlockType, Func, Instr};
 use crate::opcodes::{mem_op, num_op};
 use crate::runtime::{FuncInst, ModuleInst, Store};
@@ -34,6 +39,8 @@ pub struct Helpers {
     pub memory_grow: u64,
     /// Table, segment and bulk-memory instructions, and saturating truncation.
     pub store_op: u64,
+    /// SIMD instructions compiled code does not do itself.
+    pub simd: u64,
     /// Where compiled code jumps to leave with a trap (code in ecx).
     pub trap_exit: u64,
 }
@@ -46,6 +53,8 @@ struct Ctl {
     is_loop: bool,
     /// Values a branch carries (a loop's: its parameters).
     branch_arity: usize,
+    /// Which of them are v128 (moved as two quadwords; the rest as one).
+    branch_vec: Vec<bool>,
     /// Values the construct leaves when it ends.
     end_arity: usize,
     /// Operand-stack height when it was entered, below its parameters.
@@ -71,8 +80,21 @@ pub fn compile(
 ) -> Result<Compiled, String> {
     let mut a = Asm::new();
     let nlocals = params + func.locals.len();
-    let slot = |i: usize| -> Mem { mem(RBX, (8 * i) as i32) };
+    let slot = |i: usize| -> Mem { mem(RBX, (SLOT * i) as i32) };
     let stack = |h: usize| slot(nlocals + h);
+    // Which slots hold a v128: moves are sized by type, since a 16-byte load of a
+    // slot just written with 8 bytes would stall the CPU's store forwarding.
+    let is_vec = |ts: &[crate::module::ValType]| -> Vec<bool> {
+        ts.iter()
+            .map(|t| *t == crate::module::ValType::V128)
+            .collect()
+    };
+    let fty = &module.types[func.type_idx as usize];
+    let local_vec: Vec<bool> = is_vec(&fty.params)
+        .into_iter()
+        .chain(is_vec(&func.locals))
+        .collect();
+    let result_vec = is_vec(&fty.results);
     if nlocals + 1 > 1 << 20 {
         return Err("too many locals".into());
     }
@@ -107,6 +129,9 @@ pub fn compile(
         a.alu_rr(false, 6, RAX, RAX); // xor eax, eax
         for i in params..nlocals {
             a.store64(slot(i), RAX);
+            if func.locals[i - params] == crate::module::ValType::V128 {
+                a.store64(mem(RBX, (SLOT * i + 8) as i32), RAX);
+            }
         }
     }
 
@@ -116,6 +141,7 @@ pub fn compile(
         else_label: None,
         is_loop: false,
         branch_arity: results,
+        branch_vec: result_vec.clone(),
         end_arity: results,
         height: 0,
         params: 0,
@@ -128,14 +154,24 @@ pub fn compile(
         a.load64(R14, mem(R15, ctx_off::MEM_BASE));
         a.load64(R13, mem(R15, ctx_off::MEM_LEN));
     };
-    // Copies `n` slots from operand height `from` to `to`.
-    fn copy(a: &mut Asm, nlocals: usize, from: usize, to: usize, n: usize) {
+    // Moves one value between slots (byte offsets from rbx): a quadword, or a
+    // whole 16-byte slot for a v128 (always written whole, so loads match stores).
+    fn mov_slot(a: &mut Asm, from: usize, to: usize, vec: bool) {
+        if vec {
+            a.movups_load(0, mem(RBX, from as i32));
+            a.movups_store(mem(RBX, to as i32), 0);
+        } else {
+            a.load64(RAX, mem(RBX, from as i32));
+            a.store64(mem(RBX, to as i32), RAX);
+        }
+    }
+    // Copies the values `vec` describes from operand height `from` to `to`.
+    fn copy(a: &mut Asm, nlocals: usize, from: usize, to: usize, vec: &[bool]) {
         if from == to {
             return;
         }
-        for k in 0..n {
-            a.load64(RAX, mem(RBX, (8 * (nlocals + from + k)) as i32));
-            a.store64(mem(RBX, (8 * (nlocals + to + k)) as i32), RAX);
+        for (k, &v) in vec.iter().enumerate() {
+            mov_slot(a, SLOT * (nlocals + from + k), SLOT * (nlocals + to + k), v);
         }
     }
     // A branch to label `depth` from height `h`: move the carried values, then jump.
@@ -143,16 +179,12 @@ pub fn compile(
         let c = &ctl[ctl.len() - 1 - depth as usize];
         if ctl.len() - 1 == depth as usize {
             // The function's own label: return.
-            for k in 0..c.branch_arity {
-                a.load64(
-                    RAX,
-                    mem(RBX, (8 * (nlocals + h - c.branch_arity + k)) as i32),
-                );
-                a.store64(mem(RBX, (8 * k) as i32), RAX);
+            for (k, &v) in c.branch_vec.iter().enumerate() {
+                mov_slot(a, SLOT * (nlocals + h - c.branch_arity + k), SLOT * k, v);
             }
             a.jmp(epilogue);
         } else {
-            copy(a, nlocals, h - c.branch_arity, c.height, c.branch_arity);
+            copy(a, nlocals, h - c.branch_arity, c.height, &c.branch_vec);
             a.jmp(c.target);
         }
     };
@@ -181,6 +213,7 @@ pub fn compile(
                         else_label: None,
                         is_loop: matches!(ins, Loop { .. }),
                         branch_arity: 0,
+                        branch_vec: Vec::new(),
                         end_arity: n,
                         height: h,
                         params: 0,
@@ -208,6 +241,7 @@ pub fn compile(
                     else_label: None,
                     is_loop: false,
                     branch_arity: n,
+                    branch_vec: is_vec(&ty.sig(types).1),
                     end_arity: n,
                     height: h - np,
                     params: np,
@@ -224,6 +258,7 @@ pub fn compile(
                     else_label: None,
                     is_loop: true,
                     branch_arity: np,
+                    branch_vec: is_vec(&ty.sig(types).0),
                     end_arity: n,
                     height: h - np,
                     params: np,
@@ -244,6 +279,7 @@ pub fn compile(
                     else_label: Some(els),
                     is_loop: false,
                     branch_arity: n,
+                    branch_vec: is_vec(&ty.sig(types).1),
                     end_arity: n,
                     height: h - np,
                     params: np,
@@ -327,7 +363,7 @@ pub fn compile(
                     a.jcc(Cond::E, slow);
                     a.lea(RBX, stack(base));
                     a.call_r(RAX);
-                    a.lea(RBX, mem(RBX, -((8 * (nlocals + base)) as i32)));
+                    a.lea(RBX, mem(RBX, -((SLOT * (nlocals + base)) as i32)));
                     a.jmp(done);
                     a.bind(slow);
                 }
@@ -358,23 +394,24 @@ pub fn compile(
                 a.test_rr(false, RAX, RAX);
                 let keep = a.label();
                 a.jcc(Cond::NE, keep);
-                copy(&mut a, nlocals, h - 2, h - 3, 1);
+                // The operands' type is not tracked here: move the whole slot.
+                copy(&mut a, nlocals, h - 2, h - 3, &[true]);
                 a.bind(keep);
                 h -= 2;
             }
             LocalGet(x) => {
-                a.load64(RAX, slot(*x as usize));
-                a.store64(stack(h), RAX);
+                let x = *x as usize;
+                mov_slot(&mut a, SLOT * x, SLOT * (nlocals + h), local_vec[x]);
                 h += 1;
             }
             LocalSet(x) => {
                 h -= 1;
-                a.load64(RAX, stack(h));
-                a.store64(slot(*x as usize), RAX);
+                let x = *x as usize;
+                mov_slot(&mut a, SLOT * (nlocals + h), SLOT * x, local_vec[x]);
             }
             LocalTee(x) => {
-                a.load64(RAX, stack(h - 1));
-                a.store64(slot(*x as usize), RAX);
+                let x = *x as usize;
+                mov_slot(&mut a, SLOT * (nlocals + h - 1), SLOT * x, local_vec[x]);
             }
             GlobalGet(x) | GlobalSet(x) => {
                 let set = matches!(ins, GlobalSet(_));
@@ -494,6 +531,62 @@ pub fn compile(
                 a.store64(stack(h), RAX);
                 h += 1;
             }
+            V128Const(b) => {
+                // Built in xmm0 from two quadwords, then stored whole.
+                let x = u128::from_le_bytes(*b);
+                a.mov_imm(RAX, x as u64);
+                a.movq_from_gpr(0, RAX);
+                a.mov_imm(RAX, (x >> 64) as u64);
+                a.movq_from_gpr(1, RAX);
+                a.sse_rr(Some(0x66), 0x6c, 0, 1); // punpcklqdq xmm0, xmm1
+                a.movups_store(stack(h), 0);
+                h += 1;
+            }
+            SimdMem(op @ (0x00 | 0x0b), arg) => {
+                // v128.load / v128.store: 16 bytes at a checked address.
+                let at_addr = if *op == 0 { h - 1 } else { h - 2 };
+                address(
+                    &mut a,
+                    stack(at_addr),
+                    arg.offset,
+                    16,
+                    trap(TrapCode::OutOfBounds),
+                );
+                let at = mem_idx(R14, RAX, 0);
+                if *op == 0 {
+                    a.movups_load(0, at);
+                    a.movups_store(stack(h - 1), 0);
+                } else {
+                    a.movups_load(0, stack(h - 1));
+                    a.movups_store(at, 0);
+                    h -= 2;
+                }
+            }
+            Simd(op) if native_simd(&mut a, *op, stack(h.saturating_sub(2)), stack(h - 1)) => {
+                h = h + 1 - crate::simd::arity(ins).0;
+            }
+            SimdLane(op, l)
+                if native_lane(
+                    &mut a,
+                    *op,
+                    *l as i32,
+                    stack(h.saturating_sub(2)),
+                    stack(h - 1),
+                ) =>
+            {
+                h = h + 1 - crate::simd::arity(ins).0;
+            }
+            Shuffle(_) | SimdMem(..) | SimdMemLane(..) | SimdLane(..) | Simd(_) => {
+                // Through the interpreter's own code (simd::exec_instr), on the slots.
+                let (pops, pushes) = crate::simd::arity(ins);
+                let base = h - pops;
+                a.mov_rr(true, RDI, R15);
+                a.mov_imm(RSI, ins as *const Instr as u64);
+                a.lea(RDX, stack(base));
+                call_helper(&mut a, hp.simd);
+                checked(&mut a);
+                h = base + pushes;
+            }
             TruncSat(_) | TableGet(_) | TableSet(_) | TableSize(_) | TableGrow(_)
             | TableFill(_) | TableCopy(..) | TableInit(..) | ElemDrop(_) | MemoryInit(_)
             | DataDrop(_) | MemoryCopy | MemoryFill => {
@@ -527,9 +620,8 @@ pub fn compile(
     // The function's end, reached by falling off it: results are on top of the stack.
     if live {
         let r = results;
-        for k in 0..r {
-            a.load64(RAX, stack(h - r + k));
-            a.store64(slot(k), RAX);
+        for (k, &v) in result_vec.iter().enumerate() {
+            mov_slot(&mut a, SLOT * (nlocals + h - r + k), SLOT * k, v);
         }
     }
     a.bind(epilogue);
@@ -547,7 +639,7 @@ pub fn compile(
         a.jmp_r(RAX);
     }
     let mut code = a.finish();
-    let frame = (8 * (nlocals + max_h + 2)) as i32;
+    let frame = (SLOT * (nlocals + max_h + 2)) as i32;
     code[frame_at..frame_at + 4].copy_from_slice(&frame.to_le_bytes());
     Ok(Compiled { code })
 }
@@ -580,6 +672,166 @@ fn address(a: &mut Asm, at: Mem, offset: u32, bytes: u32, oob: Label) {
     a.lea(RCX, mem(RAX, bytes as i32));
     a.alu_rr(true, 7, RCX, R13);
     a.jcc(Cond::A, oob);
+}
+
+/// Emits a SIMD instruction natively with SSE2, if it is one done here. A
+/// two-operand one has them at `first` and `last` (one-operand: at `last`);
+/// the result goes to the first operand's slot. Operands are loaded with movups
+/// and combined register to register, so slots need no alignment.
+fn native_simd(a: &mut Asm, op: u8, first: Mem, last: Mem) -> bool {
+    use crate::simd::{simd_op, Kind};
+    let kind = simd_op(op as u32).unwrap().kind;
+    // (prefix, opcode, operands swapped, cmpps/cmppd predicate)
+    let p = Some(0x66);
+    let binary: Option<(Option<u8>, u8, bool, Option<u8>)> = match op {
+        0x4e => Some((p, 0xdb, false, None)), // pand
+        0x4f => Some((p, 0xdf, true, None)),  // pandn: ~b & a
+        0x50 => Some((p, 0xeb, false, None)), // por
+        0x51 => Some((p, 0xef, false, None)), // pxor
+        0x6e => Some((p, 0xfc, false, None)), // paddb
+        0x8e => Some((p, 0xfd, false, None)), // paddw
+        0xae => Some((p, 0xfe, false, None)), // paddd
+        0xce => Some((p, 0xd4, false, None)), // paddq
+        0x71 => Some((p, 0xf8, false, None)), // psubb
+        0x91 => Some((p, 0xf9, false, None)), // psubw
+        0xb1 => Some((p, 0xfa, false, None)), // psubd
+        0xd1 => Some((p, 0xfb, false, None)), // psubq
+        0x95 => Some((p, 0xd5, false, None)), // pmullw
+        0x6f => Some((p, 0xec, false, None)), // paddsb
+        0x70 => Some((p, 0xdc, false, None)), // paddusb
+        0x72 => Some((p, 0xe8, false, None)), // psubsb
+        0x73 => Some((p, 0xd8, false, None)), // psubusb
+        0x8f => Some((p, 0xed, false, None)), // paddsw
+        0x90 => Some((p, 0xdd, false, None)), // paddusw
+        0x92 => Some((p, 0xe9, false, None)), // psubsw
+        0x93 => Some((p, 0xd9, false, None)), // psubusw
+        0x77 => Some((p, 0xda, false, None)), // pminub
+        0x79 => Some((p, 0xde, false, None)), // pmaxub
+        0x96 => Some((p, 0xea, false, None)), // pminsw
+        0x98 => Some((p, 0xee, false, None)), // pmaxsw
+        0x7b => Some((p, 0xe0, false, None)), // pavgb
+        0x9b => Some((p, 0xe3, false, None)), // pavgw
+        0x23 => Some((p, 0x74, false, None)), // pcmpeqb
+        0x2d => Some((p, 0x75, false, None)), // pcmpeqw
+        0x37 => Some((p, 0x76, false, None)), // pcmpeqd
+        0x27 => Some((p, 0x64, false, None)), // pcmpgtb
+        0x31 => Some((p, 0x65, false, None)), // pcmpgtw
+        0x3b => Some((p, 0x66, false, None)), // pcmpgtd
+        0x25 => Some((p, 0x64, true, None)),  // lt_s: b > a
+        0x2f => Some((p, 0x65, true, None)),
+        0x39 => Some((p, 0x66, true, None)),
+        0xe4 => Some((None, 0x58, false, None)), // addps
+        0xe5 => Some((None, 0x5c, false, None)), // subps
+        0xe6 => Some((None, 0x59, false, None)), // mulps
+        0xe7 => Some((None, 0x5e, false, None)), // divps
+        0xf0 => Some((p, 0x58, false, None)),    // addpd
+        0xf1 => Some((p, 0x5c, false, None)),    // subpd
+        0xf2 => Some((p, 0x59, false, None)),    // mulpd
+        0xf3 => Some((p, 0x5e, false, None)),    // divpd
+        // cmpps/cmppd: eq 0, lt 1, le 2, neq 4; gt and ge swap lt and le.
+        // f32x4 is 0x41..=0x46, f64x2 0x47..=0x4c.
+        0x41..=0x4c => {
+            let pre = if op >= 0x47 { p } else { None };
+            let (pred, swap) = match (op - 0x41) % 6 {
+                0 => (0, false),
+                1 => (4, false),
+                2 => (1, false),
+                3 => (1, true),
+                4 => (2, false),
+                _ => (2, true),
+            };
+            Some((pre, 0xc2, swap, Some(pred)))
+        }
+        _ => None,
+    };
+    if let Some((pre, opc, swap, imm)) = binary {
+        let (x, y) = if swap { (last, first) } else { (first, last) };
+        a.movups_load(0, x);
+        a.movups_load(1, y);
+        match imm {
+            Some(i) => a.sse_rr_imm(pre, opc, 0, 1, i),
+            None => a.sse_rr(pre, opc, 0, 1),
+        }
+        a.movups_store(first, 0);
+        return true;
+    }
+    match (op, kind) {
+        // v128.not: xor with all ones.
+        (0x4d, _) => {
+            a.movups_load(0, last);
+            a.sse_rr(p, 0x76, 1, 1); // pcmpeqd xmm1, xmm1
+            a.sse_rr(p, 0xef, 0, 1);
+            a.movups_store(last, 0);
+            true
+        }
+        // v128.bitselect(v1, v2, c) = v2 ^ ((v1 ^ v2) & c); operands at last-2, last-1, last.
+        (0x52, _) => {
+            let (v1, v2, c) = (
+                Mem {
+                    disp: last.disp - 2 * SLOT as i32,
+                    ..last
+                },
+                first,
+                last,
+            );
+            a.movups_load(0, v1);
+            a.movups_load(1, v2);
+            a.movups_load(2, c);
+            a.sse_rr(p, 0xef, 0, 1); // v1 ^ v2
+            a.sse_rr(p, 0xdb, 0, 2); // & c
+            a.sse_rr(p, 0xef, 0, 1); // ^ v2
+            a.movups_store(v1, 0);
+            true
+        }
+        // 32-bit splats: movd, then pshufd 0; 64-bit: movq, then punpcklqdq.
+        (0x11 | 0x13, Kind::Splat(_)) => {
+            a.movd_load(0, last);
+            a.sse_rr_imm(p, 0x70, 0, 0, 0);
+            a.movups_store(last, 0);
+            true
+        }
+        (0x12 | 0x14, Kind::Splat(_)) => {
+            a.movq_load(0, last);
+            a.sse_rr(p, 0x6c, 0, 0);
+            a.movups_store(last, 0);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// extract_lane / replace_lane natively for 32- and 64-bit lanes and the i8/i16
+/// extracts: the lane is at a fixed byte offset in the slot.
+fn native_lane(a: &mut Asm, op: u8, l: i32, first: Mem, last: Mem) -> bool {
+    let at = |m: Mem, bytes: i32| Mem {
+        disp: m.disp + l * bytes,
+        ..m
+    };
+    match op {
+        0x15 => a.load8s(false, RAX, at(last, 1)),
+        0x16 => a.load8u(RAX, at(last, 1)),
+        0x18 => a.load16s(false, RAX, at(last, 2)),
+        0x19 => a.load16u(RAX, at(last, 2)),
+        0x1b | 0x1f => a.load32(RAX, at(last, 4)),
+        0x1d | 0x21 => a.load64(RAX, at(last, 8)),
+        // replace: the vector is at `first`, the scalar at `last`.
+        0x1c | 0x20 => {
+            a.load32(RAX, last);
+            a.store32(at(first, 4), RAX);
+            return true;
+        }
+        0x1e | 0x22 => {
+            a.load64(RAX, last);
+            a.store64(at(first, 8), RAX);
+            return true;
+        }
+        _ => return false,
+    }
+    if matches!(op, 0x15 | 0x18) {
+        a.mov_rr(false, RAX, RAX); // an i32 result: clear the upper half
+    }
+    a.store64(last, RAX);
+    true
 }
 
 /// Emits a numeric instruction natively, if it is one of the integer ones done
