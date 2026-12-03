@@ -87,17 +87,17 @@ impl TableInst {
 
 /// A reference of type `ty` as a value.
 pub fn ref_value(ty: ValType, r: Option<u32>) -> Value {
-    if ty == ValType::ExternRef {
-        Value::ExternRef(r)
-    } else {
-        Value::FuncRef(r)
+    match ty.ref_type().map(|t| t.heap.top()) {
+        Some(HeapType::Extern) => Value::ExternRef(r),
+        Some(HeapType::Exn) => Value::ExnRef(r),
+        _ => Value::FuncRef(r),
     }
 }
 
 /// The reference inside a reference value.
 pub fn ref_of(v: Value) -> Option<u32> {
     match v {
-        Value::FuncRef(r) | Value::ExternRef(r) => r,
+        Value::FuncRef(r) | Value::ExternRef(r) | Value::ExnRef(r) => r,
         _ => unreachable!("validated: a reference"),
     }
 }
@@ -214,6 +214,9 @@ pub struct Store {
     pub elems: Vec<ElemInst>,
     /// Data segments' bytes, until `data.drop` (or instantiation, for active ones) empties them.
     pub datas: Vec<Vec<u8>>,
+    /// Every function type seen, by its canonical key (see [`type_key`]): two
+    /// modules' types are the same type exactly when they get the same index.
+    pub type_keys: BTreeMap<String, u32>,
     /// Lines printed by host functions (the spectest `print*` imports, `pane.print`, `c.write`).
     pub output: Vec<String>,
     /// Bytes written after the last newline (`c.write`).
@@ -323,8 +326,21 @@ impl Store {
         if imports.len() != m.imports.len() {
             return Err(InstantiateError::Unlinkable("unknown import".into()));
         }
+        // Canonical type indices, shared by every module in this store; the
+        // instance's types refer to each other by them.
+        let mut gids: Vec<u32> = Vec::new();
+        for (i, ft) in m.types.iter().enumerate() {
+            let key = type_key(ft, i as u32, &|k| gids[k as usize]);
+            let next = self.type_keys.len() as u32;
+            gids.push(*self.type_keys.entry(key).or_insert(next));
+        }
+        let canon = |t: ValType| map_types(t, &|k| gids[k as usize]);
         let mut inst = ModuleInst {
-            types: m.types.clone(),
+            types: m
+                .types
+                .iter()
+                .map(|ft| map_func_type(ft, &|k| gids[k as usize]))
+                .collect(),
             funcs: Vec::new(),
             tables: Vec::new(),
             memories: Vec::new(),
@@ -341,13 +357,17 @@ impl Store {
         for (imp, ext) in m.imports.iter().zip(imports) {
             match (&imp.desc, *ext) {
                 (ImportDesc::Func(t), ExternVal::Func(a)) => {
-                    if *self.funcs[a as usize].ty() != m.types[*t as usize] {
+                    if *self.funcs[a as usize].ty() != inst.types[*t as usize] {
                         return bad("function signature");
                     }
                     inst.funcs.push(a);
                 }
                 (ImportDesc::Table(t), ExternVal::Table(a)) => {
-                    if !table_fits(&self.tables[a as usize], *t) {
+                    let t = TableType {
+                        elem: canon(t.elem),
+                        ..*t
+                    };
+                    if !table_fits(&self.tables[a as usize], t) {
                         return bad("table limits");
                     }
                     inst.tables.push(a);
@@ -359,7 +379,14 @@ impl Store {
                     inst.memories.push(a);
                 }
                 (ImportDesc::Global(g), ExternVal::Global(a)) => {
-                    if self.globals[a as usize].ty != *g {
+                    // A constant global may be of a subtype; a mutable one must match.
+                    let have = self.globals[a as usize].ty;
+                    let want = canon(g.ty);
+                    let same = |x: u32, y: u32| x == y;
+                    let fits = have.mutable == g.mutable
+                        && val_sub(have.ty, want, &same)
+                        && (!g.mutable || val_sub(want, have.ty, &same));
+                    if !fits {
                         return bad("global type");
                     }
                     inst.globals.push(a);
@@ -373,8 +400,17 @@ impl Store {
         for i in 0..m.funcs.len() {
             inst.funcs.push(first_func + i as u32);
         }
-        for t in &m.tables {
-            inst.tables.push(self.add_table(*t));
+        for (i, t) in m.tables.iter().enumerate() {
+            let a = self.add_table(TableType {
+                elem: canon(t.elem),
+                ..*t
+            });
+            // Its initial value (3.0), which may read imported globals.
+            if let Some(Some(init)) = m.table_inits.get(i) {
+                let r = ref_of(self.eval_const(&inst, init));
+                self.tables[a as usize].elems.fill(r);
+            }
+            inst.tables.push(a);
         }
         for l in &m.memories {
             inst.memories
@@ -382,7 +418,11 @@ impl Store {
         }
         for g in &m.globals {
             let v = self.eval_const(&inst, &g.init);
-            inst.globals.push(self.add_global(g.ty, v));
+            let ty = GlobalType {
+                ty: canon(g.ty.ty),
+                ..g.ty
+            };
+            inst.globals.push(self.add_global(ty, v));
         }
         // Segment instances (their expressions may name the instance's functions).
         for e in &m.elems {
@@ -391,7 +431,10 @@ impl Store {
                 .iter()
                 .map(|x| ref_of(self.eval_const(&inst, x)))
                 .collect();
-            self.elems.push(ElemInst { ty: e.ty, items });
+            self.elems.push(ElemInst {
+                ty: canon(e.ty),
+                items,
+            });
             inst.elems.push(self.elems.len() as u32 - 1);
         }
         for d in &m.datas {
@@ -410,7 +453,7 @@ impl Store {
         let inst = Rc::new(inst);
         for (i, f) in m.funcs.iter().enumerate() {
             self.funcs.push(FuncInst::Wasm {
-                ty: m.types[f.type_idx as usize].clone(),
+                ty: inst.types[f.type_idx as usize].clone(),
                 module: inst.clone(),
                 code: Rc::new(f.clone()),
                 index: (m.imported(ExternKind::Func) + i) as u32,
@@ -565,7 +608,7 @@ impl Thread {
     /// Pushes the arguments and enters `func` (host functions run immediately).
     pub fn start(&mut self, store: &mut Store, func: u32, args: &[Value]) -> Result<(), Trap> {
         let ty = store.funcs[func as usize].ty().clone();
-        if args.len() != ty.params.len() || args.iter().zip(&ty.params).any(|(a, t)| a.ty() != *t) {
+        if args.len() != ty.params.len() || args.iter().zip(&ty.params).any(|(a, t)| !a.fits(*t)) {
             return Err(Trap::new("argument type mismatch"));
         }
         self.stack.extend_from_slice(args);
@@ -795,6 +838,34 @@ impl Thread {
             ReturnCallIndirect(t, x) => {
                 let f = self.indirect(store, &module, *t, *x)?;
                 self.tail_call(store, f)?;
+            }
+            CallRef(_) | ReturnCallRef(_) => {
+                let Some(f) = ref_of(self.pop()) else {
+                    return Err(Trap::new("null function reference"));
+                };
+                if matches!(ins, CallRef(_)) {
+                    self.call(store, f)?;
+                } else {
+                    self.tail_call(store, f)?;
+                }
+            }
+            RefAsNonNull => {
+                if self.stack.last().unwrap().is_null() {
+                    return Err(Trap::new("null reference"));
+                }
+            }
+            BrOnNull(l) => {
+                if self.stack.last().unwrap().is_null() {
+                    self.pop();
+                    self.branch(*l);
+                }
+            }
+            BrOnNonNull(l) => {
+                if self.stack.last().unwrap().is_null() {
+                    self.pop();
+                } else {
+                    self.branch(*l);
+                }
             }
             Drop => {
                 self.pop();

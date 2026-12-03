@@ -239,8 +239,12 @@ pub fn compile(
         }
         match ins {
             // Tail calls run in the interpreter, which can replace a frame.
-            ReturnCall(_) | ReturnCallIndirect(..) => {
+            ReturnCall(_) | ReturnCallIndirect(..) | ReturnCallRef(_) => {
                 return Err("tail calls are left to the interpreter".into())
+            }
+            // Typed function references run in the interpreter, for now.
+            CallRef(_) | RefAsNonNull | BrOnNull(_) | BrOnNonNull(_) => {
+                return Err("typed function references are left to the interpreter".into())
             }
             Unreachable => {
                 a.jmp(trap(TrapCode::Unreachable));

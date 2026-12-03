@@ -174,7 +174,7 @@ impl Runner {
         exports.insert(
             "table".into(),
             ExternVal::Table(s.add_table(TableType {
-                elem: ValType::FuncRef,
+                elem: ValType::FUNCREF,
                 limits: Limits {
                     min: 10,
                     max: Some(20),
@@ -185,7 +185,7 @@ impl Runner {
         exports.insert(
             "table64".into(),
             ExternVal::Table(s.add_table(TableType {
-                elem: ValType::FuncRef,
+                elem: ValType::FUNCREF,
                 limits: Limits {
                     min: 10,
                     max: Some(20),
@@ -587,6 +587,7 @@ enum Expected {
     CanonicalNan(bool),
     ArithmeticNan(bool),
     AnyFuncRef,
+    AnyNull,
     /// A vector, lane by lane (`w`-bit lanes): a float lane may be a NaN pattern.
     Lanes(u32, Vec<LanePat>),
     /// `(either r1 r2 …)`: any one of them (relaxed SIMD's allowed results).
@@ -608,6 +609,7 @@ impl Expected {
             (Expected::ArithmeticNan(false), Value::F32(b)) => float::is_arithmetic_nan32(*b),
             (Expected::ArithmeticNan(true), Value::F64(b)) => float::is_arithmetic_nan64(*b),
             (Expected::AnyFuncRef, Value::FuncRef(Some(_))) => true,
+            (Expected::AnyNull, v) => v.is_null(),
             (Expected::Either(es), g) => es.iter().any(|e| e.accepts(g)),
             (Expected::Lanes(w, pats), Value::V128(v)) => pats.iter().enumerate().all(|(i, p)| {
                 let x = crate::simd::lane(v, *w, i);
@@ -633,6 +635,7 @@ impl Expected {
                 format!("{}:nan:arithmetic", if *d { "f64" } else { "f32" })
             }
             Expected::AnyFuncRef => "ref.func".into(),
+            Expected::AnyNull => "ref.null".into(),
             Expected::Lanes(w, pats) => {
                 let l: Vec<String> = pats
                     .iter()
@@ -684,10 +687,14 @@ fn expected(s: &Sexp) -> Result<Expected, String> {
                 t => Value::F32(float::parse(t, float::F32).map_err(|e| format!("{e:?}"))? as u32),
             }
         }
-        "ref.null" => match arg.and_then(|a| a.atom()) {
-            Some("func" | "funcref") => Value::FuncRef(None),
-            Some("extern" | "externref") => Value::ExternRef(None),
-            _ => return Err("expected a heap type".into()),
+        // `(ref.null)` alone, as a result: any null reference.
+        "ref.null" if arg.is_none() => return Ok(Expected::AnyNull),
+        "ref.null" => match arg
+            .and_then(|a| a.atom())
+            .and_then(|a| HeapType::from_name(a.strip_suffix("ref").unwrap_or(a)))
+        {
+            Some(h) => Value::null(h),
+            None => return Err("expected a heap type".into()),
         },
         "ref.extern" => Value::ExternRef(Some(parse_int(text()?, 32)? as u32)),
         "ref.func" if arg.is_none() => return Ok(Expected::AnyFuncRef),

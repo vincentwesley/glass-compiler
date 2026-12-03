@@ -8,7 +8,7 @@ use crate::opcodes::{mem_op, num_op, TRUNC_SAT};
 #[allow(unused_imports)]
 use crate::prelude::*;
 use crate::simd::{simd_op, Kind as SimdKind};
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValidationError {
@@ -59,7 +59,68 @@ fn declared_refs(m: &Module) -> BTreeSet<u32> {
     out
 }
 
+/// The module's types: which are equivalent, and subtyping between value types.
+struct Types {
+    /// Each type's canonical index: the first type equivalent to it.
+    canon: Vec<u32>,
+}
+
+impl Types {
+    fn new(types: &[FuncType]) -> Result<Types> {
+        let mut canon: Vec<u32> = Vec::new();
+        let mut keys: BTreeMap<String, u32> = BTreeMap::new();
+        for (i, ft) in types.iter().enumerate() {
+            // A type may refer to itself and to earlier types only.
+            for &t in ft.params.iter().chain(&ft.results) {
+                if type_index(t).is_some_and(|k| k as usize > i) {
+                    return err("unknown type");
+                }
+            }
+            let key = type_key(ft, i as u32, &|k| canon[k as usize]);
+            let id = *keys.entry(key).or_insert(i as u32);
+            canon.push(id);
+        }
+        Ok(Types { canon })
+    }
+
+    /// Checks a value type names only types that exist.
+    fn check(&self, t: ValType) -> Result<()> {
+        if type_index(t).is_some_and(|k| k as usize >= self.canon.len()) {
+            return err("unknown type");
+        }
+        Ok(())
+    }
+
+    fn check_all(&self, ts: &[ValType]) -> Result<()> {
+        ts.iter().try_for_each(|&t| self.check(t))
+    }
+
+    fn same(&self, x: u32, y: u32) -> bool {
+        self.canon.get(x as usize) == self.canon.get(y as usize)
+    }
+
+    fn sub(&self, a: ValType, b: ValType) -> bool {
+        val_sub(a, b, &|x, y| self.same(x, y))
+    }
+
+    fn subs(&self, a: &[ValType], b: &[ValType]) -> bool {
+        a.len() == b.len() && a.iter().zip(b).all(|(&x, &y)| self.sub(x, y))
+    }
+}
+
+/// The defined type a value type refers to, if any.
+fn type_index(t: ValType) -> Option<u32> {
+    match t {
+        ValType::Ref(RefType {
+            heap: HeapType::Type(k),
+            ..
+        }) => Some(k),
+        _ => None,
+    }
+}
+
 pub fn validate(m: &Module) -> Result<()> {
+    let tys = Types::new(&m.types)?;
     // Function, table, memory and global types in index order.
     let mut funcs: Vec<u32> = Vec::new();
     let mut tables: Vec<TableType> = Vec::new();
@@ -73,9 +134,15 @@ pub fn validate(m: &Module) -> Result<()> {
                 }
                 funcs.push(t);
             }
-            ImportDesc::Table(t) => tables.push(t),
+            ImportDesc::Table(t) => {
+                tys.check(t.elem)?;
+                tables.push(t)
+            }
             ImportDesc::Memory(l) => memories.push(l),
-            ImportDesc::Global(g) => globals.push(g),
+            ImportDesc::Global(g) => {
+                tys.check(g.ty)?;
+                globals.push(g)
+            }
         }
     }
     for f in &m.funcs {
@@ -87,6 +154,7 @@ pub fn validate(m: &Module) -> Result<()> {
     tables.extend(m.tables.iter().copied());
     memories.extend(m.memories.iter().copied());
     for t in &tables {
+        tys.check(t.elem)?;
         if !t.limits.is64
             && (t.limits.min > MAX_TABLE32 || t.limits.max.is_some_and(|x| x > MAX_TABLE32))
         {
@@ -116,8 +184,20 @@ pub fn validate(m: &Module) -> Result<()> {
 
     // Globals: initialisers may read the globals before them (imported or not).
     for g in &m.globals {
-        const_expr(&g.init, g.ty.ty, &globals, funcs.len())?;
+        tys.check(g.ty.ty)?;
+        const_expr(&g.init, g.ty.ty, &globals, &funcs, &tys)?;
         globals.push(g.ty);
+    }
+    // A defined table's initial value: a constant expression, needed when its
+    // references can't be null.
+    // The table section comes before the globals: only imported ones are visible.
+    let imported_globals = globals.len() - m.globals.len();
+    for (i, t) in m.tables.iter().enumerate() {
+        match m.table_inits.get(i).and_then(|x| x.as_ref()) {
+            Some(init) => const_expr(init, t.elem, &globals[..imported_globals], &funcs, &tys)?,
+            None if !t.elem.defaultable() => return err("type mismatch"),
+            None => {}
+        }
     }
 
     let refs = declared_refs(m);
@@ -128,6 +208,7 @@ pub fn validate(m: &Module) -> Result<()> {
         memories: &memories,
         globals: &globals,
         refs: &refs,
+        tys: &tys,
     };
     for e in &m.elems {
         match &e.mode {
@@ -135,15 +216,16 @@ pub fn validate(m: &Module) -> Result<()> {
                 let Some(t) = tables.get(*index as usize) else {
                     return err("unknown table");
                 };
-                const_expr(offset, t.limits.index_type(), &globals, funcs.len())?;
-                if t.elem != e.ty {
+                const_expr(offset, t.limits.index_type(), &globals, &funcs, &tys)?;
+                if !tys.sub(e.ty, t.elem) {
                     return err("type mismatch");
                 }
             }
             SegMode::Passive | SegMode::Declarative => {}
         }
+        tys.check(e.ty)?;
         for x in &e.init {
-            const_expr(x, e.ty, &globals, funcs.len())?;
+            const_expr(x, e.ty, &globals, &funcs, &tys)?;
         }
     }
     for d in &m.datas {
@@ -151,7 +233,7 @@ pub fn validate(m: &Module) -> Result<()> {
             let Some(mem) = memories.get(*index as usize) else {
                 return err("unknown memory");
             };
-            const_expr(offset, mem.index_type(), &globals, funcs.len())?;
+            const_expr(offset, mem.index_type(), &globals, &funcs, &tys)?;
         }
     }
     let imported_funcs = funcs.len() - m.funcs.len();
@@ -193,7 +275,13 @@ pub fn validate(m: &Module) -> Result<()> {
 /// A constant expression (WebAssembly 3.0's extended form): constants, `global.get` of an
 /// immutable global, `ref.null`, `ref.func`, and `i32`/`i64` `add`, `sub` and `mul`, leaving
 /// exactly one value of type `ty`.
-fn const_expr(expr: &[Instr], ty: ValType, globals: &[GlobalType], nfuncs: usize) -> Result<()> {
+fn const_expr(
+    expr: &[Instr],
+    ty: ValType,
+    globals: &[GlobalType],
+    funcs: &[u32],
+    tys: &Types,
+) -> Result<()> {
     use ValType::*;
     let mut stack: Vec<ValType> = Vec::new();
     for ins in expr {
@@ -203,13 +291,14 @@ fn const_expr(expr: &[Instr], ty: ValType, globals: &[GlobalType], nfuncs: usize
             Instr::F32Const(_) => F32,
             Instr::F64Const(_) => F64,
             Instr::V128Const(_) => V128,
-            Instr::RefNull(t) => *t,
-            Instr::RefFunc(f) => {
-                if *f as usize >= nfuncs {
-                    return err("unknown function");
-                }
-                FuncRef
+            Instr::RefNull(t) => {
+                tys.check(*t)?;
+                *t
             }
+            Instr::RefFunc(f) => match funcs.get(*f as usize) {
+                Some(&t) => ValType::non_null(HeapType::Type(t)),
+                None => return err("unknown function"),
+            },
             Instr::GlobalGet(x) => match globals.get(*x as usize) {
                 Some(g) if g.mutable => return err("constant expression required"),
                 Some(g) => g.ty,
@@ -229,10 +318,10 @@ fn const_expr(expr: &[Instr], ty: ValType, globals: &[GlobalType], nfuncs: usize
         };
         stack.push(t);
     }
-    if stack != [ty] {
-        return err("type mismatch");
+    match stack.as_slice() {
+        [t] if tys.sub(*t, ty) => Ok(()),
+        _ => err("type mismatch"),
     }
-    Ok(())
 }
 
 /// The arithmetic constant expressions may use: i32.add, sub, mul and i64.add, sub, mul.
@@ -245,6 +334,7 @@ struct ModuleCtx<'a> {
     memories: &'a [Limits],
     globals: &'a [GlobalType],
     refs: &'a BTreeSet<u32>,
+    tys: &'a Types,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -261,6 +351,9 @@ struct Ctrl {
     results: Vec<ValType>,
     height: usize,
     unreachable: bool,
+    /// How many local initialisations were logged when the block opened: those
+    /// after it are undone when it ends.
+    init_mark: usize,
 }
 
 struct FuncCheck<'a> {
@@ -268,6 +361,11 @@ struct FuncCheck<'a> {
     ctrls: Vec<Ctrl>,
     locals: Vec<ValType>,
     results: &'a [ValType],
+    tys: &'a Types,
+    /// Whether each local is set (non-nullable references start unset).
+    inits: Vec<bool>,
+    /// Locals set since a block opened, in order.
+    init_log: Vec<usize>,
 }
 
 impl FuncCheck<'_> {
@@ -294,8 +392,17 @@ impl FuncCheck<'_> {
 
     fn pop_expect(&mut self, want: ValType) -> Result<()> {
         match self.pop()? {
-            Some(t) if t != want => err("type mismatch"),
+            Some(t) if !self.tys.sub(t, want) => err("type mismatch"),
             _ => Ok(()),
+        }
+    }
+
+    /// Pops a reference of any type (`None`: unknown, in unreachable code).
+    fn pop_ref(&mut self) -> Result<Option<RefType>> {
+        match self.pop()? {
+            Some(ValType::Ref(r)) => Ok(Some(r)),
+            Some(_) => err("type mismatch"),
+            None => Ok(None),
         }
     }
 
@@ -335,6 +442,7 @@ impl FuncCheck<'_> {
             results,
             height,
             unreachable: false,
+            init_mark: self.init_log.len(),
         });
         self.push_all(&p);
     }
@@ -346,19 +454,31 @@ impl FuncCheck<'_> {
         if self.ops.len() != self.ctrls.last().unwrap().height {
             return err("type mismatch");
         }
-        Ok(self.ctrls.pop().unwrap())
+        let frame = self.ctrls.pop().unwrap();
+        // Locals set inside the block are unset again after it.
+        for x in self.init_log.drain(frame.init_mark..) {
+            self.inits[x] = false;
+        }
+        Ok(frame)
     }
 }
 
 fn validate_func(mc: &ModuleCtx, f: &Func) -> Result<()> {
     let ft = &mc.m.types[f.type_idx as usize];
+    mc.tys.check_all(&f.locals)?;
     let mut locals = ft.params.clone();
     locals.extend_from_slice(&f.locals);
+    let inits = (0..locals.len())
+        .map(|i| i < ft.params.len() || locals[i].defaultable())
+        .collect();
     let mut c = FuncCheck {
         ops: Vec::new(),
         ctrls: Vec::new(),
         locals,
         results: &ft.results,
+        tys: mc.tys,
+        inits,
+        init_log: Vec::new(),
     };
     // The function body is the outermost block.
     c.ctrls.push(Ctrl {
@@ -367,6 +487,7 @@ fn validate_func(mc: &ModuleCtx, f: &Func) -> Result<()> {
         results: ft.results.clone(),
         height: 0,
         unreachable: false,
+        init_mark: 0,
     });
 
     for (pc, ins) in f.body.iter().enumerate() {
@@ -389,10 +510,10 @@ fn validate_func(mc: &ModuleCtx, f: &Func) -> Result<()> {
 }
 
 fn block_sig(mc: &ModuleCtx, ty: &BlockType) -> Result<(Vec<ValType>, Vec<ValType>)> {
-    if let BlockType::Type(i) = ty {
-        if *i as usize >= mc.m.types.len() {
-            return err("unknown type");
-        }
+    match ty {
+        BlockType::Type(i) if *i as usize >= mc.m.types.len() => return err("unknown type"),
+        BlockType::Value(t) => mc.tys.check(*t)?,
+        _ => {}
     }
     Ok(ty.sig(&mc.m.types))
 }
@@ -480,7 +601,7 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
         }
         End => {
             let frame = c.end_frame()?;
-            if frame.kind == Kind::If && frame.params != frame.results {
+            if frame.kind == Kind::If && !c.tys.subs(&frame.params, &frame.results) {
                 // An `if` without `else` passes its parameters through as its results.
                 return err("type mismatch");
             }
@@ -532,7 +653,7 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             };
             let ft = &mc.m.types[t as usize];
             // The callee's results become this function's.
-            if ft.results != c.results {
+            if !c.tys.subs(&ft.results, c.results) {
                 return err("type mismatch");
             }
             c.pop_all(&ft.params)?;
@@ -540,22 +661,66 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
         }
         ReturnCallIndirect(t, x) => {
             let tt = table(mc, *x)?;
-            if tt.elem != ValType::FuncRef {
+            if !c.tys.sub(tt.elem, ValType::FUNCREF) {
                 return err("type mismatch");
             }
             let Some(ft) = mc.m.types.get(*t as usize) else {
                 return err("unknown type");
             };
-            if ft.results != c.results {
+            if !c.tys.subs(&ft.results, c.results) {
                 return err("type mismatch");
             }
             c.pop_expect(tt.limits.index_type())?;
             c.pop_all(&ft.params)?;
             c.set_unreachable();
         }
+        CallRef(t) | ReturnCallRef(t) => {
+            let Some(ft) = mc.m.types.get(*t as usize) else {
+                return err("unknown type");
+            };
+            c.pop_expect(ValType::null_ref(HeapType::Type(*t)))?;
+            c.pop_all(&ft.params)?;
+            if matches!(ins, CallRef(_)) {
+                c.push_all(&ft.results);
+            } else {
+                if !c.tys.subs(&ft.results, c.results) {
+                    return err("type mismatch");
+                }
+                c.set_unreachable();
+            }
+        }
+        RefAsNonNull => match c.pop_ref()? {
+            Some(r) => c.push(Some(ValType::non_null(r.heap))),
+            None => c.push(None),
+        },
+        BrOnNull(l) => {
+            let r = c.pop_ref()?;
+            let t = c.label_types(*l)?;
+            c.pop_all(&t)?;
+            c.push_all(&t);
+            c.push(r.map(|r| ValType::non_null(r.heap)));
+        }
+        BrOnNonNull(l) => {
+            let r = c.pop_ref()?;
+            let mut t = c.label_types(*l)?;
+            // The label takes the reference, non-null, as its last value.
+            let Some(last) = t.pop() else {
+                return err("type mismatch");
+            };
+            if !last.is_ref() {
+                return err("type mismatch");
+            }
+            if let Some(r) = r {
+                if !c.tys.sub(ValType::non_null(r.heap), last) {
+                    return err("type mismatch");
+                }
+            }
+            c.pop_all(&t)?;
+            c.push_all(&t);
+        }
         CallIndirect(t, x) => {
             let tt = table(mc, *x)?;
-            if tt.elem != ValType::FuncRef {
+            if !c.tys.sub(tt.elem, ValType::FUNCREF) {
                 return err("type mismatch");
             }
             let Some(ft) = mc.m.types.get(*t as usize) else {
@@ -586,6 +751,7 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             let [t] = ts.as_slice() else {
                 return err("invalid result arity");
             };
+            c.tys.check(*t)?;
             c.pop_expect(I32)?;
             c.pop_expect(*t)?;
             c.pop_expect(*t)?;
@@ -595,12 +761,23 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             let Some(&t) = c.locals.get(*x as usize) else {
                 return err("unknown local");
             };
+            let x = *x as usize;
             match ins {
-                LocalGet(_) => c.push(Some(t)),
-                LocalSet(_) => c.pop_expect(t)?,
+                LocalGet(_) => {
+                    if !c.inits[x] {
+                        return err("uninitialized local");
+                    }
+                    c.push(Some(t))
+                }
                 _ => {
                     c.pop_expect(t)?;
-                    c.push(Some(t));
+                    if !c.inits[x] {
+                        c.inits[x] = true;
+                        c.init_log.push(x);
+                    }
+                    if matches!(ins, LocalTee(_)) {
+                        c.push(Some(t));
+                    }
                 }
             }
         }
@@ -656,7 +833,10 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             c.pop_expect(from)?;
             c.push(Some(to));
         }
-        RefNull(t) => c.push(Some(*t)),
+        RefNull(t) => {
+            mc.tys.check(*t)?;
+            c.push(Some(*t))
+        }
         RefIsNull => {
             if c.pop()?.is_some_and(|t| !t.is_ref()) {
                 return err("type mismatch");
@@ -670,7 +850,9 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             if !mc.refs.contains(f) {
                 return err("undeclared function reference");
             }
-            c.push(Some(ValType::FuncRef));
+            c.push(Some(ValType::non_null(HeapType::Type(
+                mc.funcs[*f as usize],
+            ))));
         }
         TableGet(x) => {
             let t = table(mc, *x)?;
@@ -702,7 +884,7 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
         }
         TableCopy(d, s) => {
             let (td, ts) = (table(mc, *d)?, table(mc, *s)?);
-            if td.elem != ts.elem {
+            if !c.tys.sub(ts.elem, td.elem) {
                 return err("type mismatch");
             }
             let (ad, as_) = (td.limits.index_type(), ts.limits.index_type());
@@ -710,7 +892,7 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
         }
         TableInit(x, e) => {
             let t = table(mc, *x)?;
-            if elem(mc, *e)? != t.elem {
+            if !c.tys.sub(elem(mc, *e)?, t.elem) {
                 return err("type mismatch");
             }
             c.pop_all(&[t.limits.index_type(), I32, I32])?;
