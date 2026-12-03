@@ -36,7 +36,7 @@
 
 ## Current state
 
-- **M1 to M12 are done.**
+- **M1 to M13 are done.**
   - Glass Compiler (`/glass-compiler/`) compiles Pane to bytecode and WebAssembly.
   - Glass Wasm (`/wasm/`) is graded by the WebAssembly 3.0 testsuite
     (DECISIONS S36) and debugs
@@ -52,12 +52,14 @@
     message; 32 / 32 known-answer sessions. The hub is at `/series/`.
   - Glass Wasm's command-line build has an x86-64 JIT (S32): the spec
     testsuite passes with every function compiled; `glass-wasm bench`.
-- Glass Wasm is all of WebAssembly 2.0 (S34), and WebAssembly 3.0 part 1
-  (S36): tail calls, extended const, multiple memories, 64-bit memories and
-  tables, relaxed SIMD. It is graded by the whole `wg-3.0` testsuite:
-  63,685 / 65,199 in 258 files, interpreted and with the JIT. **Next: M13**,
-  3.0 part 2 (typed function references, then exceptions), then M14 (GC). To
-  find what is left:
+- Glass Wasm is all of WebAssembly 2.0 (S34), and WebAssembly 3.0 parts 1
+  and 2: tail calls, extended const, multiple memories, 64-bit memories and
+  tables, relaxed SIMD (S36); typed function references and exceptions (S37).
+  It is graded by the whole `wg-3.0` testsuite: 64,417 / 65,199 in 258 files,
+  interpreted and with the JIT. **Next: M14**, 3.0 part 3 (GC): recursive
+  type groups first (they also finish `type-rec`, `type-equivalence`,
+  `type-canon` and `exceptions/tag`), then structs, arrays, `i31` and casts.
+  S37 says where they plug in. To find what is left:
   `cargo run --release -p glass-wasm -- spec packages/wasm/spec/test/core -v`.
 - Glass Console's Game Boy is also a Game Boy Color (S35): 108 / 119 on its
   own test battery, cgb-acid2 included; `node packages/console/scripts/grade-gb.mjs`
