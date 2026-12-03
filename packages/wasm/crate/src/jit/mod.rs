@@ -572,7 +572,7 @@ extern "sysv64" fn helper_call_indirect(
     let Some(f) = *slot else {
         return fail(ctx, Trap::new(&alloc::format!("uninitialized element {i}")));
     };
-    if *store.funcs[f as usize].ty() != ty {
+    if !crate::module::TypeCtx::sub_def(store, store.func_type_id(f), module.type_ids[type_idx as usize]) {
         return fail(ctx, Trap::new("indirect call type mismatch"));
     }
     call_through(ctx, f, &ty, slots)

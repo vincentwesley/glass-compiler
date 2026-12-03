@@ -49,6 +49,8 @@ pub enum FuncInst {
     },
     Host {
         ty: FuncType,
+        /// Its canonical type index.
+        type_id: u32,
         name: String,
         f: HostFn,
     },
@@ -245,6 +247,8 @@ pub struct Store {
     pub type_defs: Vec<SubType>,
     /// Exception tags, by their (canonical) type: each is a distinct identity.
     pub tags: Vec<FuncType>,
+    /// Each tag's canonical type index.
+    pub tag_types: Vec<u32>,
     /// Every exception thrown so far (an exnref is an index here).
     pub exns: Vec<ExnInst>,
     /// Structs and arrays (garbage collection). Nothing is freed yet.
@@ -335,9 +339,31 @@ impl TypeCtx for Store {
 }
 
 impl Store {
+    /// The canonical index of a plain function type (final, its own group).
+    pub fn intern_func_type(&mut self, ft: &FuncType) -> u32 {
+        let key = group_key(core::slice::from_ref(ft), &[SubType::func(0)], 0, 1, &|k| k);
+        if let Some(&id) = self.type_keys.get(&key) {
+            return id;
+        }
+        let id = self.type_defs.len() as u32;
+        self.type_keys.insert(key, id);
+        self.type_defs.push(SubType::func(id));
+        id
+    }
+
+    /// A function's canonical type index.
+    pub fn func_type_id(&self, f: u32) -> u32 {
+        match &self.funcs[f as usize] {
+            FuncInst::Wasm { module, code, .. } => module.type_ids[code.type_idx as usize],
+            FuncInst::Host { type_id, .. } => *type_id,
+        }
+    }
+
     pub fn add_host_func(&mut self, name: &str, ty: FuncType, f: HostFn) -> u32 {
+        let type_id = self.intern_func_type(&ty);
         self.funcs.push(FuncInst::Host {
             ty,
+            type_id,
             name: name.to_string(),
             f,
         });
@@ -440,7 +466,7 @@ impl Store {
         for (imp, ext) in m.imports.iter().zip(imports) {
             match (&imp.desc, *ext) {
                 (ImportDesc::Func(t), ExternVal::Func(a)) => {
-                    if *self.funcs[a as usize].ty() != inst.types[*t as usize] {
+                    if !self.sub_def(self.func_type_id(a), gids[*t as usize]) {
                         return bad("function signature");
                     }
                     inst.funcs.push(a);
@@ -474,7 +500,7 @@ impl Store {
                     inst.globals.push(a);
                 }
                 (ImportDesc::Tag(t), ExternVal::Tag(a)) => {
-                    if self.tags[a as usize] != inst.types[*t as usize] {
+                    if self.tag_types[a as usize] != gids[*t as usize] {
                         return bad("tag type");
                     }
                     inst.tags.push(a);
@@ -502,6 +528,7 @@ impl Store {
         }
         for &t in &m.tags {
             self.tags.push(inst.types[t as usize].clone());
+            self.tag_types.push(gids[t as usize]);
             inst.tags.push(self.tags.len() as u32 - 1);
         }
         for l in &m.memories {
@@ -699,12 +726,7 @@ impl Store {
         match v {
             Value::FuncRef(_) => match h {
                 HeapType::Func => true,
-                HeapType::Type(t) => match &self.funcs[p as usize] {
-                    FuncInst::Wasm { module, code, .. } => {
-                        self.sub_def(module.type_ids[code.type_idx as usize], t)
-                    }
-                    FuncInst::Host { .. } => false,
-                },
+                HeapType::Type(t) => self.sub_def(self.func_type_id(p), t),
                 _ => false,
             },
             Value::ExternRef(_) => h == HeapType::Extern,
@@ -1111,7 +1133,7 @@ impl Thread {
         let Some(f) = *slot else {
             return Err(Trap::new(&format!("uninitialized element {i}")));
         };
-        if *store.funcs[f as usize].ty() != module.types[t as usize] {
+        if !store.sub_def(store.func_type_id(f), module.type_ids[t as usize]) {
             return Err(Trap::new("indirect call type mismatch"));
         }
         Ok(f)

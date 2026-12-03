@@ -302,6 +302,14 @@ fn reftype(s: &Sexp, names: &Space) -> Result<ValType> {
 }
 
 /// A heap type: an abstract one's name (`func`, `extern`…) or a type index.
+/// A reference type written out, as a [`RefType`].
+fn ref_of_type(s: &Sexp, names: &Space) -> Result<RefType> {
+    match reftype(s, names)? {
+        ValType::Ref(r) => Ok(r),
+        _ => fail("unexpected token", s),
+    }
+}
+
 fn heaptype(s: &Sexp, names: &Space) -> Result<HeapType> {
     if let Some(h) = s.atom().and_then(HeapType::from_name) {
         return Ok(h);
@@ -1544,8 +1552,12 @@ impl<'c> Body<'c> {
                 self.emit(Instr::End, end_at);
             }
             _ => {
-                // Immediates are the leading non-list items; the rest are folded operands.
-                let n_imm = rest.iter().take_while(|x| x.list().is_none()).count();
+                // Immediates are the leading non-list items (and reference types,
+                // `(ref …)`); the rest are folded operands.
+                let n_imm = rest
+                    .iter()
+                    .take_while(|x| x.list().is_none() || x.is_form("ref"))
+                    .count();
                 // call_indirect's typeuse is made of lists; it is part of the immediates.
                 let typeuse_len =
                     if op == "call_indirect" || op == "return_call_indirect" || op == "select" {
@@ -1667,6 +1679,13 @@ impl<'c> Body<'c> {
             "ref.is_null" => Some(Instr::RefIsNull),
             "ref.as_non_null" => Some(Instr::RefAsNonNull),
             "throw_ref" => Some(Instr::ThrowRef),
+            "ref.eq" => Some(Instr::RefEq),
+            "array.len" => Some(Instr::ArrayLen),
+            "any.convert_extern" => Some(Instr::AnyConvertExtern),
+            "extern.convert_any" => Some(Instr::ExternConvertAny),
+            "ref.i31" => Some(Instr::RefI31),
+            "i31.get_s" => Some(Instr::I31Get(true)),
+            "i31.get_u" => Some(Instr::I31Get(false)),
             _ => None,
         };
         // Memory instructions take an optional memory index (multiple memories).
@@ -1827,6 +1846,83 @@ impl<'c> Body<'c> {
                 };
                 self.emit(ins, at);
                 return Ok(k);
+            }
+            "struct.new" | "struct.new_default" | "array.new" | "array.new_default" | "array.get"
+            | "array.get_s" | "array.get_u" | "array.set" | "array.fill" => {
+                need(1)?;
+                let t = self.ctx.type_names.resolve(&imm[0], "type")?;
+                let ins = match op {
+                    "struct.new" => Instr::StructNew(t),
+                    "struct.new_default" => Instr::StructNewDefault(t),
+                    "array.new" => Instr::ArrayNew(t),
+                    "array.new_default" => Instr::ArrayNewDefault(t),
+                    "array.get" => Instr::ArrayGet(t, None),
+                    "array.get_s" => Instr::ArrayGet(t, Some(true)),
+                    "array.get_u" => Instr::ArrayGet(t, Some(false)),
+                    "array.set" => Instr::ArraySet(t),
+                    _ => Instr::ArrayFill(t),
+                };
+                self.emit(ins, at);
+                return Ok(1);
+            }
+            "struct.get" | "struct.get_s" | "struct.get_u" | "struct.set" => {
+                need(2)?;
+                let t = self.ctx.type_names.resolve(&imm[0], "type")?;
+                let f = match self.ctx.fields.get(t as usize) {
+                    Some(names) => names.resolve(&imm[1], "field")?,
+                    None => Space::default().resolve(&imm[1], "field")?,
+                };
+                let ins = match op {
+                    "struct.get" => Instr::StructGet(t, f, None),
+                    "struct.get_s" => Instr::StructGet(t, f, Some(true)),
+                    "struct.get_u" => Instr::StructGet(t, f, Some(false)),
+                    _ => Instr::StructSet(t, f),
+                };
+                self.emit(ins, at);
+                return Ok(2);
+            }
+            "array.new_fixed" | "array.new_data" | "array.new_elem" | "array.copy"
+            | "array.init_data" | "array.init_elem" => {
+                need(2)?;
+                let t = self.ctx.type_names.resolve(&imm[0], "type")?;
+                let ins = match op {
+                    "array.new_fixed" => Instr::ArrayNewFixed(t, self.locals_like_nat(&imm[1])?),
+                    "array.new_data" => Instr::ArrayNewData(t, self.ctx.datas.resolve(&imm[1], "data segment")?),
+                    "array.init_data" => Instr::ArrayInitData(t, self.ctx.datas.resolve(&imm[1], "data segment")?),
+                    "array.new_elem" => Instr::ArrayNewElem(t, self.ctx.elems.resolve(&imm[1], "elem segment")?),
+                    "array.init_elem" => Instr::ArrayInitElem(t, self.ctx.elems.resolve(&imm[1], "elem segment")?),
+                    _ => Instr::ArrayCopy(t, self.ctx.type_names.resolve(&imm[1], "type")?),
+                };
+                self.emit(ins, at);
+                return Ok(2);
+            }
+            "ref.test" | "ref.cast" => {
+                need(1)?;
+                let r = ref_of_type(&imm[0], &self.ctx.type_names)?;
+                self.emit(
+                    if op == "ref.test" {
+                        Instr::RefTest(r)
+                    } else {
+                        Instr::RefCast(r)
+                    },
+                    at,
+                );
+                return Ok(1);
+            }
+            "br_on_cast" | "br_on_cast_fail" => {
+                need(3)?;
+                let l = self.label(&imm[0])?;
+                let from = ref_of_type(&imm[1], &self.ctx.type_names)?;
+                let to = ref_of_type(&imm[2], &self.ctx.type_names)?;
+                self.emit(
+                    if op == "br_on_cast" {
+                        Instr::BrOnCast(l, from, to)
+                    } else {
+                        Instr::BrOnCastFail(l, from, to)
+                    },
+                    at,
+                );
+                return Ok(3);
             }
             "ref.null" => {
                 need(1)?;
