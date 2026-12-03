@@ -80,15 +80,16 @@
           <li><strong>Step the machine.</strong> Forwards, backwards, play or scrub; every step replays exactly, so you can go back as far as you like.</li>
           <li><strong>Watch memory.</strong> Linear memory byte by byte, following each load and store as it happens.</li>
           <li><strong>Click an instruction.</strong> See the line of your module it came from, and every step on the timeline that runs it.</li>
-          <li><strong>Run the official tests yourself.</strong> One button runs the whole WebAssembly 2.0 testsuite through the same machine, in your browser.</li>
+          <li><strong>Run the official tests yourself.</strong> One button runs the whole WebAssembly 3.0 testsuite through the same machine, in your browser.</li>
         </ul>
       </section>
 
       <section class="hub-section" aria-labelledby="h-grade">
         <h2 id="h-grade"><span class="pixel-label">02</span> How it's graded</h2>
         <p class="hub-sub">
-          By the WebAssembly working group's own testsuite (tag <code>wg-2.0</code>): every module, call and rejection in
-          all 148 core <code>.wast</code> files, SIMD included. Recorded from the command-line run by <code>scripts/record-results.mjs</code>.
+          By the WebAssembly working group's own testsuite (tag <code>wg-3.0</code>): every module, call and rejection in
+          all 258 core <code>.wast</code> files. That includes the files for typed function references, exceptions and
+          garbage collection, which Glass Wasm doesn't do yet; they count as failing until it does. Recorded from the command-line run by <code>scripts/record-results.mjs</code>.
         </p>
         <!-- hub:grade member="wasm" -->
         <p class="small muted">

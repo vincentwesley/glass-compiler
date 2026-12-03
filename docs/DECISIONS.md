@@ -762,3 +762,59 @@ Glass Compiler compiles Pane to a WebAssembly 1.0 module
 
   The DMG's grade is unchanged. **cgb-acid2 is bundled** (MIT, by the same
   author as dmg-acid2) as the page's colour example.
+
+## S36. WebAssembly 3.0, part 1
+
+WebAssembly 3.0 was finished in September 2025. Glass Wasm takes it in three
+parts. **Part 1 (M12)** covers the features that need no new kind of value:
+- tail calls (`return_call`, `return_call_indirect`);
+- extended constant expressions (`i32`/`i64` `add`, `sub` and `mul`, and any
+  earlier global);
+- multiple memories;
+- 64-bit memories and tables;
+- relaxed SIMD;
+- the text format's annotations `(@…)` and quoted identifiers `$"…"`;
+- the testsuite's `(module definition …)`, `(module instance …)` and
+  `(either …)`.
+
+**Part 2** is typed function references and exception handling. **Part 3** is
+garbage collection.
+- **Following 3.0, not 2.0.** Where 3.0 changed an answer, Glass Wasm gives
+  3.0's. Some modules 2.0 rejected are now valid: a second memory, `i32.add`
+  in a global initialiser, the 0x40 memarg flag. Some limits are now caught by
+  the validator instead of the parser: a 32-bit memory's size, and its offset.
+  No switch keeps the old answers. 35 commands of the 2.0 suite expect them.
+- **Graded by the whole 3.0 testsuite.** The submodule moves from tag `wg-2.0`
+  to `wg-3.0`. `glass-wasm spec <dir>` now reads the directory and its
+  subdirectories, and names each file by its path below it
+  (`memory64/load64.wast`). The grade is all of `test/core`: 258 files,
+  including those for parts 2 and 3. Their failures stay in the count until
+  those parts land, with each file's reason in the page's table. A grade
+  limited to what passes would hide how much of 3.0 is missing.
+- **Relaxed SIMD is deterministic.** The standard lets each relaxed
+  instruction pick among a few results. Glass Wasm always picks the same one,
+  the first choice the spec lists:
+  - the plain SIMD instruction where there is one (swizzle, truncation, min,
+    max, q15mulr);
+  - multiply then add, not fused, for madd and nmadd;
+  - a bit select for laneselect;
+  - signed bytes, with 16-bit wrapping, for the dot products.
+
+  The same machine therefore gives the same answer in the browser, on the
+  command line, with the JIT and in Glass OS. The SIMD opcode field widens to
+  16 bits for these (sub-opcodes from 0x100).
+- **Tail calls in the interpreter.** A tail call replaces the caller's frame,
+  so a loop of tail calls runs in constant stack (`return_call.wast` runs
+  1,000,000 deep). The JIT leaves three kinds of function to the interpreter,
+  which runs them as before (S32's mixing):
+  - functions with tail calls;
+  - functions in a module with more than one memory;
+  - functions using a 64-bit memory or table.
+
+  Native tail calls need a frame layout that can be overwritten in place.
+  They are left for later, with JIT registers.
+- **64-bit addresses.** Addresses, offsets and sizes are u64 everywhere in the
+  interpreter, with checked additions, so an offset of 2^64 − 1 traps instead
+  of wrapping. A 64-bit memory may declare up to 2^48 pages. A memory is still
+  one `Vec<u8>`, so growing past what the host can allocate fails (returns −1)
+  as the standard allows.

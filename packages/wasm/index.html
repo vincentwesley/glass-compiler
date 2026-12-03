@@ -134,8 +134,9 @@
         <h2 id="h-spec"><span class="pixel-label">04</span> Graded by the official spec testsuite</h2>
       </header>
       <p class="panel-sub">
-        Every <code>.wast</code> file of the WebAssembly 2.0 core testsuite, SIMD included, as published by the WebAssembly working
-        group. A command is a module to load, a call to check, or a module that must be rejected as malformed, invalid
+        Every <code>.wast</code> file of the WebAssembly 3.0 core testsuite, as published by the WebAssembly working group:
+        SIMD, relaxed SIMD, multiple memories, 64-bit memories, tail calls, and the proposals still to come here (typed
+        function references, exceptions and garbage collection), so the files those need are counted as failing. A command is a module to load, a call to check, or a module that must be rejected as malformed, invalid
         or unlinkable. The recorded column comes from the command-line run; press the button to run the same files with
         the same machine, here in your browser.
       </p>
@@ -146,7 +147,7 @@
       </div>
       <!-- wasm:recorded -->
       <p class="small muted">
-        Tests: <a href="https://github.com/WebAssembly/spec/tree/wg-2.0/test/core">WebAssembly/spec, tag wg-2.0</a>,
+        Tests: <a href="https://github.com/WebAssembly/spec/tree/wg-3.0/test/core">WebAssembly/spec, tag wg-3.0</a>,
         Apache License 2.0 (<a href="licenses/WEBASSEMBLY-TESTSUITE-LICENSE.txt">licence</a>).
       </p>
     </section>

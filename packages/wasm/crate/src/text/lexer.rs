@@ -66,11 +66,91 @@ fn is_idchar(c: u8) -> bool {
     c.is_ascii_alphanumeric() || b"!#$%&'*+-./:<=>?@\\^_`|~".contains(&c)
 }
 
+/// A string literal starting at the `"` at `start`: its bytes and the offset just past it.
+fn lex_string(src: &str, start: usize) -> Result<(Vec<u8>, usize), LexError> {
+    let b = src.as_bytes();
+    let err = |message: &str, offset: usize| {
+        Err(LexError {
+            message: message.to_string(),
+            offset,
+        })
+    };
+    let mut i = start + 1;
+    let mut s = Vec::new();
+    loop {
+        let Some(&c) = b.get(i) else {
+            return err("unclosed string", start);
+        };
+        match c {
+            b'"' => {
+                i += 1;
+                break;
+            }
+            b'\\' => {
+                let Some(&e) = b.get(i + 1) else {
+                    return err("unclosed string", start);
+                };
+                i += 2;
+                match e {
+                    b'n' => s.push(b'\n'),
+                    b't' => s.push(b'\t'),
+                    b'r' => s.push(b'\r'),
+                    b'"' => s.push(b'"'),
+                    b'\'' => s.push(b'\''),
+                    b'\\' => s.push(b'\\'),
+                    b'u' => {
+                        if b.get(i) != Some(&b'{') {
+                            return err("malformed escape", i);
+                        }
+                        let close =
+                            b[i..].iter().position(|&c| c == b'}').map(|p| p + i);
+                        let Some(close) = close else {
+                            return err("malformed escape", i);
+                        };
+                        let hex = &src[i + 1..close];
+                        if hex.is_empty() || !crate::float::check_underscores(hex) {
+                            return err("malformed escape", i);
+                        }
+                        let digits: String =
+                            hex.chars().filter(|&c| c != '_').collect();
+                        let cp = u32::from_str_radix(&digits, 16).ok();
+                        let Some(ch) = cp.and_then(char::from_u32) else {
+                            return err("malformed escape", i);
+                        };
+                        let mut buf = [0u8; 4];
+                        s.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
+                        i = close + 1;
+                    }
+                    h1 if h1.is_ascii_hexdigit() => {
+                        let Some(&h2) = b.get(i).filter(|c| c.is_ascii_hexdigit())
+                        else {
+                            return err("malformed escape", i);
+                        };
+                        let v = (hex_val(h1) << 4) | hex_val(h2);
+                        s.push(v);
+                        i += 1;
+                    }
+                    _ => return err("malformed escape", i - 1),
+                }
+            }
+            c if c < 0x20 || c == 0x7f => return err("control character in string", i),
+            _ => {
+                s.push(c);
+                i += 1;
+            }
+        }
+    }
+    Ok((s, i))
+}
+
 /// Splits source text into S-expressions. Comments (`;; …` and nested `(; … ;)`) are skipped.
 pub fn parse_sexps(src: &str) -> Result<Vec<Sexp>, LexError> {
     let b = src.as_bytes();
     let mut i = 0;
-    let mut stack: Vec<(Vec<Sexp>, usize)> = vec![(Vec::new(), 0)];
+    // Each open list: its items, where it starts, and whether it is (or is inside)
+    // an annotation `(@id …)`, which is read and then dropped.
+    let mut stack: Vec<(Vec<Sexp>, usize, bool)> = vec![(Vec::new(), 0, false)];
+    let annotation = |stack: &[(Vec<Sexp>, usize, bool)]| stack.last().unwrap().2;
     let err = |message: &str, offset: usize| {
         Err(LexError {
             message: message.to_string(),
@@ -107,97 +187,57 @@ pub fn parse_sexps(src: &str) -> Result<Vec<Sexp>, LexError> {
                     }
                 }
             }
+            b'(' if b.get(i + 1) == Some(&b'@') && !annotation(&stack) => {
+                // An annotation: `@` then an id, plain or quoted, not empty.
+                match b.get(i + 2) {
+                    Some(&c) if is_idchar(c) => {}
+                    Some(b'"') => {
+                        let (id, _) = lex_string(src, i + 2)?;
+                        if id.is_empty() || core::str::from_utf8(&id).is_err() {
+                            return err("empty annotation id", i);
+                        }
+                    }
+                    _ => return err("empty annotation id", i),
+                }
+                stack.push((Vec::new(), i, true));
+                i += 1; // `@id` is then read as a token
+            }
             b'(' => {
-                stack.push((Vec::new(), i));
+                let inside = annotation(&stack);
+                stack.push((Vec::new(), i, inside));
                 i += 1;
             }
+            // Inside an annotation, any of these is a token of its own.
+            b',' | b';' | b'[' | b']' | b'{' | b'}' if annotation(&stack) => i += 1,
             b')' => {
                 if stack.len() == 1 {
                     return err("unexpected )", i);
                 }
-                let (items, start) = stack.pop().unwrap();
-                stack
-                    .last_mut()
-                    .unwrap()
-                    .0
-                    .push(Sexp::List(items, start, i));
+                let (items, start, _) = stack.pop().unwrap();
+                // Annotations carry nothing Glass Wasm uses: drop them.
+                if b.get(start + 1) != Some(&b'@') {
+                    stack
+                        .last_mut()
+                        .unwrap()
+                        .0
+                        .push(Sexp::List(items, start, i));
+                }
                 i += 1;
             }
             b'"' => {
                 let start = i;
-                i += 1;
-                let mut s = Vec::new();
-                loop {
-                    let Some(&c) = b.get(i) else {
-                        return err("unclosed string", start);
-                    };
-                    match c {
-                        b'"' => {
-                            i += 1;
-                            break;
-                        }
-                        b'\\' => {
-                            let Some(&e) = b.get(i + 1) else {
-                                return err("unclosed string", start);
-                            };
-                            i += 2;
-                            match e {
-                                b'n' => s.push(b'\n'),
-                                b't' => s.push(b'\t'),
-                                b'r' => s.push(b'\r'),
-                                b'"' => s.push(b'"'),
-                                b'\'' => s.push(b'\''),
-                                b'\\' => s.push(b'\\'),
-                                b'u' => {
-                                    if b.get(i) != Some(&b'{') {
-                                        return err("malformed escape", i);
-                                    }
-                                    let close =
-                                        b[i..].iter().position(|&c| c == b'}').map(|p| p + i);
-                                    let Some(close) = close else {
-                                        return err("malformed escape", i);
-                                    };
-                                    let hex = &src[i + 1..close];
-                                    if hex.is_empty() || !crate::float::check_underscores(hex) {
-                                        return err("malformed escape", i);
-                                    }
-                                    let digits: String =
-                                        hex.chars().filter(|&c| c != '_').collect();
-                                    let cp = u32::from_str_radix(&digits, 16).ok();
-                                    let Some(ch) = cp.and_then(char::from_u32) else {
-                                        return err("malformed escape", i);
-                                    };
-                                    let mut buf = [0u8; 4];
-                                    s.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
-                                    i = close + 1;
-                                }
-                                h1 if h1.is_ascii_hexdigit() => {
-                                    let Some(&h2) = b.get(i).filter(|c| c.is_ascii_hexdigit())
-                                    else {
-                                        return err("malformed escape", i);
-                                    };
-                                    let v = (hex_val(h1) << 4) | hex_val(h2);
-                                    s.push(v);
-                                    i += 1;
-                                }
-                                _ => return err("malformed escape", i - 1),
-                            }
-                        }
-                        c if c < 0x20 || c == 0x7f => return err("control character in string", i),
-                        _ => {
-                            s.push(c);
-                            i += 1;
-                        }
-                    }
-                }
+                let (s, end) = lex_string(src, start)?;
+                i = end;
                 stack
                     .last_mut()
                     .unwrap()
                     .0
                     .push(Sexp::Tok(Tok::Str(s), start));
-                if b.get(i).is_some_and(|c| {
-                    !matches!(c, b' ' | b'\t' | b'\n' | b'\r' | b'(' | b')' | b';')
-                }) {
+                if !annotation(&stack)
+                    && b.get(i).is_some_and(|c| {
+                        !matches!(c, b' ' | b'\t' | b'\n' | b'\r' | b'(' | b')' | b';')
+                    })
+                {
                     return err("unknown operator", i);
                 }
             }
@@ -207,7 +247,15 @@ pub fn parse_sexps(src: &str) -> Result<Vec<Sexp>, LexError> {
                     i += 1;
                 }
                 let text = &src[start..i];
-                let tok = if let Some(id) = text.strip_prefix('$') {
+                let tok = if text == "$" && b.get(i) == Some(&b'"') {
+                    // A quoted identifier, `$"…"`: any non-empty UTF-8 string.
+                    let (id, end) = lex_string(src, i)?;
+                    i = end;
+                    match String::from_utf8(id) {
+                        Ok(id) if !id.is_empty() => Tok::Id(id),
+                        _ => return err("empty identifier", start),
+                    }
+                } else if let Some(id) = text.strip_prefix('$') {
                     if id.is_empty() {
                         return err("empty identifier", start);
                     }
@@ -216,7 +264,7 @@ pub fn parse_sexps(src: &str) -> Result<Vec<Sexp>, LexError> {
                     Tok::Atom(text.to_string())
                 };
                 // A token must be followed by whitespace, a paren, a comment or the end.
-                if let Some(&next) = b.get(i) {
+                if let Some(&next) = b.get(i).filter(|_| !annotation(&stack)) {
                     if !matches!(next, b' ' | b'\t' | b'\n' | b'\r' | b'(' | b')' | b';') {
                         return err("unknown operator", start);
                     }

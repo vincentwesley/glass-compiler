@@ -1106,7 +1106,7 @@ mod tests {
         for o in SIMD_OPS {
             assert_eq!(simd_by_name(o.name).unwrap().code, o.code, "{}", o.name);
         }
-        assert_eq!(SIMD_OPS.len(), 236);
+        assert_eq!(SIMD_OPS.len(), 236 + 20); // SIMD and relaxed SIMD
     }
 
     #[test]
