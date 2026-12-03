@@ -102,8 +102,7 @@ fn lex_string(src: &str, start: usize) -> Result<(Vec<u8>, usize), LexError> {
                         if b.get(i) != Some(&b'{') {
                             return err("malformed escape", i);
                         }
-                        let close =
-                            b[i..].iter().position(|&c| c == b'}').map(|p| p + i);
+                        let close = b[i..].iter().position(|&c| c == b'}').map(|p| p + i);
                         let Some(close) = close else {
                             return err("malformed escape", i);
                         };
@@ -111,8 +110,7 @@ fn lex_string(src: &str, start: usize) -> Result<(Vec<u8>, usize), LexError> {
                         if hex.is_empty() || !crate::float::check_underscores(hex) {
                             return err("malformed escape", i);
                         }
-                        let digits: String =
-                            hex.chars().filter(|&c| c != '_').collect();
+                        let digits: String = hex.chars().filter(|&c| c != '_').collect();
                         let cp = u32::from_str_radix(&digits, 16).ok();
                         let Some(ch) = cp.and_then(char::from_u32) else {
                             return err("malformed escape", i);
@@ -122,8 +120,7 @@ fn lex_string(src: &str, start: usize) -> Result<(Vec<u8>, usize), LexError> {
                         i = close + 1;
                     }
                     h1 if h1.is_ascii_hexdigit() => {
-                        let Some(&h2) = b.get(i).filter(|c| c.is_ascii_hexdigit())
-                        else {
+                        let Some(&h2) = b.get(i).filter(|c| c.is_ascii_hexdigit()) else {
                             return err("malformed escape", i);
                         };
                         let v = (hex_val(h1) << 4) | hex_val(h2);

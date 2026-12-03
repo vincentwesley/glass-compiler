@@ -322,6 +322,20 @@ robustness pass) is in `packages/compiler/docs/`.
   memories, and those using a 64-bit memory or table.
 - Glass OS's disk was rebuilt (its `wasm` program is this VM).
 
+## Verification for M12 (local, 2026-12-03)
+
+- The wg-3.0 testsuite: 63,685 / 65,199 in 258 files, interpreted, and with
+  the JIT in release and debug builds (5,405 functions compiled, 681 left to
+  the interpreter).
+- `cargo test -p glass-wasm` (35) and `-p glass-kernel` (20) pass. fmt and
+  clippy are clean: std, no_std RISC-V and `glass-os-wasm`.
+- `glass-wasm bench`: the answers agree. fib 27x, loop 25x, sieve 32x,
+  mandel 24x, simd 88x.
+- `npm run verify` passes; `check:site` covers 14 pages; `check:results`
+  finds all six members current.
+- e2e: Glass Wasm 25 (all 258 files run in the browser match the recorded
+  counts), hub 32, kernel 16, Small C 18.
+
 ## M11: Game Boy Color
 
 - **Glass Console's Game Boy becomes a Game Boy Color** for cartridges that

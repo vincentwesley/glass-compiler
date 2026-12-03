@@ -158,7 +158,7 @@ test('without JavaScript the recorded results and credits are still there', asyn
   const ctx = await browser.newContext({ javaScriptEnabled: false });
   const page = await ctx.newPage();
   await page.goto('http://localhost:4175/glass-compiler/wasm/');
-  await expect(page.locator('.spec-table tbody tr')).toHaveCount(148);
+  await expect(page.locator('.spec-table tbody tr')).toHaveCount(recorded.files.length);
   await expect(page.getByText("Copyright 2026 Vin's Atelier.")).toBeVisible();
   await ctx.close();
 });
