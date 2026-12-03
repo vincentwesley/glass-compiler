@@ -25,6 +25,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M11 | Glass Console: Game Boy Color | **Done** (2026-12-03) |
 | M12 | Glass Wasm: WebAssembly 3.0, part 1 | **Done** (2026-12-03) |
 | M13 | Glass Wasm: WebAssembly 3.0, part 2 | **Done** (2026-12-03) |
+| M14 | Glass Wasm: WebAssembly 3.0, part 3 (GC) | **Done** (2026-12-03) |
 
 ## M1: what changed
 
@@ -289,6 +290,46 @@ robustness pass) is in `packages/compiler/docs/`.
 - One `runtime::exec_store_op` serves both the interpreter and the JIT's
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
+
+## M14: WebAssembly 3.0, part 3 (garbage collection)
+
+- **Types** (DECISIONS S38): `Module.defs` runs parallel to `Module.types`
+  and holds each type's structure (`CompType`: func, struct, array), its
+  declared supertype, whether it is final, and its recursion group. The
+  binary (`rec`, `sub`, `sub final`, `struct`, `array`, packed `i8`/`i16`)
+  and text formats (`(rec …)`, `(sub final? $t …)`, `(field $f …)`) both
+  fill it.
+- **Equivalence and subtyping:** a recursion group's key is its structure,
+  with references inside the group written as positions in it. The store
+  gives each new group consecutive canonical ids (`Store.type_defs`). The
+  validator (`Types`) and the store both implement `TypeCtx`, which is what
+  `heap_sub` needs: a defined type's kind, and the supertype chain. Function
+  types are compared by canonical id, not by signature, in imports,
+  `call_indirect` (interpreter and JIT) and casts.
+- **Values:** `Value::AnyRef(Option<u32>)`, whose 32 bits say an `i31`, a host
+  reference converted from `externref`, or an object's address in
+  `Store.heap`. An `externref` made from an `anyref` holds an index into
+  `Store.boxes`.
+- **Instructions:** all of them (struct, array, `ref.test`, `ref.cast`,
+  `br_on_cast(_fail)`, conversions, `ref.i31`, `i31.get_*`, `ref.eq`), run
+  by `Store::gc_op`, which constant expressions share.
+- **The JIT** leaves to the interpreter any function using GC instructions,
+  and every function of a module whose types, globals or tables mention the
+  `any` hierarchy (a value crossing into compiled code would lose its
+  hierarchy).
+- **No collector yet:** objects live as long as the store.
+- **Grade: 65,199 / 65,199**, all 258 files, interpreted and with the JIT.
+
+## Verification for M14 (local, 2026-12-03)
+
+- The wg-3.0 testsuite: 65,199 / 65,199, interpreted and with the JIT
+  (5,635 functions compiled, 986 left to the interpreter).
+- `cargo test -p glass-wasm` (37) and `-p glass-kernel` pass; fmt and clippy
+  are clean (std, no_std RISC-V, `glass-os-wasm`).
+- `glass-wasm bench`: the answers agree. fib 27x, loop 29x, sieve 28x,
+  mandel 18x, simd 86x.
+- `npm run verify`, `check:site`, `check:results` and the e2e suites pass.
+- Glass OS's disk was rebuilt.
 
 ## M13: WebAssembly 3.0, part 2
 
