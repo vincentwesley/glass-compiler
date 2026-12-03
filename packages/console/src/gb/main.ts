@@ -16,7 +16,7 @@ import { mountThemeToggle } from '@glass/ui/theme';
 import { mountTour } from '@glass/ui/tour';
 import wasmUrl from '../../generated/glass_console.wasm?url';
 import { decodeGb, hex } from './disasm';
-import { GameBoy, type GbState } from './machine';
+import { GameBoy, cssColour, rgb555, type GbState } from './machine';
 
 const W = 160;
 const H = 144;
@@ -46,6 +46,14 @@ const CARTS: Cart[] = [
     title: 'dmg-acid2',
     credit: 'by Matt Currie (2020), MIT licence',
     blurb: 'A test picture built from every trick the picture processor has: window, sprite priorities, flips, 8×16 sprites, palettes. Click its pixels to see which layer drew each one.',
+    controls: 'No controls: it draws one picture.',
+  },
+  {
+    id: 'cgb-acid2',
+    file: '../gb/cgb-acid2.gbc',
+    title: 'cgb-acid2 (Game Boy Color)',
+    credit: 'by Matt Currie (2020), MIT licence',
+    blurb: 'The Game Boy Color version: eight colour palettes, a second VRAM bank, flipped background tiles and the colour machine’s own priority rules. Click a pixel to see its palette and colour.',
     controls: 'No controls: it draws one picture.',
   },
 ];
@@ -100,13 +108,25 @@ async function start() {
     draw();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   function draw() {
-    const s = gb.screen();
-    for (let i = 0; i < W * H; i++) {
-      const c = shades[s[i]!]!;
-      img.data[i * 4] = c[0]!;
-      img.data[i * 4 + 1] = c[1]!;
-      img.data[i * 4 + 2] = c[2]!;
-      img.data[i * 4 + 3] = 255;
+    if (state?.cgb) {
+      // The Game Boy Color: its own 15-bit colours.
+      const rgb = gb.rgb();
+      for (let i = 0; i < W * H; i++) {
+        const [r, g, b] = rgb555(rgb[i]!);
+        img.data[i * 4] = r;
+        img.data[i * 4 + 1] = g;
+        img.data[i * 4 + 2] = b;
+        img.data[i * 4 + 3] = 255;
+      }
+    } else {
+      const s = gb.screen();
+      for (let i = 0; i < W * H; i++) {
+        const c = shades[s[i]!]!;
+        img.data[i * 4] = c[0]!;
+        img.data[i * 4 + 1] = c[1]!;
+        img.data[i * 4 + 2] = c[2]!;
+        img.data[i * 4 + 3] = 255;
+      }
     }
     ctx.putImageData(img, 0, 0);
     if (picked) {
@@ -124,14 +144,17 @@ async function start() {
     }
     const { x, y } = picked;
     const p = gb.pixel(x, y);
-    const parts: (string | Node)[] = [`Pixel (${x}, ${y}) is shade ${p.shade}. `];
+    const cgb = !!state?.cgb;
+    const parts: (string | Node)[] = [cgb ? `Pixel (${x}, ${y}) is ${cssColour(p.rgb)}. ` : `Pixel (${x}, ${y}) is shade ${p.shade}. `];
     if (p.layer <= 2) {
       parts.push(`It comes from the ${LAYERS[p.layer]}: `);
       if (p.layer === 2) parts.push(`sprite ${p.sprite} (OAM ${hex(0xfe00 + p.sprite! * 4, 4)}), `);
-      parts.push(`tile ${hex(p.tile!)} whose data is at `, h('code', null, hex(p.tileAddr!, 4)), `, row ${p.row}, column ${p.col}: colour ${p.color}, which the ${p.layer === 2 ? 'sprite' : 'background'} palette turns into shade ${p.shade}.`);
+      const kind = p.layer === 2 ? 'sprite' : 'background';
+      parts.push(`tile ${hex(p.tile!)} whose data is at `, h('code', null, hex(p.tileAddr!, 4)), cgb ? ` in VRAM bank ${p.bank}` : '', `, row ${p.row}, column ${p.col}: colour ${p.color}, `);
+      parts.push(cgb ? `which ${kind} palette ${p.palette} turns into ${cssColour(p.rgb)}.` : `which the ${kind} palette turns into shade ${p.shade}.`);
     } else parts.push(`It comes from ${LAYERS[p.layer]}.`);
     explainEl.replaceChildren(...parts);
-    renderTiles(p.layer <= 2 ? p.tileAddr! : -1);
+    renderTiles(p.layer <= 2 ? p.tileAddr! : -1, p.bank ?? 0);
   }
   const pickAt = (x: number, y: number) => {
     picked = { x, y };
@@ -157,16 +180,24 @@ async function start() {
   tiles.width = 128;
   tiles.height = 192;
   const tctx = tiles.getContext('2d')!;
-  const timg = tctx.createImageData(128, 192);
-  function renderTiles(mark = -1) {
+  let timg = tctx.createImageData(128, 192);
+  function renderTiles(mark = -1, markBank = 0) {
     const v = gb.vram();
-    // 384 tiles at 8000–97FF, 16 to a row, in the background palette's raw colours.
-    for (let t = 0; t < 384; t++) {
+    // 384 tiles at 8000–97FF, 16 to a row, in the background palette's raw colours;
+    // on the Game Boy Color, bank 1's 384 below bank 0's.
+    const banks = state?.cgb ? 2 : 1;
+    if (tiles.height !== 192 * banks) {
+      tiles.height = 192 * banks;
+      timg = tctx.createImageData(128, 192 * banks);
+    }
+    for (let t = 0; t < 384 * banks; t++) {
       const tx = (t % 16) * 8;
       const ty = Math.floor(t / 16) * 8;
       for (let row = 0; row < 8; row++) {
-        const lo = v[t * 16 + row * 2]!;
-        const hi = v[t * 16 + row * 2 + 1]!;
+        // Bank 1 starts 8 KiB in.
+        const at = t < 384 ? t * 16 : 0x2000 + (t - 384) * 16;
+        const lo = v[at + row * 2]!;
+        const hi = v[at + row * 2 + 1]!;
         for (let col = 0; col < 8; col++) {
           const c = ((lo >> (7 - col)) & 1) | (((hi >> (7 - col)) & 1) << 1);
           const sh = shades[c]!;
@@ -180,12 +211,14 @@ async function start() {
     }
     tctx.putImageData(timg, 0, 0);
     if (mark >= 0x8000) {
-      const t = Math.floor((mark - 0x8000) / 16);
+      const t = Math.floor((mark - 0x8000) / 16) + (markBank ? 384 : 0);
       tctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--peach').trim() || '#e9a07f';
       tctx.lineWidth = 1;
       tctx.strokeRect((t % 16) * 8 + 0.5, Math.floor(t / 16) * 8 + 0.5, 7, 7);
-      byId('tile-note').textContent = `Outlined: tile at ${hex(mark - ((mark - 0x8000) % 16), 4)}, the one the picked pixel came from.`;
-    } else byId('tile-note').textContent = 'All 384 tiles in video RAM (8000–97FF), drawn with colours 0–3.';
+      byId('tile-note').textContent = `Outlined: tile at ${hex(mark - ((mark - 0x8000) % 16), 4)}${banks > 1 ? ` in bank ${markBank}` : ''}, the one the picked pixel came from.`;
+    } else
+      byId('tile-note').textContent =
+        banks > 1 ? 'All 768 tiles in video RAM (8000–97FF), bank 0 above bank 1, drawn with colours 0–3.' : 'All 384 tiles in video RAM (8000–97FF), drawn with colours 0–3.';
   }
   const oamEl = byId('oam');
   function renderOam() {
@@ -205,7 +238,11 @@ async function start() {
           h('td', null, String(x - 8)),
           h('td', null, String(y - 16)),
           h('td', null, hex(o[s * 4 + 2]!)),
-          h('td', null, [attr & 0x80 ? 'behind' : '', attr & 0x40 ? 'Y-flip' : '', attr & 0x20 ? 'X-flip' : '', attr & 0x10 ? 'OBP1' : 'OBP0'].filter(Boolean).join(' ')),
+          h(
+            'td',
+            null,
+            [attr & 0x80 ? 'behind' : '', attr & 0x40 ? 'Y-flip' : '', attr & 0x20 ? 'X-flip' : '', state?.cgb ? `palette ${attr & 7}${attr & 8 ? ' bank 1' : ''}` : attr & 0x10 ? 'OBP1' : 'OBP0'].filter(Boolean).join(' '),
+          ),
         ),
       );
     }
@@ -251,9 +288,23 @@ async function start() {
       h('p', { class: 'small' }, `LCD ${bit(7, 'on', 'off')} · mode ${s.mode} (${['H-blank', 'V-blank', 'OAM scan', 'drawing'][s.mode]}) · LY ${s.ly} · LYC ${s.lyc}`),
       h('p', { class: 'small' }, `Background ${bit(0, 'on', 'off')} at map ${bit(3, '9C00', '9800')}, tiles ${bit(4, '8000', '8800')}; window ${bit(5, `on at map ${bit(6, '9C00', '9800')}`, 'off')}; sprites ${bit(1, `on, ${bit(2, '8×16', '8×8')}`, 'off')}.`),
       h('p', { class: 'small' }, `Scroll (${s.scx}, ${s.scy}) · window at (${s.wx - 7}, ${s.wy})`),
-      h('p', { class: 'pals' }, pal(s.bgp, 'BGP'), pal(s.obp0, 'OBP0'), pal(s.obp1, 'OBP1')),
+      s.cgb ? cgbPalettes(s) : h('p', { class: 'pals' }, pal(s.bgp, 'BGP'), pal(s.obp0, 'OBP0'), pal(s.obp1, 'OBP1')),
     );
     byId('frame-meta').textContent = `frame ${s.frame} · ${s.steps.toLocaleString('en-GB')} instructions`;
+  }
+
+  /** The Game Boy Color's 16 palettes, drawn on a canvas: background 0–7 on the left, sprites on the right. */
+  function cgbPalettes(s: GbState): HTMLElement {
+    const c = h('canvas', { class: 'cgb-pals', width: '9', height: '8', role: 'img', 'aria-label': 'The eight background palettes (left) and eight sprite palettes (right), four colours each' }) as HTMLCanvasElement;
+    const pctx = c.getContext('2d')!;
+    for (let p = 0; p < 8; p++)
+      for (let i = 0; i < 4; i++) {
+        pctx.fillStyle = cssColour(s.bgPal[p * 4 + i]!);
+        pctx.fillRect(i, p, 1, 1);
+        pctx.fillStyle = cssColour(s.obPal[p * 4 + i]!);
+        pctx.fillRect(5 + i, p, 1, 1);
+      }
+    return h('figure', { class: 'cgb-pals-fig' }, c, h('figcaption', { class: 'small muted' }, `Palettes: background 0–7 (left), sprites 0–7 (right).${s.doubleSpeed ? ' Double speed.' : ''} VRAM bank ${s.vbk}.`));
   }
 
   const codeEl = byId('code');
@@ -510,11 +561,11 @@ async function start() {
   mountThemeToggle(byId<HTMLButtonElement>('theme-toggle'));
   mountTour({
     steps: [
-      { target: 'panel-screen', title: 'A Game Boy', text: 'The original 1989 handheld: a CPU, a picture processor, four sound channels. Play with the arrow keys, X, Z, Enter and Shift. Click any pixel to see the tile or sprite it came from.' },
+      { target: 'panel-screen', title: 'A Game Boy', text: 'The original 1989 handheld, or the 1998 Game Boy Color when a cartridge asks for it: a CPU, a picture processor, four sound channels. Play with the arrow keys, X, Z, Enter and Shift. Click any pixel to see the tile or sprite it came from.' },
       { target: 'panel-code', title: 'The program', text: 'The next instructions, decoded from memory as the CPU will read them. Step one instruction at a time, and back.' },
       { target: 'panel-cpu', title: 'CPU and timer', text: 'The registers, the flags, the interrupt switches and the timer. Values that just changed are marked.' },
       { target: 'panel-video', title: 'The picture processor', text: 'Its settings, palettes, every tile in video RAM and the sprites on screen. The picked pixel’s tile is outlined.' },
-      { target: 'panel-grade', title: 'Graded for real', text: "Blargg's and Mooneye's test ROMs and dmg-acid2, run headless. What fails is listed with the reason." },
+      { target: 'panel-grade', title: 'Graded for real', text: "Blargg's and Mooneye's test ROMs, dmg-acid2 and cgb-acid2, run headless on both machines. What fails is listed with the reason." },
     ],
     startButton: byId<HTMLButtonElement>('tour-start'),
     doneKey: 'glass-gameboy-tour-done',

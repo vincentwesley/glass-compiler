@@ -42,6 +42,13 @@ export interface GbState {
   back: number;
   last: { addr: number; value: number; write: boolean } | null;
   error: string | null;
+  /** Game Boy Color mode, double speed, and the VRAM bank the CPU sees. */
+  cgb: boolean;
+  doubleSpeed: boolean;
+  vbk: number;
+  /** The Game Boy Color's 8 background and 8 sprite palettes: 32 15-bit colours each. */
+  bgPal: number[];
+  obPal: number[];
 }
 
 /** Where a pixel came from. layer: 0 background, 1 window, 2 sprite, 3 nothing, 4 unknown (after stepping back). */
@@ -53,7 +60,23 @@ export interface GbPixel {
   col?: number;
   sprite?: number;
   color?: number;
+  /** Game Boy Color: the palette and VRAM bank (DMG sprites: 0 for OBP0, 1 for OBP1). */
+  palette?: number;
+  bank?: number;
   shade: number;
+  /** The pixel's 15-bit colour. */
+  rgb: number;
+}
+
+/** A 15-bit Game Boy Color colour as [r, g, b], each widened to 8 bits. */
+export function rgb555(c: number): [number, number, number] {
+  const e = (v: number) => (v << 3) | (v >> 2);
+  return [e(c & 31), e((c >> 5) & 31), e((c >> 10) & 31)];
+}
+
+/** A 15-bit colour as #rrggbb. */
+export function cssColour(c: number): string {
+  return '#' + rgb555(c).map((v) => v.toString(16).padStart(2, '0')).join('');
 }
 
 interface Exports {
@@ -70,6 +93,7 @@ interface Exports {
   gb_buttons(mask: number): void;
   gb_mute(mask: number): void;
   gb_screen(): number;
+  gb_rgb(): number;
   gb_vram(): number;
   gb_oam(): number;
   gb_memory(addr: number, len: number): number;
@@ -128,8 +152,13 @@ export class GameBoy {
   screen(): Uint8Array {
     return new Uint8Array(this.x.memory.buffer, this.x.gb_screen(), 160 * 144);
   }
+  /** 160 × 144 15-bit colours, a view. */
+  rgb(): Uint16Array {
+    return new Uint16Array(this.x.memory.buffer, this.x.gb_rgb(), 160 * 144);
+  }
+  /** Both VRAM banks (bank 1 is used only by the Game Boy Color). */
   vram(): Uint8Array {
-    return new Uint8Array(this.x.memory.buffer, this.x.gb_vram(), 0x2000);
+    return new Uint8Array(this.x.memory.buffer, this.x.gb_vram(), 0x4000);
   }
   oam(): Uint8Array {
     return new Uint8Array(this.x.memory.buffer, this.x.gb_oam(), 160);

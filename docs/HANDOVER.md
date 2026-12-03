@@ -22,6 +22,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M8 | Wasm JIT | **Done** (2026-12-02) |
 | M9 | Glass Wasm: WebAssembly 2.0 (all but SIMD) | **Done** (2026-12-02) |
 | M10 | Glass Wasm: SIMD | **Done** (2026-12-03) |
+| M11 | Glass Console: Game Boy Color | **Done** (2026-12-03) |
 
 ## M1: what changed
 
@@ -286,6 +287,25 @@ robustness pass) is in `packages/compiler/docs/`.
 - One `runtime::exec_store_op` serves both the interpreter and the JIT's
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
+
+## M11: Game Boy Color
+
+- **Glass Console's Game Boy becomes a Game Boy Color** for cartridges that
+  ask for one (DECISIONS S35). It adds double speed, VRAM and WRAM banks,
+  palette memory, the background attribute map, CGB sprite priority, VRAM DMA,
+  the CGB's power-on state and its sound differences, and FF72–FF77.
+  `GameBoy::with_model` and the CLI's `--dmg`/`--cgb` force a model.
+- **Graded in a second battery:** 108 / 119 on the Game Boy Color, with
+  cgb-acid2 pixel for pixel, Blargg 30 / 32 and Mooneye 77 / 86. The DMG
+  stays at 109 / 126. `results.json` has one suite per machine.
+- **The page:**
+  - it draws the CGB's 15-bit colours;
+  - it shows the 16 palettes (on a canvas, because of the CSP) and both tile
+    banks;
+  - the OAM table shows CGB palettes and banks;
+  - the pixel explainer names the palette, bank and colour.
+
+  cgb-acid2 is bundled (MIT).
 
 ## M10: SIMD
 

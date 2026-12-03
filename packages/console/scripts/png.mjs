@@ -68,7 +68,20 @@ export function readPng(buf) {
     else [r, g, b] = [px[i], px[i + 1], px[i + 2]];
     return 0.299 * r + 0.587 * g + 0.114 * b;
   };
-  return { width: w, height: h, lum };
+  /** [r, g, b] of pixel (x, y). */
+  const rgb = (x, y) => {
+    const i = y * stride + x * channels;
+    if (type === 3) {
+      const p = sample(x, y);
+      return [palette[p * 3], palette[p * 3 + 1], palette[p * 3 + 2]];
+    }
+    if (channels <= 2) {
+      const v = packed ? (sample(x, y) * 255) / ((1 << depth) - 1) : px[i];
+      return [v, v, v];
+    }
+    return [px[i], px[i + 1], px[i + 2]];
+  };
+  return { width: w, height: h, lum, rgb };
 }
 
 /** A screenshot of a 64×32 screen (any whole-number scale) as text, '#' lit. */

@@ -100,11 +100,13 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// `glass-console gb <rom.gb> [--frames N] [--screen] [--mooneye]`: runs a Game Boy ROM headless until it
-/// reports through the serial port (Blargg), hits LD B,B (Mooneye) or runs N frames. Prints
-/// the serial output, the registers and (with --screen) the screen as shades 0-3.
+/// `glass-console gb <rom.gb> [--frames N] [--screen | --rgb] [--mooneye] [--dmg | --cgb]`: runs a
+/// Game Boy ROM headless until it reports through the serial port (Blargg), hits LD B,B (Mooneye)
+/// or runs N frames. Prints the serial output, the registers and the screen: with --screen as
+/// shades 0-3 (on the Game Boy Color, colour indices), with --rgb as 15-bit colours in hex.
+/// The model is the one the cartridge asks for unless --dmg or --cgb chooses.
 fn gb_main(args: &[String]) -> ExitCode {
-    use glass_console::gb::{ppu, GameBoy};
+    use glass_console::gb::{ppu, GameBoy, Model};
     let rom = match std::fs::read(&args[1]) {
         Ok(r) => r,
         Err(e) => {
@@ -119,9 +121,21 @@ fn gb_main(args: &[String]) -> ExitCode {
         .and_then(|v| num(v))
         .unwrap_or(3600);
     let screen = args.iter().any(|a| a == "--screen");
+    let rgb = args.iter().any(|a| a == "--rgb");
+    let model = if args.iter().any(|a| a == "--dmg") {
+        Some(Model::Dmg)
+    } else if args.iter().any(|a| a == "--cgb") {
+        Some(Model::Cgb)
+    } else {
+        None
+    };
     // Mooneye's tests end with LD B,B; Blargg's print "Passed" or "Failed" (and use LD B,B themselves).
     let mooneye = args.iter().any(|a| a == "--mooneye");
-    let mut gb = match GameBoy::new(rom) {
+    let made = match model {
+        Some(m) => GameBoy::with_model(rom, m),
+        None => GameBoy::new(rom),
+    };
+    let mut gb = match made {
         Ok(g) => g,
         Err(e) => {
             eprintln!("{e}");
@@ -155,6 +169,14 @@ fn gb_main(args: &[String]) -> ExitCode {
                 .map(|x| char::from(b'0' + gb.ppu.frame[y * ppu::LCD_W + x]))
                 .collect();
             println!("{row}");
+        }
+    }
+    if rgb {
+        for y in 0..ppu::LCD_H {
+            let row: Vec<String> = (0..ppu::LCD_W)
+                .map(|x| format!("{:04x}", gb.ppu.rgb[y * ppu::LCD_W + x]))
+                .collect();
+            println!("{}", row.join(" "));
         }
     }
     println!("serial={:?}", gb.serial_text());

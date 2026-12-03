@@ -1,10 +1,13 @@
-//! A Game Boy (DMG): the SM83 CPU, the memory bus, timer, picture processor,
-//! sound unit, joypad, serial port and OAM DMA.
+//! A Game Boy (DMG) or Game Boy Color: the SM83 CPU, the memory bus, timer,
+//! picture processor, sound unit, joypad, serial port and OAM DMA; on the
+//! Game Boy Color also double speed, banked work RAM and VRAM, colour palettes
+//! and VRAM DMA (HDMA).
 //!
 //! Every memory access the CPU makes advances the rest of the machine by one
 //! M-cycle (4 clocks) first, so the timer, the PPU and DMA see each access on
 //! the cycle it happens. There is no boot ROM (it is Nintendo's): the machine
-//! starts in the state the DMG boot ROM leaves.
+//! starts in the state the boot ROM leaves. A cartridge whose header asks for
+//! the Game Boy Color (byte 0x143, bit 7) runs on one, the rest on a DMG.
 
 pub mod apu;
 pub mod cart;
@@ -33,6 +36,13 @@ pub const BTN_B: u8 = 32;
 pub const BTN_SELECT: u8 = 64;
 pub const BTN_START: u8 = 128;
 
+/// Which Game Boy.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Model {
+    Dmg,
+    Cgb,
+}
+
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct Regs {
     pub a: u8,
@@ -49,6 +59,7 @@ pub struct Regs {
 
 #[derive(Clone)]
 pub struct GameBoy {
+    pub model: Model,
     pub r: Regs,
     pub ime: bool,
     ei_delay: u8,
@@ -88,12 +99,41 @@ pub struct GameBoy {
     pub last_access: Option<(u16, u8, bool)>,
     /// Set when the CPU runs LD B,B (Mooneye's tests use it as a breakpoint).
     pub ld_b_b: bool,
+    /// Game Boy Color: double speed (KEY1 bit 7), and a switch asked for (bit 0) that STOP makes.
+    pub double_speed: bool,
+    speed_switch: bool,
+    /// Game Boy Color: the work RAM bank at D000 (1–7; 0 means 1).
+    svbk: u8,
+    /// Game Boy Color VRAM DMA: source, destination, blocks of 16 bytes left minus one
+    /// (0x7F when done), and whether an H-blank transfer is running.
+    hdma_src: u16,
+    hdma_dst: u16,
+    hdma_len: u8,
+    hdma_hblank: bool,
+    /// M-cycles the CPU waits while a general-purpose VRAM DMA copies.
+    stall: u32,
+    /// Game Boy Color: undocumented registers FF72–FF75 (plain storage).
+    undoc: [u8; 4],
 }
 
 impl GameBoy {
+    /// A Game Boy Color if the cartridge asks for one, else a DMG.
     pub fn new(rom: Vec<u8>) -> Result<GameBoy, String> {
+        let model = if rom.get(0x143).is_some_and(|b| b & 0x80 != 0) {
+            Model::Cgb
+        } else {
+            Model::Dmg
+        };
+        GameBoy::with_model(rom, model)
+    }
+
+    /// A given model. A Game Boy Color running a cartridge made for the DMG behaves as a DMG
+    /// here (its boot ROM's colourisation of old games is not modelled).
+    pub fn with_model(rom: Vec<u8>, model: Model) -> Result<GameBoy, String> {
+        let cgb = model == Model::Cgb && rom.get(0x143).is_some_and(|b| b & 0x80 != 0);
         let cart = Cart::new(rom)?;
         let mut gb = GameBoy {
+            model,
             r: Regs {
                 a: 0x01,
                 f: 0xB0,
@@ -112,7 +152,7 @@ impl GameBoy {
             halt_bug: false,
             locked: None,
             cart,
-            wram: vec![0; 0x2000],
+            wram: vec![0; 0x8000],
             hram: [0; 0x7F],
             ie: 0,
             iflag: 0xE1,
@@ -134,8 +174,42 @@ impl GameBoy {
             steps: 0,
             last_access: None,
             ld_b_b: false,
+            double_speed: false,
+            speed_switch: false,
+            svbk: 1,
+            hdma_src: 0,
+            hdma_dst: 0x8000,
+            hdma_len: 0x7F,
+            hdma_hblank: false,
+            stall: 0,
+            undoc: [0; 4],
         };
         gb.timer.counter = 0xABCC;
+        if model == Model::Cgb {
+            // What the Game Boy Color's boot ROM leaves.
+            gb.r = Regs {
+                a: 0x11,
+                f: 0x80,
+                b: 0x00,
+                c: 0x00,
+                d: 0xFF,
+                e: 0x56,
+                h: 0x00,
+                l: 0x0D,
+                sp: 0xFFFE,
+                pc: 0x0100,
+            };
+            if !cgb {
+                (gb.r.d, gb.r.e, gb.r.l) = (0x00, 0x08, 0x7C);
+            }
+            // Mooneye's boot_div-cgbABCDE pins this to the cycle.
+            gb.timer.counter = 0x2674;
+        }
+        if cgb {
+            gb.ppu.set_cgb();
+        }
+        // The sound unit is the Game Boy Color's in either mode.
+        gb.apu.cgb = model == Model::Cgb;
         Ok(gb)
     }
 
@@ -149,7 +223,14 @@ impl GameBoy {
             self.timer.irq = false;
             self.iflag |= IF_TIMER;
         }
-        self.ppu.step();
+        // In double speed the CPU and timer run twice as fast; the PPU and sound do not.
+        self.ppu.step(if self.double_speed { 2 } else { 4 });
+        if self.ppu.hblank {
+            self.ppu.hblank = false;
+            if self.hdma_hblank {
+                self.hdma_block();
+            }
+        }
         if self.ppu.irq_vblank {
             self.ppu.irq_vblank = false;
             self.iflag |= IF_VBLANK;
@@ -158,7 +239,9 @@ impl GameBoy {
             self.ppu.irq_stat = false;
             self.iflag |= IF_STAT;
         }
-        self.apu.step();
+        if !self.double_speed || self.cycles & 1 == 0 {
+            self.apu.step();
+        }
         // OAM DMA: one setup cycle after the write to FF46, then one byte a cycle for 160 cycles.
         self.dma_cycle = false;
         if let Some(pos) = self.dma_pos {
@@ -182,9 +265,48 @@ impl GameBoy {
 
     fn dma_source_read(&self, addr: u16) -> u8 {
         match addr {
-            0x8000..=0x9FFF => self.ppu.vram[(addr - 0x8000) as usize],
-            0xC000..=0xDFFF => self.wram[(addr - 0xC000) as usize],
+            0x8000..=0x9FFF => {
+                self.ppu.vram[self.ppu.vbk as usize * 0x2000 + (addr - 0x8000) as usize]
+            }
+            0xC000..=0xFDFF => self.wram[self.wram_index(addr)],
             _ => self.cart.read(addr),
+        }
+    }
+
+    /// Game Boy Color mode (the cartridge asked for it and the machine is one).
+    pub fn cgb(&self) -> bool {
+        self.ppu.cgb
+    }
+
+    /// Where `addr` (C000–FDFF, echo included) is in work RAM: D000 is banked on the Game Boy Color.
+    fn wram_index(&self, addr: u16) -> usize {
+        let a = (addr as usize - 0xC000) & 0x1FFF;
+        if a < 0x1000 || !self.cgb() {
+            a
+        } else {
+            (self.svbk.max(1) as usize) * 0x1000 + a - 0x1000
+        }
+    }
+
+    /// VRAM DMA: copies one block of 16 bytes into the current VRAM bank.
+    fn hdma_block(&mut self) {
+        for _ in 0..16 {
+            let v = match self.hdma_src {
+                0x8000..=0x9FFF => 0xFF,
+                a => self.dma_source_read(a),
+            };
+            let d = self.ppu.vbk as usize * 0x2000 + (self.hdma_dst & 0x1FFF) as usize;
+            self.ppu.vram[d] = v;
+            self.hdma_src = self.hdma_src.wrapping_add(1);
+            self.hdma_dst = 0x8000 | (self.hdma_dst.wrapping_add(1) & 0x1FFF);
+        }
+        // 8 M-cycles a block (16 in double speed).
+        self.stall += if self.double_speed { 16 } else { 8 };
+        if self.hdma_len == 0 {
+            self.hdma_len = 0x7F;
+            self.hdma_hblank = false;
+        } else {
+            self.hdma_len -= 1;
         }
     }
 
@@ -206,8 +328,7 @@ impl GameBoy {
         match addr {
             0x0000..=0x7FFF | 0xA000..=0xBFFF => self.cart.read(addr),
             0x8000..=0x9FFF => self.ppu.read(addr),
-            0xC000..=0xDFFF => self.wram[(addr - 0xC000) as usize],
-            0xE000..=0xFDFF => self.wram[(addr - 0xE000) as usize],
+            0xC000..=0xFDFF => self.wram[self.wram_index(addr)],
             0xFE00..=0xFE9F => {
                 if self.dma_active() {
                     0xFF
@@ -227,12 +348,25 @@ impl GameBoy {
                 0xC0 | (self.joyp & 0x30) | low
             }
             0xFF01 => self.sb,
-            0xFF02 => self.sc | 0x7E,
+            // The Game Boy Color's SC has a clock-speed bit (1).
+            0xFF02 => self.sc | if self.cgb() { 0x7C } else { 0x7E },
             0xFF04..=0xFF07 => self.timer.read(addr),
             0xFF0F => self.iflag | 0xE0,
             0xFF10..=0xFF3F => self.apu.read(addr),
             0xFF46 => self.dma,
             0xFF40..=0xFF4B => self.ppu.read(addr),
+            0xFF4D if self.cgb() => {
+                0x7E | ((self.double_speed as u8) << 7) | self.speed_switch as u8
+            }
+            0xFF55 if self.cgb() => ((!self.hdma_hblank as u8) << 7) | self.hdma_len,
+            0xFF70 if self.cgb() => 0xF8 | self.svbk,
+            0xFF72 | 0xFF73 if self.model == Model::Cgb => self.undoc[(addr - 0xFF72) as usize],
+            0xFF74 if self.cgb() => self.undoc[2],
+            0xFF75 if self.model == Model::Cgb => 0x8F | self.undoc[3],
+            // PCM12 and PCM34: the channels' outputs.
+            0xFF76 if self.model == Model::Cgb => self.apu.levels[0] | self.apu.levels[1] << 4,
+            0xFF77 if self.model == Model::Cgb => self.apu.levels[2] | self.apu.levels[3] << 4,
+            0xFF4F | 0xFF68..=0xFF6C => self.ppu.read(addr),
             0xFF80..=0xFFFE => self.hram[(addr - 0xFF80) as usize],
             0xFFFF => self.ie,
             _ => 0xFF,
@@ -267,8 +401,10 @@ impl GameBoy {
         match addr {
             0x0000..=0x7FFF | 0xA000..=0xBFFF => self.cart.write(addr, v),
             0x8000..=0x9FFF => self.ppu.write(addr, v),
-            0xC000..=0xDFFF => self.wram[(addr - 0xC000) as usize] = v,
-            0xE000..=0xFDFF => self.wram[(addr - 0xE000) as usize] = v,
+            0xC000..=0xFDFF => {
+                let i = self.wram_index(addr);
+                self.wram[i] = v;
+            }
             0xFE00..=0xFE9F => self.ppu.write(addr, v),
             0xFF00 => self.joyp = v & 0x30,
             0xFF01 => self.sb = v,
@@ -292,6 +428,34 @@ impl GameBoy {
                 self.dma_delay = 1;
             }
             0xFF40..=0xFF4B => self.ppu.write(addr, v),
+            0xFF4D if self.cgb() => self.speed_switch = v & 1 != 0,
+            0xFF51 if self.cgb() => self.hdma_src = (self.hdma_src & 0x00F0) | (v as u16) << 8,
+            0xFF52 if self.cgb() => self.hdma_src = (self.hdma_src & 0xFF00) | (v & 0xF0) as u16,
+            0xFF53 if self.cgb() => {
+                self.hdma_dst = 0x8000 | (self.hdma_dst & 0x00F0) | ((v & 0x1F) as u16) << 8
+            }
+            0xFF54 if self.cgb() => self.hdma_dst = (self.hdma_dst & 0xFF00) | (v & 0xF0) as u16,
+            0xFF55 if self.cgb() => {
+                if self.hdma_hblank && v & 0x80 == 0 {
+                    // Writing bit 7 clear during an H-blank transfer stops it.
+                    self.hdma_hblank = false;
+                } else {
+                    self.hdma_len = v & 0x7F;
+                    if v & 0x80 != 0 {
+                        self.hdma_hblank = true;
+                    } else {
+                        // General purpose: everything at once, the CPU waiting.
+                        for _ in 0..=(v & 0x7F) {
+                            self.hdma_block();
+                        }
+                    }
+                }
+            }
+            0xFF70 if self.cgb() => self.svbk = v & 7,
+            0xFF72 | 0xFF73 if self.model == Model::Cgb => self.undoc[(addr - 0xFF72) as usize] = v,
+            0xFF74 if self.cgb() => self.undoc[2] = v,
+            0xFF75 if self.model == Model::Cgb => self.undoc[3] = v & 0x70,
+            0xFF4F | 0xFF68..=0xFF6C => self.ppu.write(addr, v),
             0xFF80..=0xFFFE => self.hram[(addr - 0xFF80) as usize] = v,
             0xFFFF => self.ie = v,
             _ => {}
@@ -533,6 +697,10 @@ impl GameBoy {
 
     /// Runs one instruction (or one cycle of HALT, or an interrupt dispatch).
     pub fn step(&mut self) {
+        while self.stall > 0 {
+            self.stall -= 1;
+            self.tick();
+        }
         if self.locked.is_some() {
             self.tick();
             return;
@@ -566,6 +734,12 @@ impl GameBoy {
             0x00 => {}
             0x10 => {
                 self.fetch(); // STOP's second byte; no low-power mode here
+                if self.cgb() && self.speed_switch {
+                    // The Game Boy Color changes speed; DIV is reset.
+                    self.double_speed = !self.double_speed;
+                    self.speed_switch = false;
+                    self.timer.counter = 0;
+                }
             }
             0x76 => {
                 if !self.ime && self.ie & self.iflag & 0x1F != 0 {
@@ -852,7 +1026,8 @@ impl GameBoy {
     pub fn run_frame(&mut self) {
         let frame = self.ppu.frames;
         let start = self.cycles;
-        while self.ppu.frames == frame && self.cycles - start < 17_556 {
+        let limit = if self.double_speed { 35_112 } else { 17_556 };
+        while self.ppu.frames == frame && self.cycles - start < limit {
             self.step();
         }
     }
@@ -920,6 +1095,69 @@ mod tests {
             gb.step();
         }
         assert_eq!(gb.serial_text(), "H");
+    }
+
+    #[test]
+    fn game_boy_color_registers() {
+        // A cartridge that asks for a Game Boy Color: palette memory, WRAM and VRAM banks, HDMA.
+        let mut rom = rom_with(&[]);
+        rom[0x143] = 0x80;
+        let mut gb = GameBoy::new(rom.clone()).unwrap();
+        assert!(gb.cgb());
+        assert_eq!(gb.r.a, 0x11);
+        // Background palette data with auto-increment from index 2.
+        gb.ppu.lcdc = 0; // LCD off: palette memory is always reachable
+        gb.poke(0xFF68, 0x82);
+        gb.poke(0xFF69, 0x1F);
+        gb.poke(0xFF69, 0x00);
+        assert_eq!(gb.peek_raw(0xFF68), 0xC4);
+        assert_eq!(ppu::Ppu::color(&gb.ppu.bg_pal, 0, 1), 0x001F);
+        // D000 is banked; C000 is not.
+        gb.poke(0xFF70, 2);
+        gb.poke(0xD000, 0xAA);
+        gb.poke(0xFF70, 3);
+        assert_eq!(gb.peek_raw(0xD000), 0x00);
+        gb.poke(0xFF70, 2);
+        assert_eq!(gb.peek_raw(0xD000), 0xAA);
+        assert_eq!(gb.peek_raw(0xF000), 0xAA); // the echo follows the bank
+                                               // A general-purpose VRAM DMA of 32 bytes from C000 into bank 1 at 8100.
+        for i in 0..32 {
+            gb.poke(0xC000 + i, i as u8);
+        }
+        gb.poke(0xFF4F, 1);
+        for (r, v) in [
+            (0xFF51, 0xC0),
+            (0xFF52, 0x00),
+            (0xFF53, 0x01),
+            (0xFF54, 0x00),
+        ] {
+            gb.poke(r, v);
+        }
+        gb.poke(0xFF55, 0x01);
+        assert_eq!(gb.peek_raw(0xFF55), 0xFF);
+        assert_eq!(
+            &gb.ppu.vram[0x2100..0x2120],
+            &(0..32).collect::<Vec<u8>>()[..]
+        );
+        assert_eq!(gb.ppu.vram[0x100], 0); // bank 0 untouched
+                                           // The same cartridge on a DMG, and a DMG cartridge: no colour registers.
+        let dmg = GameBoy::with_model(rom, Model::Dmg).unwrap();
+        assert!(!dmg.cgb());
+        assert_eq!(dmg.peek_raw(0xFF70), 0xFF);
+    }
+
+    #[test]
+    fn double_speed_switch() {
+        // LD A,1; LDH (4D),A; STOP
+        let mut rom = rom_with(&[0x3E, 0x01, 0xE0, 0x4D, 0x10, 0x00]);
+        rom[0x143] = 0xC0;
+        let mut gb = GameBoy::new(rom).unwrap();
+        for _ in 0..3 {
+            gb.step();
+        }
+        assert!(gb.double_speed);
+        assert_eq!(gb.peek_raw(0xFF4D), 0xFE);
+        assert_eq!(gb.timer.counter, 0);
     }
 
     #[test]

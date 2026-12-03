@@ -10,6 +10,28 @@ beforeAll(async () => {
 const cart = (f: string) => new Uint8Array(readFileSync(new URL(`../../public/gb/${f}`, import.meta.url)));
 
 describe('the Game Boy built for the browser', () => {
+  it('runs cgb-acid2 on a Game Boy Color, in colour', () => {
+    expect(gb.load(cart('cgb-acid2.gbc'))).toBeNull();
+    gb.frames(60);
+    const s = gb.state();
+    expect(s.cgb).toBe(true);
+    expect(s.bgPal).toHaveLength(32);
+    // The picture uses many colours, not just four shades.
+    expect(new Set(gb.rgb()).size).toBeGreaterThan(4);
+    const banks = new Set<number>();
+    const palettes = new Set<number>();
+    for (let y = 0; y < 144; y += 2)
+      for (let x = 0; x < 160; x += 2) {
+        const p = gb.pixel(x, y);
+        if (p.layer <= 2) {
+          banks.add(p.bank!);
+          palettes.add(p.palette!);
+        }
+      }
+    expect([...banks].sort()).toEqual([0, 1]);
+    expect(palettes.size).toBeGreaterThan(2);
+  });
+
   it('runs both bundled cartridges and draws', () => {
     for (const f of ['life.gb', 'dmg-acid2.gb']) {
       expect(gb.load(cart(f)), f).toBeNull();

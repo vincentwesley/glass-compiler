@@ -11,6 +11,11 @@ dmg-acid2.gb: dmg-acid2, by Matt Currie (2020). MIT License.
   The release ROM from https://github.com/mattcurrie/dmg-acid2, as included in
   c-sp/gameboy-test-roms v7.0.
 
+cgb-acid2.gbc: cgb-acid2, by Matt Currie (2020). MIT License (the text is the
+  same as dmg-acid2's, below). The v1.1 release ROM from
+  https://github.com/mattcurrie/cgb-acid2, as included in
+  c-sp/gameboy-test-roms v7.0.
+
 ------------------------------------------------------------------ life.gb
 The zlib License
 ================
@@ -35,7 +40,7 @@ the following restrictions:
 
 3.  This notice may not be removed or altered from any source distribution.
 
------------------------------------------------------------------- dmg-acid2.gb
+------------------------------------------------------------------ dmg-acid2.gb and cgb-acid2.gbc
 MIT License
 
 Copyright (c) 2020 Matt Currie

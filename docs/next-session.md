@@ -54,8 +54,11 @@
     testsuite passes with every function compiled; `glass-wasm bench`.
 - Glass Wasm is all of WebAssembly 2.0, SIMD included (S34): 54,006 / 54,006
   in 148 files, interpreted and with the JIT.
+- Glass Console's Game Boy is also a Game Boy Color (S35): 108 / 119 on its
+  own test battery, cgb-acid2 included; `node packages/console/scripts/grade-gb.mjs`
+  grades both machines.
 - Stretch list: threads and later Wasm proposals in Glass Wasm (each graded
-  by its own spec tests); Game Boy Color; and, for the JIT, values in registers
+  by its own spec tests); and, for the JIT, values in registers
   and on-stack replacement. Owner-only steps are in NEEDS-VIN.md (publishing
   the VS Code extension; branch protection names).
 - Glass OS: rebuild with `node packages/kernel/scripts/build-os.mjs` (clang
