@@ -807,6 +807,48 @@ mod tests {
     }
 
     #[test]
+    fn gc_structs_arrays_and_casts() {
+        let src = r#"
+(module
+  (rec (type $node (sub (struct (field $v i32) (field $next (ref null $node))))))
+  (type $leaf (sub final $node (struct (field $v i32) (field $next (ref null $node)) (field i8))))
+  (type $bytes (array (mut i8)))
+  (func (export "sum") (result i32)
+    (local $n (ref null $node)) (local $s i32)
+    (local.set $n (struct.new $node (i32.const 1)
+      (struct.new $leaf (i32.const 2) (ref.null $node) (i32.const 300))))
+    (block $done
+      (loop $l
+        (br_if $done (ref.is_null (local.get $n)))
+        (local.set $s (i32.add (local.get $s) (struct.get $node $v (local.get $n))))
+        (local.set $n (struct.get $node $next (local.get $n)))
+        (br $l)))
+    (local.get $s))
+  (func (export "packed") (result i32)
+    (local $a (ref null $bytes))
+    (local.set $a (array.new $bytes (i32.const 255) (i32.const 3)))
+    (array.set $bytes (local.get $a) (i32.const 1) (i32.const 7))
+    (i32.add (array.get_s $bytes (local.get $a) (i32.const 0))
+             (i32.add (array.get_u $bytes (local.get $a) (i32.const 0)) (array.len (local.get $a)))))
+  (func (export "is-leaf") (result i32)
+    (ref.test (ref $leaf) (struct.new_default $leaf)))
+  (func (export "leaf") (result anyref)
+    (struct.new_default $leaf))
+  (func (export "bad") (result i32)
+    (struct.get $leaf 0 (ref.cast (ref $leaf) (ref.i31 (i32.const 5)))))
+)
+(assert_return (invoke "sum") (i32.const 3))
+(assert_return (invoke "packed") (i32.const 257))
+(assert_return (invoke "is-leaf") (i32.const 1))
+(assert_return (invoke "leaf") (ref.struct))
+(assert_trap (invoke "bad") "cast failure")
+"#;
+        let res = Runner::new().run_script(src);
+        assert_eq!(res.passed, 6, "{:#?}", res.failures);
+        assert_eq!(res.failed, 0);
+    }
+
+    #[test]
     fn exceptions_unwind_through_calls() {
         let src = r#"
 (module

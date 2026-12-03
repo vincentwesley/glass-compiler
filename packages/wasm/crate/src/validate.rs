@@ -133,7 +133,14 @@ impl Types {
             let d = &tys.defs[k as usize];
             let Some(s) = d.sup else { continue };
             let sd = &tys.defs[s as usize];
-            if sd.is_final || !tys.comp_sub(&m.types[k as usize], &d.comp, &m.types[s as usize], &sd.comp) {
+            if sd.is_final
+                || !tys.comp_sub(
+                    &m.types[k as usize],
+                    &d.comp,
+                    &m.types[s as usize],
+                    &sd.comp,
+                )
+            {
                 return err("sub type");
             }
         }
@@ -426,8 +433,12 @@ fn const_expr(
                 let t = f.storage.unpacked();
                 match ins {
                     Instr::ArrayNew(_) => const_pop(&mut stack, &[t, I32], tys)?,
-                    Instr::ArrayNewDefault(_) if t.defaultable() => const_pop(&mut stack, &[I32], tys)?,
-                    Instr::ArrayNewFixed(_, n) => const_pop(&mut stack, &vec![t; *n as usize], tys)?,
+                    Instr::ArrayNewDefault(_) if t.defaultable() => {
+                        const_pop(&mut stack, &[I32], tys)?
+                    }
+                    Instr::ArrayNewFixed(_, n) => {
+                        const_pop(&mut stack, &vec![t; *n as usize], tys)?
+                    }
                     _ => return err("type mismatch"),
                 }
                 ValType::non_null(HeapType::Type(*x))
@@ -935,12 +946,18 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
             c.push(Some(I32));
         }
         StructNew(x) => {
-            let ts: Vec<ValType> = struct_fields(c, *x)?.iter().map(|f| f.storage.unpacked()).collect();
+            let ts: Vec<ValType> = struct_fields(c, *x)?
+                .iter()
+                .map(|f| f.storage.unpacked())
+                .collect();
             c.pop_all(&ts)?;
             c.push(Some(ref_to(*x, false)));
         }
         StructNewDefault(x) => {
-            if !struct_fields(c, *x)?.iter().all(|f| f.storage.unpacked().defaultable()) {
+            if !struct_fields(c, *x)?
+                .iter()
+                .all(|f| f.storage.unpacked().defaultable())
+            {
                 return err("type mismatch");
             }
             c.push(Some(ref_to(*x, false)));

@@ -371,7 +371,10 @@ impl Store {
     }
 
     pub fn add_table(&mut self, t: TableType) -> u32 {
-        let top = t.elem.ref_type().map_or(HeapType::Func, |r| r.heap.top_in(self));
+        let top = t
+            .elem
+            .ref_type()
+            .map_or(HeapType::Func, |r| r.heap.top_in(self));
         self.tables.push(TableInst {
             ty: t.elem,
             top,
@@ -673,7 +676,9 @@ impl Store {
         match t {
             ValType::Ref(r) => {
                 let h = match r.heap {
-                    HeapType::Type(x) => HeapType::Type(inst.type_ids.get(x as usize).copied().unwrap_or(x)),
+                    HeapType::Type(x) => {
+                        HeapType::Type(inst.type_ids.get(x as usize).copied().unwrap_or(x))
+                    }
                     h => h,
                 };
                 Value::null(h.top_in(self))
@@ -749,7 +754,14 @@ impl Store {
     }
 
     /// Bytes of a data segment as `n` array elements from offset `s`.
-    fn data_elems(&self, inst: &ModuleInst, d: u32, st: Storage, s: u64, n: u64) -> Result<Vec<Value>, Trap> {
+    fn data_elems(
+        &self,
+        inst: &ModuleInst,
+        d: u32,
+        st: Storage,
+        s: u64,
+        n: u64,
+    ) -> Result<Vec<Value>, Trap> {
         let bytes = &self.datas[inst.datas[d as usize] as usize];
         let size: u64 = match st {
             Storage::I8 => 1,
@@ -782,10 +794,15 @@ impl Store {
     /// Elements of an element segment as references.
     fn elem_refs(&self, inst: &ModuleInst, e: u32, s: u64, n: u64) -> Result<Vec<Value>, Trap> {
         let seg = &self.elems[inst.elems[e as usize] as usize];
-        if s.checked_add(n).is_none_or(|end| end > seg.items.len() as u64) {
+        if s.checked_add(n)
+            .is_none_or(|end| end > seg.items.len() as u64)
+        {
             return Err(Trap::new("out of bounds table access"));
         }
-        let top = seg.ty.ref_type().map_or(HeapType::Func, |r| r.heap.top_in(self));
+        let top = seg
+            .ty
+            .ref_type()
+            .map_or(HeapType::Func, |r| r.heap.top_in(self));
         Ok(seg.items[s as usize..(s + n) as usize]
             .iter()
             .map(|&r| ref_value(top, r))
@@ -802,7 +819,12 @@ impl Store {
 
     /// Runs one garbage-collection instruction (all but the casting branches)
     /// on `stack`.
-    pub fn gc_op(&mut self, inst: &ModuleInst, ins: &Instr, stack: &mut Vec<Value>) -> Result<(), Trap> {
+    pub fn gc_op(
+        &mut self,
+        inst: &ModuleInst,
+        ins: &Instr,
+        stack: &mut Vec<Value>,
+    ) -> Result<(), Trap> {
         use Instr::*;
         let gid = |x: &u32| inst.type_ids[*x as usize];
         let pop = |stack: &mut Vec<Value>| stack.pop().expect("validated");
@@ -826,7 +848,11 @@ impl Store {
             }
             StructNewDefault(x) => {
                 let g = gid(x);
-                let vals = self.fields_of(g).iter().map(|f| self.default_of_storage(f.storage)).collect();
+                let vals = self
+                    .fields_of(g)
+                    .iter()
+                    .map(|f| self.default_of_storage(f.storage))
+                    .collect();
                 let r = self.alloc(g, vals)?;
                 stack.push(r);
             }
@@ -1459,29 +1485,13 @@ impl Thread {
                     self.branch(*l);
                 }
             }
-            RefEq
-            | StructNew(_)
-            | StructNewDefault(_)
-            | StructGet(..)
-            | StructSet(..)
-            | ArrayNew(_)
-            | ArrayNewDefault(_)
-            | ArrayNewFixed(..)
-            | ArrayNewData(..)
-            | ArrayNewElem(..)
-            | ArrayGet(..)
-            | ArraySet(_)
-            | ArrayLen
-            | ArrayFill(_)
-            | ArrayCopy(..)
-            | ArrayInitData(..)
-            | ArrayInitElem(..)
-            | RefTest(_)
-            | RefCast(_)
-            | AnyConvertExtern
-            | ExternConvertAny
-            | RefI31
-            | I31Get(_) => store.gc_op(&module, ins, &mut self.stack)?,
+            RefEq | StructNew(_) | StructNewDefault(_) | StructGet(..) | StructSet(..)
+            | ArrayNew(_) | ArrayNewDefault(_) | ArrayNewFixed(..) | ArrayNewData(..)
+            | ArrayNewElem(..) | ArrayGet(..) | ArraySet(_) | ArrayLen | ArrayFill(_)
+            | ArrayCopy(..) | ArrayInitData(..) | ArrayInitElem(..) | RefTest(_) | RefCast(_)
+            | AnyConvertExtern | ExternConvertAny | RefI31 | I31Get(_) => {
+                store.gc_op(&module, ins, &mut self.stack)?
+            }
             RefIsNull => {
                 let null = ref_of(self.pop()).is_none();
                 self.stack.push(Value::I32(null as i32));

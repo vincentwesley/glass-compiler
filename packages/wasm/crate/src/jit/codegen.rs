@@ -78,9 +78,18 @@ fn uses_gc(store: &Store, module: &ModuleInst) -> bool {
         ValType::Ref(r) => r.heap.top_in(store) == HeapType::Any,
         _ => false,
     };
-    module.types.iter().any(|ft| ft.params.iter().chain(&ft.results).any(gc))
-        || module.globals.iter().any(|&g| gc(&store.globals[g as usize].ty.ty))
-        || module.tables.iter().any(|&t| gc(&store.tables[t as usize].ty))
+    module
+        .types
+        .iter()
+        .any(|ft| ft.params.iter().chain(&ft.results).any(gc))
+        || module
+            .globals
+            .iter()
+            .any(|&g| gc(&store.globals[g as usize].ty.ty))
+        || module
+            .tables
+            .iter()
+            .any(|&t| gc(&store.tables[t as usize].ty))
 }
 
 pub fn compile(
@@ -260,30 +269,11 @@ pub fn compile(
             }
             // Typed function references run in the interpreter, for now.
             // So do exceptions: the interpreter unwinds to their handlers.
-            RefEq
-            | StructNew(_)
-            | StructNewDefault(_)
-            | StructGet(..)
-            | StructSet(..)
-            | ArrayNew(_)
-            | ArrayNewDefault(_)
-            | ArrayNewFixed(..)
-            | ArrayNewData(..)
-            | ArrayNewElem(..)
-            | ArrayGet(..)
-            | ArraySet(_)
-            | ArrayLen
-            | ArrayFill(_)
-            | ArrayCopy(..)
-            | ArrayInitData(..)
-            | ArrayInitElem(..)
-            | RefTest(_)
-            | RefCast(_)
-            | BrOnCast(..)
-            | BrOnCastFail(..)
-            | AnyConvertExtern
-            | ExternConvertAny
-            | RefI31
+            RefEq | StructNew(_) | StructNewDefault(_) | StructGet(..) | StructSet(..)
+            | ArrayNew(_) | ArrayNewDefault(_) | ArrayNewFixed(..) | ArrayNewData(..)
+            | ArrayNewElem(..) | ArrayGet(..) | ArraySet(_) | ArrayLen | ArrayFill(_)
+            | ArrayCopy(..) | ArrayInitData(..) | ArrayInitElem(..) | RefTest(_) | RefCast(_)
+            | BrOnCast(..) | BrOnCastFail(..) | AnyConvertExtern | ExternConvertAny | RefI31
             | I31Get(_) => return Err("garbage collection is left to the interpreter".into()),
             TryTable { .. } | Throw(_) | ThrowRef => {
                 return Err("exception handling is left to the interpreter".into())

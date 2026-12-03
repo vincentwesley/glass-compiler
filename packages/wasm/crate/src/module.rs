@@ -301,7 +301,13 @@ pub fn group_key(
         let d = &defs[i as usize];
         let ft = map_func_type(&types[i as usize], &f);
         let comp = map_comp(&d.comp, &f);
-        key.push_str(&format!("{:?}{:?}{:?}{:?};", d.is_final, d.sup.map(f), comp, ft));
+        key.push_str(&format!(
+            "{:?}{:?}{:?}{:?};",
+            d.is_final,
+            d.sup.map(f),
+            comp,
+            ft
+        ));
     }
     key
 }
@@ -327,7 +333,6 @@ pub fn map_func_type(ft: &FuncType, f: &dyn Fn(u32) -> u32) -> FuncType {
         results: ft.results.iter().map(|&t| map_types(t, f)).collect(),
     }
 }
-
 
 /// A reference type: `(ref null? heaptype)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -521,7 +526,9 @@ impl Value {
             // a function's or the `any` one's.
             (ValType::Ref(v), ValType::Ref(r)) => {
                 let tops = match r.heap {
-                    HeapType::Type(_) => v.heap.top() != HeapType::Extern && v.heap.top() != HeapType::Exn,
+                    HeapType::Type(_) => {
+                        v.heap.top() != HeapType::Extern && v.heap.top() != HeapType::Exn
+                    }
                     _ => v.heap.top() == r.heap.top(),
                 };
                 if self.is_null() {

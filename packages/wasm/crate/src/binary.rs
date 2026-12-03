@@ -321,7 +321,10 @@ impl<'a> Reader<'a> {
                 let results = self.vec(|r| r.valtype())?;
                 (FuncType { params, results }, CompType::Func)
             }
-            0x5f => (FuncType::default(), CompType::Struct(self.vec(|r| r.field_type())?)),
+            0x5f => (
+                FuncType::default(),
+                CompType::Struct(self.vec(|r| r.field_type())?),
+            ),
             0x5e => (FuncType::default(), CompType::Array(self.field_type()?)),
             _ => return self.err("integer representation too long"),
         };
@@ -871,17 +874,15 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
     }
     if m.data_count.is_none()
         && m.funcs.iter().any(|f| {
-            f.body
-                .iter()
-                .any(|i| {
-                    matches!(
-                        i,
-                        Instr::MemoryInit(..)
-                            | Instr::DataDrop(_)
-                            | Instr::ArrayNewData(..)
-                            | Instr::ArrayInitData(..)
-                    )
-                })
+            f.body.iter().any(|i| {
+                matches!(
+                    i,
+                    Instr::MemoryInit(..)
+                        | Instr::DataDrop(_)
+                        | Instr::ArrayNewData(..)
+                        | Instr::ArrayInitData(..)
+                )
+            })
         })
     {
         return Err(DecodeError {

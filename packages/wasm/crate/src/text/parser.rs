@@ -526,7 +526,11 @@ fn resolve_typeuse(
         Some(idx) => {
             if tu.inline {
                 match types.get(idx as usize) {
-                    Some(t) if *t == inline && defs.get(idx as usize).is_none_or(|d| d.comp == CompType::Func) => {}
+                    Some(t)
+                        if *t == inline
+                            && defs
+                                .get(idx as usize)
+                                .is_none_or(|d| d.comp == CompType::Func) => {}
                     Some(_) => return fail("inline function type", at),
                     None => return fail("unknown type", at),
                 }
@@ -1347,7 +1351,12 @@ impl<'c> Body<'c> {
                 Some(t) => BlockType::Value(*t),
             }
         } else {
-            BlockType::Type(resolve_typeuse(&tu, &mut self.ctx.types, &self.ctx.defs, at)?)
+            BlockType::Type(resolve_typeuse(
+                &tu,
+                &mut self.ctx.types,
+                &self.ctx.defs,
+                at,
+            )?)
         };
         Ok((label, ty, i))
     }
@@ -1847,8 +1856,8 @@ impl<'c> Body<'c> {
                 self.emit(ins, at);
                 return Ok(k);
             }
-            "struct.new" | "struct.new_default" | "array.new" | "array.new_default" | "array.get"
-            | "array.get_s" | "array.get_u" | "array.set" | "array.fill" => {
+            "struct.new" | "struct.new_default" | "array.new" | "array.new_default"
+            | "array.get" | "array.get_s" | "array.get_u" | "array.set" | "array.fill" => {
                 need(1)?;
                 let t = self.ctx.type_names.resolve(&imm[0], "type")?;
                 let ins = match op {
@@ -1887,10 +1896,18 @@ impl<'c> Body<'c> {
                 let t = self.ctx.type_names.resolve(&imm[0], "type")?;
                 let ins = match op {
                     "array.new_fixed" => Instr::ArrayNewFixed(t, self.locals_like_nat(&imm[1])?),
-                    "array.new_data" => Instr::ArrayNewData(t, self.ctx.datas.resolve(&imm[1], "data segment")?),
-                    "array.init_data" => Instr::ArrayInitData(t, self.ctx.datas.resolve(&imm[1], "data segment")?),
-                    "array.new_elem" => Instr::ArrayNewElem(t, self.ctx.elems.resolve(&imm[1], "elem segment")?),
-                    "array.init_elem" => Instr::ArrayInitElem(t, self.ctx.elems.resolve(&imm[1], "elem segment")?),
+                    "array.new_data" => {
+                        Instr::ArrayNewData(t, self.ctx.datas.resolve(&imm[1], "data segment")?)
+                    }
+                    "array.init_data" => {
+                        Instr::ArrayInitData(t, self.ctx.datas.resolve(&imm[1], "data segment")?)
+                    }
+                    "array.new_elem" => {
+                        Instr::ArrayNewElem(t, self.ctx.elems.resolve(&imm[1], "elem segment")?)
+                    }
+                    "array.init_elem" => {
+                        Instr::ArrayInitElem(t, self.ctx.elems.resolve(&imm[1], "elem segment")?)
+                    }
                     _ => Instr::ArrayCopy(t, self.ctx.type_names.resolve(&imm[1], "type")?),
                 };
                 self.emit(ins, at);
