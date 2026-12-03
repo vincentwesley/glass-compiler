@@ -7,6 +7,7 @@ use crate::module::*;
 use crate::opcodes::{mem_op, num_op, TRUNC_SAT};
 #[allow(unused_imports)]
 use crate::prelude::*;
+use crate::simd::{simd_op, Kind as SimdKind};
 use alloc::collections::BTreeSet;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -201,6 +202,7 @@ fn is_const(i: &Instr) -> bool {
             | Instr::I64Const(_)
             | Instr::F32Const(_)
             | Instr::F64Const(_)
+            | Instr::V128Const(_)
             | Instr::GlobalGet(_)
             | Instr::RefNull(_)
             | Instr::RefFunc(_)
@@ -214,6 +216,7 @@ fn const_expr(expr: &[Instr], ty: ValType, globals: &[GlobalType], nfuncs: usize
         [Instr::I64Const(_), Instr::End] => ValType::I64,
         [Instr::F32Const(_), Instr::End] => ValType::F32,
         [Instr::F64Const(_), Instr::End] => ValType::F64,
+        [Instr::V128Const(_), Instr::End] => ValType::V128,
         [Instr::RefNull(t), Instr::End] => *t,
         [Instr::RefFunc(f), Instr::End] => {
             if *f as usize >= nfuncs {
@@ -683,6 +686,80 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
         MemoryCopy | MemoryFill => {
             memory(mc)?;
             c.pop_all(&[I32, I32, I32])?;
+        }
+        V128Const(_) => c.push(Some(ValType::V128)),
+        Shuffle(lanes) => {
+            if lanes.iter().any(|&l| l >= 32) {
+                return err("invalid lane index");
+            }
+            c.pop_all(&[ValType::V128, ValType::V128])?;
+            c.push(Some(ValType::V128));
+        }
+        SimdLane(op, l) => match simd_op(*op as u32).map(|o| o.kind) {
+            Some(SimdKind::Extract(t, n)) => {
+                if *l >= n {
+                    return err("invalid lane index");
+                }
+                c.pop_expect(ValType::V128)?;
+                c.push(Some(t));
+            }
+            Some(SimdKind::Replace(t, n)) => {
+                if *l >= n {
+                    return err("invalid lane index");
+                }
+                c.pop_all(&[ValType::V128, t])?;
+                c.push(Some(ValType::V128));
+            }
+            _ => unreachable!("decoded as a lane instruction"),
+        },
+        SimdMem(op, arg) => {
+            memory(mc)?;
+            let kind = simd_op(*op as u32).unwrap().kind;
+            let n = match kind {
+                SimdKind::Load(n) => n,
+                _ => 16,
+            };
+            if arg.align >= 32 || (1u64 << arg.align) > n as u64 {
+                return err("alignment must not be larger than natural");
+            }
+            if matches!(kind, SimdKind::Load(_)) {
+                c.pop_expect(I32)?;
+                c.push(Some(ValType::V128));
+            } else {
+                c.pop_all(&[I32, ValType::V128])?;
+            }
+        }
+        SimdMemLane(op, arg, l) => {
+            memory(mc)?;
+            let kind = simd_op(*op as u32).unwrap().kind;
+            let (SimdKind::LoadLane(n) | SimdKind::StoreLane(n)) = kind else {
+                unreachable!("decoded as a lane load or store")
+            };
+            if arg.align >= 32 || (1u64 << arg.align) > n as u64 {
+                return err("alignment must not be larger than natural");
+            }
+            if *l as u32 >= 16 / n {
+                return err("invalid lane index");
+            }
+            c.pop_all(&[I32, ValType::V128])?;
+            if matches!(kind, SimdKind::LoadLane(_)) {
+                c.push(Some(ValType::V128));
+            }
+        }
+        Simd(op) => {
+            let kind = simd_op(*op as u32).unwrap().kind;
+            let v = ValType::V128;
+            let (params, result) = match kind {
+                SimdKind::Splat(t) => (vec![t], v),
+                SimdKind::Unary => (vec![v], v),
+                SimdKind::Binary => (vec![v, v], v),
+                SimdKind::Ternary => (vec![v, v, v], v),
+                SimdKind::Test => (vec![v], I32),
+                SimdKind::Shift => (vec![v, I32], v),
+                _ => unreachable!("decoded as a plain SIMD instruction"),
+            };
+            c.pop_all(&params)?;
+            c.push(Some(result));
         }
     }
     Ok(())

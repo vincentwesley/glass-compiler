@@ -80,6 +80,35 @@ pub fn instr_text(m: &Module, func: &Func, i: &Instr) -> String {
             }
             s
         }
+        V128Const(b) => format!("{name} {}", crate::simd::fmt_v128(b)),
+        Shuffle(l) => format!(
+            "{name} {}",
+            l.iter()
+                .map(|x| x.to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
+        SimdLane(_, l) => format!("{name} {l}"),
+        SimdMem(op, a) | SimdMemLane(op, a, _) => {
+            let natural = match crate::simd::simd_op(*op as u32).unwrap().kind {
+                crate::simd::Kind::Load(n)
+                | crate::simd::Kind::LoadLane(n)
+                | crate::simd::Kind::StoreLane(n) => n,
+                _ => 16,
+            }
+            .trailing_zeros();
+            let mut s = name.to_string();
+            if a.offset != 0 {
+                s += &format!(" offset={}", a.offset);
+            }
+            if a.align != natural {
+                s += &format!(" align={}", 1u64 << a.align);
+            }
+            if let SimdMemLane(.., l) = i {
+                s += &format!(" {l}");
+            }
+            s
+        }
         I32Const(v) => format!("{name} {v}"),
         I64Const(v) => format!("{name} {v}"),
         F32Const(b) => format!("{name} {}", fmt_f32(*b)),

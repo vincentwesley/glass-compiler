@@ -11,6 +11,7 @@ use alloc::rc::Rc;
 
 use crate::exec::{exec_num, load, store as store_mem};
 use crate::module::*;
+use crate::simd;
 
 pub const PAGE: usize = 65536;
 pub const MAX_PAGES: u32 = 65536;
@@ -429,6 +430,7 @@ impl Store {
             Instr::I64Const(v) => Value::I64(v),
             Instr::F32Const(v) => Value::F32(v),
             Instr::F64Const(v) => Value::F64(v),
+            Instr::V128Const(v) => Value::V128(v),
             Instr::GlobalGet(x) => self.globals[inst.globals[x as usize] as usize].value,
             Instr::RefNull(t) => Value::default_of(t),
             Instr::RefFunc(f) => Value::FuncRef(Some(inst.funcs[f as usize])),
@@ -776,6 +778,13 @@ impl Thread {
                 exec_store_op(store, &module, ins, &mut self.stack)?
             }
             Num(op) => exec_num(&mut self.stack, *op)?,
+            V128Const(_) | Shuffle(_) | SimdLane(..) | Simd(_) => {
+                simd::exec_instr(ins, &mut self.stack, None)?;
+            }
+            SimdMem(..) | SimdMemLane(..) => {
+                let mem = &mut store.memories[module.memories[0] as usize].data;
+                self.last_mem = simd::exec_instr(ins, &mut self.stack, Some(mem))?;
+            }
         }
         Ok(())
     }

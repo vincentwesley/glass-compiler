@@ -42,7 +42,7 @@ export interface ModuleInfo {
 }
 
 export interface WasmValue {
-  type: 'i32' | 'i64' | 'f32' | 'f64' | 'funcref' | 'externref';
+  type: 'i32' | 'i64' | 'f32' | 'f64' | 'v128' | 'funcref' | 'externref';
   value: string;
   bits: string;
 }

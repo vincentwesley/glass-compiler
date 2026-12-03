@@ -1,4 +1,4 @@
-//! `glass-wasm bench [--json]`: the JIT against the interpreter on four small
+//! `glass-wasm bench [--json]`: the JIT against the interpreter on five small
 //! programs (bench/*.wat). Each runs once on each engine; the results must agree,
 //! and the times are wall-clock on this machine.
 
@@ -40,6 +40,13 @@ pub const BENCHES: &[Bench] = &[
         what: "Mandelbrot escape counts on a 200 by 200 grid: f64 arithmetic and comparisons",
         src: include_str!("../bench/mandel.wat"),
         arg: 200,
+    },
+    Bench {
+        name: "simd",
+        what:
+            "64 KiB of bytes, sixteen at a time, 500 passes: v128 loads, stores and lane arithmetic",
+        src: include_str!("../bench/simd.wat"),
+        arg: 500,
     },
 ];
 

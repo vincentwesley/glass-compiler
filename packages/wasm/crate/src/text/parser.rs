@@ -139,6 +139,81 @@ fn parse_float_lit(s: &Sexp, fmt: float::Format) -> Result<u64> {
     }
 }
 
+/// `offset=N`? `align=N`? before a memory instruction's other immediates;
+/// returns the memarg (natural alignment by default) and how many items it used.
+fn memarg_imm(imm: &[Sexp], natural_bytes: u32) -> Result<(MemArg, usize)> {
+    let mut used = 0;
+    let mut offset = 0u32;
+    let mut align = None;
+    if let Some(v) = imm
+        .get(used)
+        .and_then(|s| s.atom())
+        .and_then(|a| a.strip_prefix("offset="))
+    {
+        offset = match parse_nat(v) {
+            Some(x) if x <= u32::MAX as u64 => x as u32,
+            Some(_) => return fail("constant out of range", &imm[used]),
+            None => return fail("unknown operator", &imm[used]),
+        };
+        used += 1;
+    }
+    if let Some(v) = imm
+        .get(used)
+        .and_then(|s| s.atom())
+        .and_then(|a| a.strip_prefix("align="))
+    {
+        let a = match parse_nat(v) {
+            Some(x) if x <= u32::MAX as u64 => x as u32,
+            _ => return fail("unknown operator", &imm[used]),
+        };
+        if !a.is_power_of_two() {
+            return fail("alignment", &imm[used]);
+        }
+        align = Some(a.trailing_zeros());
+        used += 1;
+    }
+    let arg = MemArg {
+        align: align.unwrap_or(natural_bytes.trailing_zeros()),
+        offset,
+    };
+    Ok((arg, used))
+}
+
+/// `v128.const`'s immediates: a shape (`i8x16` … `f64x2`) and one literal per lane.
+pub fn v128_const(imm: &[Sexp], at_s: &Sexp) -> Result<([u8; 16], usize)> {
+    let Some(shape) = imm.first() else {
+        return fail("unexpected token", at_s);
+    };
+    let Some((w, is_float)) = shape.atom().and_then(crate::simd::shape_width) else {
+        return fail("unexpected token", shape);
+    };
+    let n = (128 / w) as usize;
+    let mut bits = Vec::with_capacity(n);
+    for k in 0..n {
+        let Some(x) = imm.get(1 + k) else {
+            return fail("wrong number of lane literals", at_s);
+        };
+        let Some(t) = x.atom() else {
+            return fail("wrong number of lane literals", x);
+        };
+        let v = if is_float {
+            let fmt = if w == 32 { float::F32 } else { float::F64 };
+            match float::parse(t, fmt) {
+                Ok(b) => b,
+                Err(float::FloatError::OutOfRange) => return fail("constant out of range", x),
+                Err(_) => return fail("unknown operator", x),
+            }
+        } else {
+            match parse_int(t, w) {
+                Ok(b) => b,
+                Err(m) => return fail(m, x),
+            }
+        };
+        bits.push(v);
+    }
+    Ok((crate::simd::build(w, |i| bits[i]), 1 + n))
+}
+
 // ---------------------------------------------------------------- names
 
 #[derive(Default)]
@@ -191,6 +266,7 @@ fn valtype(s: &Sexp) -> Result<ValType> {
         Some("f64") => Ok(ValType::F64),
         Some("funcref") => Ok(ValType::FuncRef),
         Some("externref") => Ok(ValType::ExternRef),
+        Some("v128") => Ok(ValType::V128),
         _ => fail("unexpected token", s),
     }
 }
@@ -1200,6 +1276,55 @@ impl<'c> Body<'c> {
         Ok(())
     }
 
+    /// A SIMD instruction with its immediates; returns how many items it used.
+    fn simd(&mut self, o: &crate::simd::SimdOp, imm: &[Sexp], at_s: &Sexp) -> Result<usize> {
+        use crate::simd::Kind;
+        let at = at_s.offset();
+        // A lane index: a natural number below 256.
+        let lane_at = |k: usize| -> Result<u8> {
+            let Some(x) = imm.get(k) else {
+                return fail("unexpected token", at_s);
+            };
+            match x.atom().and_then(parse_nat) {
+                Some(v) if v <= 255 => Ok(v as u8),
+                Some(_) => fail("malformed lane index", x),
+                None => fail("unexpected token", x),
+            }
+        };
+        let (ins, used) = match o.kind {
+            Kind::Load(n) => {
+                let (arg, used) = memarg_imm(imm, n)?;
+                (Instr::SimdMem(o.code, arg), used)
+            }
+            Kind::Store => {
+                let (arg, used) = memarg_imm(imm, 16)?;
+                (Instr::SimdMem(o.code, arg), used)
+            }
+            Kind::LoadLane(n) | Kind::StoreLane(n) => {
+                let (arg, used) = memarg_imm(imm, n)?;
+                (Instr::SimdMemLane(o.code, arg, lane_at(used)?), used + 1)
+            }
+            Kind::Extract(..) | Kind::Replace(..) => (Instr::SimdLane(o.code, lane_at(0)?), 1),
+            Kind::Shuffle => {
+                let mut lanes = [0u8; 16];
+                for (k, l) in lanes.iter_mut().enumerate() {
+                    if imm.get(k).is_none() {
+                        return fail("invalid lane length", at_s);
+                    }
+                    *l = lane_at(k)?;
+                }
+                (Instr::Shuffle(lanes), 16)
+            }
+            Kind::Const => {
+                let (bytes, used) = v128_const(imm, at_s)?;
+                (Instr::V128Const(bytes), used)
+            }
+            _ => (Instr::Simd(o.code), 0),
+        };
+        self.emit(ins, at);
+        Ok(used)
+    }
+
     /// One plain (non-block) instruction with its immediates; returns how many items it used.
     fn plain(&mut self, op: &str, imm: &[Sexp], at_s: &Sexp) -> Result<usize> {
         let at = at_s.offset();
@@ -1234,40 +1359,7 @@ impl<'c> Body<'c> {
             return Ok(0);
         }
         if let Some(mop) = mem_op_by_name(op) {
-            let mut used = 0;
-            let mut offset = 0u32;
-            let mut align = None;
-            if let Some(v) = imm
-                .get(used)
-                .and_then(|s| s.atom())
-                .and_then(|a| a.strip_prefix("offset="))
-            {
-                offset = match parse_nat(v) {
-                    Some(x) if x <= u32::MAX as u64 => x as u32,
-                    Some(_) => return fail("constant out of range", &imm[used]),
-                    None => return fail("unknown operator", &imm[used]),
-                };
-                used += 1;
-            }
-            if let Some(v) = imm
-                .get(used)
-                .and_then(|s| s.atom())
-                .and_then(|a| a.strip_prefix("align="))
-            {
-                let a = match parse_nat(v) {
-                    Some(x) if x <= u32::MAX as u64 => x as u32,
-                    _ => return fail("unknown operator", &imm[used]),
-                };
-                if !a.is_power_of_two() {
-                    return fail("alignment", &imm[used]);
-                }
-                align = Some(a.trailing_zeros());
-                used += 1;
-            }
-            let arg = MemArg {
-                align: align.unwrap_or(mop.bytes.trailing_zeros()),
-                offset,
-            };
+            let (arg, used) = memarg_imm(imm, mop.bytes)?;
             self.emit(
                 if crate::opcodes::is_store(mop.code) {
                     Instr::Store(mop.code, arg)
@@ -1277,6 +1369,9 @@ impl<'c> Body<'c> {
                 at,
             );
             return Ok(used);
+        }
+        if let Some(o) = crate::simd::simd_by_name(op) {
+            return self.simd(o, imm, at_s);
         }
         let ins = match op {
             "br" | "br_if" => {

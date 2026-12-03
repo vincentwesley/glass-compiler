@@ -686,3 +686,36 @@ Glass Compiler compiles Pane to a WebAssembly 1.0 module
   nothing; at instantiation, segments are applied in order, so earlier ones
   stay written when a later one traps).
 - `GLASS_JIT_WHY=1` prints why the JIT refused a function, if one ever is.
+
+## S34. SIMD
+
+- **Scope.** All of 2.0's fixed-width SIMD: the `v128` type and its 236
+  instructions (loads with extension, splat and zero; lane loads and stores;
+  shuffles and swizzles; lane extract and replace; integer, saturating,
+  bitwise, float, comparison, conversion and dot-product arithmetic). Relaxed
+  SIMD is a later proposal and not attempted.
+- **One table.** `simd::SIMD_OPS` lists every instruction once (sub-opcode,
+  name, kind), sorted by sub-opcode for binary search. The decoder, the text
+  parser, the validator, the interpreter, the disassembler and the JIT read
+  it; nothing else has a list of SIMD opcodes.
+- **A v128 is `[u8; 16]`, little-endian**, as in linear memory, so a load is
+  a copy and lanes are slices. **Float lanes go through the scalar float
+  instructions** (`exec_num` with the scalar opcode), so NaN propagation,
+  rounding and `min`/`max` signed-zero rules are the ones the scalar suite
+  already grades.
+- **The interpreter pays for it:** `Value` grew from 16 to 24 bytes, about
+  15% slower on the scalar benchmarks. Accepted: boxing v128 or splitting the
+  stack would cost more code than it saves, and the JIT is the fast path.
+- **The JIT's slots grew from 8 to 16 bytes**, and every move is sized by its
+  type. The first version moved whole 16-byte slots everywhere and was 4x to
+  8x slower on the scalar benchmarks: a 16-byte load from a slot just written
+  by an 8-byte store cannot be forwarded and waits for the store to retire.
+  With typed moves the scalar benchmarks match M9 within noise.
+- **Native SSE2 where it is plain:** `v128.const`, `v128.load`/`store`,
+  splats, lane extract and replace, `not`, `bitselect`, and the integer and
+  bitwise lane operations SSE2 has one instruction for. Unaligned `movups`
+  loads into registers first, so slots need no 16-byte alignment. Everything
+  else calls `helper_simd`, which runs the interpreter's `simd::exec_instr`:
+  one implementation, graded twice.
+- **The site carries the SIMD testsuite too:** 58 more `.wast` files, about
+  7 MB, fetched only when the visitor presses "Run the testsuite".

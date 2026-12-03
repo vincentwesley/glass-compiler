@@ -3,7 +3,7 @@ import { rowId } from '../recorded';
 import type { GlassWasm } from '../vm';
 
 // Every .wast file of the pinned testsuite, bundled as a same-origin asset.
-const FILES = import.meta.glob<string>('../../spec/test/core/*.wast', { query: '?url', import: 'default', eager: true });
+const FILES = import.meta.glob<string>(['../../spec/test/core/*.wast', '../../spec/test/core/simd/*.wast'], { query: '?url', import: 'default', eager: true });
 
 /** Runs the bundled testsuite in the browser and fills the "In your browser" column. */
 export function mountSpec(vm: GlassWasm) {

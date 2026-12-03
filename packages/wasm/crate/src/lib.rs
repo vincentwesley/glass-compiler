@@ -1,4 +1,4 @@
-//! Glass Wasm: a WebAssembly 1.0 virtual machine written from scratch to be
+//! Glass Wasm: a WebAssembly 2.0 virtual machine written from scratch to be
 //! looked through. Text and binary front ends, a validator, and an interpreter
 //! whose every step can be inspected.
 
@@ -42,6 +42,7 @@ pub mod module;
 pub mod opcodes;
 pub mod pane_host;
 pub mod runtime;
+pub mod simd;
 #[cfg(feature = "std")]
 pub mod spec;
 #[cfg(feature = "std")]
