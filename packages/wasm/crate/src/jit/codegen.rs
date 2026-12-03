@@ -98,6 +98,17 @@ pub fn compile(
     if nlocals + 1 > 1 << 20 {
         return Err("too many locals".into());
     }
+    // Native code reaches memory 0 through r14/r13 with 32-bit addresses; a
+    // module with more memories, or 64-bit memories or tables, is interpreted.
+    if module.memories.len() > 1
+        || module
+            .memories
+            .iter()
+            .any(|&m| store.memories[m as usize].is64)
+        || module.tables.iter().any(|&t| store.tables[t as usize].is64)
+    {
+        return Err("multi-memory and 64-bit memories are left to the interpreter".into());
+    }
 
     // Shared trap stubs.
     let traps: Vec<(TrapCode, Label)> = [
@@ -227,6 +238,10 @@ pub fn compile(
             }
         }
         match ins {
+            // Tail calls run in the interpreter, which can replace a frame.
+            ReturnCall(_) | ReturnCallIndirect(..) => {
+                return Err("tail calls are left to the interpreter".into())
+            }
             Unreachable => {
                 a.jmp(trap(TrapCode::Unreachable));
                 live = false;
@@ -431,7 +446,7 @@ pub fn compile(
                 address(
                     &mut a,
                     stack(h - 1),
-                    arg.offset,
+                    arg.offset as u32,
                     m.bytes,
                     trap(TrapCode::OutOfBounds),
                 );
@@ -458,7 +473,7 @@ pub fn compile(
                 address(
                     &mut a,
                     stack(h - 2),
-                    arg.offset,
+                    arg.offset as u32,
                     m.bytes,
                     trap(TrapCode::OutOfBounds),
                 );
@@ -472,14 +487,14 @@ pub fn compile(
                 }
                 h -= 2;
             }
-            MemorySize => {
+            MemorySize(_) => {
                 a.mov_rr(true, RAX, R13);
                 a.mov_imm(RCX, 16);
                 a.shift_cl(true, 5, RAX);
                 a.store64(stack(h), RAX);
                 h += 1;
             }
-            MemoryGrow => {
+            MemoryGrow(_) => {
                 a.mov_rr(true, RDI, R15);
                 a.mov_imm(RSI, module.memories[0] as u64);
                 a.lea(RDX, stack(h - 1));
@@ -548,7 +563,7 @@ pub fn compile(
                 address(
                     &mut a,
                     stack(at_addr),
-                    arg.offset,
+                    arg.offset as u32,
                     16,
                     trap(TrapCode::OutOfBounds),
                 );
@@ -588,8 +603,8 @@ pub fn compile(
                 h = base + pushes;
             }
             TruncSat(_) | TableGet(_) | TableSet(_) | TableSize(_) | TableGrow(_)
-            | TableFill(_) | TableCopy(..) | TableInit(..) | ElemDrop(_) | MemoryInit(_)
-            | DataDrop(_) | MemoryCopy | MemoryFill => {
+            | TableFill(_) | TableCopy(..) | TableInit(..) | ElemDrop(_) | MemoryInit(..)
+            | DataDrop(_) | MemoryCopy(..) | MemoryFill(_) => {
                 let (pops, pushes) = store_op_arity(ins);
                 let base = h - pops;
                 a.mov_rr(true, RDI, R15);
@@ -678,7 +693,7 @@ fn address(a: &mut Asm, at: Mem, offset: u32, bytes: u32, oob: Label) {
 /// two-operand one has them at `first` and `last` (one-operand: at `last`);
 /// the result goes to the first operand's slot. Operands are loaded with movups
 /// and combined register to register, so slots need no alignment.
-fn native_simd(a: &mut Asm, op: u8, first: Mem, last: Mem) -> bool {
+fn native_simd(a: &mut Asm, op: u16, first: Mem, last: Mem) -> bool {
     use crate::simd::{simd_op, Kind};
     let kind = simd_op(op as u32).unwrap().kind;
     // (prefix, opcode, operands swapped, cmpps/cmppd predicate)
@@ -802,7 +817,7 @@ fn native_simd(a: &mut Asm, op: u8, first: Mem, last: Mem) -> bool {
 
 /// extract_lane / replace_lane natively for 32- and 64-bit lanes and the i8/i16
 /// extracts: the lane is at a fixed byte offset in the slot.
-fn native_lane(a: &mut Asm, op: u8, l: i32, first: Mem, last: Mem) -> bool {
+fn native_lane(a: &mut Asm, op: u16, l: i32, first: Mem, last: Mem) -> bool {
     let at = |m: Mem, bytes: i32| Mem {
         disp: m.disp + l * bytes,
         ..m

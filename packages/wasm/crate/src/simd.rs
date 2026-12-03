@@ -51,7 +51,7 @@ pub enum Kind {
 }
 
 pub struct SimdOp {
-    pub code: u8,
+    pub code: u16,
     pub name: &'static str,
     pub kind: Kind,
 }
@@ -302,11 +302,32 @@ pub const SIMD_OPS: &[SimdOp] = ops! {
     0xfd "i32x4.trunc_sat_f64x2_u_zero" Unary;
     0xfe "f64x2.convert_low_i32x4_s" Unary;
     0xff "f64x2.convert_low_i32x4_u" Unary;
+    // Relaxed SIMD (WebAssembly 3.0).
+    0x100 "i8x16.relaxed_swizzle" Binary;
+    0x101 "i32x4.relaxed_trunc_f32x4_s" Unary;
+    0x102 "i32x4.relaxed_trunc_f32x4_u" Unary;
+    0x103 "i32x4.relaxed_trunc_f64x2_s_zero" Unary;
+    0x104 "i32x4.relaxed_trunc_f64x2_u_zero" Unary;
+    0x105 "f32x4.relaxed_madd" Ternary;
+    0x106 "f32x4.relaxed_nmadd" Ternary;
+    0x107 "f64x2.relaxed_madd" Ternary;
+    0x108 "f64x2.relaxed_nmadd" Ternary;
+    0x109 "i8x16.relaxed_laneselect" Ternary;
+    0x10a "i16x8.relaxed_laneselect" Ternary;
+    0x10b "i32x4.relaxed_laneselect" Ternary;
+    0x10c "i64x2.relaxed_laneselect" Ternary;
+    0x10d "f32x4.relaxed_min" Binary;
+    0x10e "f32x4.relaxed_max" Binary;
+    0x10f "f64x2.relaxed_min" Binary;
+    0x110 "f64x2.relaxed_max" Binary;
+    0x111 "i16x8.relaxed_q15mulr_s" Binary;
+    0x112 "i16x8.relaxed_dot_i8x16_i7x16_s" Binary;
+    0x113 "i32x4.relaxed_dot_i8x16_i7x16_add_s" Ternary;
 };
 
 /// The instruction with this sub-opcode, if there is one.
 pub fn simd_op(code: u32) -> Option<&'static SimdOp> {
-    let code = u8::try_from(code).ok()?;
+    let code = u16::try_from(code).ok()?;
     SIMD_OPS
         .binary_search_by_key(&code, |o| o.code)
         .ok()
@@ -318,7 +339,7 @@ pub fn simd_by_name(name: &str) -> Option<&'static SimdOp> {
 }
 
 /// The name of the instruction with this sub-opcode ("?" if none).
-pub fn simd_name(code: u8) -> &'static str {
+pub fn simd_name(code: u16) -> &'static str {
     simd_op(code as u32).map_or("?", |o| o.name)
 }
 
@@ -444,7 +465,7 @@ pub fn pop_v128(s: &mut Vec<Value>) -> V128 {
 }
 
 /// `*.splat`: a vector with every lane `v`.
-pub fn splat(op: u8, v: Value) -> V128 {
+pub fn splat(op: u16, v: Value) -> V128 {
     let (w, x) = match (op, v) {
         (0x0f, Value::I32(x)) => (8, x as u32 as u64),
         (0x10, Value::I32(x)) => (16, x as u32 as u64),
@@ -458,7 +479,7 @@ pub fn splat(op: u8, v: Value) -> V128 {
 }
 
 /// `*.extract_lane`.
-pub fn extract(op: u8, v: &V128, i: usize) -> Value {
+pub fn extract(op: u16, v: &V128, i: usize) -> Value {
     match op {
         0x15 => Value::I32(sx(lane(v, 8, i), 8) as i32),
         0x16 => Value::I32(lane(v, 8, i) as i32),
@@ -472,7 +493,7 @@ pub fn extract(op: u8, v: &V128, i: usize) -> Value {
 }
 
 /// `*.replace_lane`.
-pub fn replace(op: u8, v: &V128, i: usize, x: Value) -> V128 {
+pub fn replace(op: u16, v: &V128, i: usize, x: Value) -> V128 {
     let (w, bits) = match (op, x) {
         (0x17, Value::I32(x)) => (8, x as u32 as u64),
         (0x1a, Value::I32(x)) => (16, x as u32 as u64),
@@ -498,7 +519,7 @@ pub fn shuffle(a: &V128, b: &V128, s: &V128) -> V128 {
 }
 
 /// The vector a SIMD load produces from the bytes it read.
-pub fn load_value(op: u8, bytes: &[u8]) -> V128 {
+pub fn load_value(op: u16, bytes: &[u8]) -> V128 {
     let at = |w: u32, i: usize| {
         let b = (w / 8) as usize;
         let mut x = [0u8; 8];
@@ -523,8 +544,12 @@ pub fn load_value(op: u8, bytes: &[u8]) -> V128 {
 }
 
 /// Every instruction of kind Unary, Binary, Ternary, Test or Shift, on the operand stack.
-pub fn exec_simd(s: &mut Vec<Value>, op: u8) {
+pub fn exec_simd(s: &mut Vec<Value>, op: u16) {
+    if op >= 0x100 {
+        return relaxed(s, op);
+    }
     let kind = simd_op(op as u32).expect("validated").kind;
+    let op = op as u8;
     let r = match kind {
         Test => {
             let a = pop_v128(s);
@@ -558,6 +583,81 @@ pub fn exec_simd(s: &mut Vec<Value>, op: u8) {
         _ => unreachable!("not a plain SIMD instruction"),
     };
     s.push(Value::V128(r));
+}
+
+/// Relaxed SIMD. The standard lets each of these pick among a few results;
+/// Glass Wasm always picks the same one, the deterministic choice the spec
+/// lists first: the plain SIMD instruction where there is one, multiply then
+/// add (not fused) for madd, a bit select for laneselect, and signed bytes for
+/// the dot products.
+fn relaxed(s: &mut Vec<Value>, op: u16) {
+    let r = match op {
+        0x100 => {
+            let b = pop_v128(s);
+            let a = pop_v128(s);
+            binary(0x0e, &a, &b) // i8x16.swizzle
+        }
+        0x101..=0x104 => {
+            let a = pop_v128(s);
+            unary([0xf8, 0xf9, 0xfc, 0xfd][(op - 0x101) as usize], &a)
+        }
+        0x105..=0x108 => {
+            let c = pop_v128(s);
+            let b = pop_v128(s);
+            let a = pop_v128(s);
+            let neg = op == 0x106 || op == 0x108;
+            if op <= 0x106 {
+                build(32, |i| {
+                    let f = |v: &V128| f32::from_bits(lane(v, 32, i) as u32);
+                    let p = f(&a) * f(&b);
+                    (if neg { -p } else { p } + f(&c)).to_bits() as u64
+                })
+            } else {
+                build(64, |i| {
+                    let f = |v: &V128| f64::from_bits(lane(v, 64, i));
+                    let p = f(&a) * f(&b);
+                    (if neg { -p } else { p } + f(&c)).to_bits()
+                })
+            }
+        }
+        0x109..=0x10c => {
+            let c = pop_v128(s);
+            let b = pop_v128(s);
+            let a = pop_v128(s);
+            core::array::from_fn(|i| (a[i] & c[i]) | (b[i] & !c[i]))
+        }
+        0x10d..=0x111 => {
+            let b = pop_v128(s);
+            let a = pop_v128(s);
+            binary(
+                [0xe8, 0xe9, 0xf4, 0xf5, 0x82][(op - 0x10d) as usize],
+                &a,
+                &b,
+            )
+        }
+        0x112 => {
+            let b = pop_v128(s);
+            let a = pop_v128(s);
+            build(16, |i| dot_pair(&a, &b, i) as u16 as u64)
+        }
+        0x113 => {
+            let c = pop_v128(s);
+            let b = pop_v128(s);
+            let a = pop_v128(s);
+            build(32, |i| {
+                let d = dot_pair(&a, &b, 2 * i) as i32 + dot_pair(&a, &b, 2 * i + 1) as i32;
+                d.wrapping_add(lane(&c, 32, i) as u32 as i32) as u32 as u64
+            })
+        }
+        _ => unreachable!("not a relaxed SIMD instruction"),
+    };
+    s.push(Value::V128(r));
+}
+
+/// Signed bytes 2i and 2i+1 of `a` times those of `b`, summed and wrapped to 16 bits.
+fn dot_pair(a: &V128, b: &V128, i: usize) -> i16 {
+    let m = |j: usize| (a[j] as i8 as i16).wrapping_mul(b[j] as i8 as i16);
+    m(2 * i).wrapping_add(m(2 * i + 1))
 }
 
 fn test(op: u8, a: &V128) -> i32 {
@@ -860,10 +960,6 @@ pub fn exec_instr(
     stack: &mut Vec<Value>,
     mem: Option<&mut [u8]>,
 ) -> Result<Option<(u64, u32, bool)>, Trap> {
-    let pop_i32 = |s: &mut Vec<Value>| match pop(s) {
-        Value::I32(v) => v,
-        v => unreachable!("validated: expected i32, got {v}"),
-    };
     match ins {
         Instr::V128Const(b) => stack.push(Value::V128(*b)),
         Instr::Shuffle(lanes) => {
@@ -897,24 +993,24 @@ pub fn exec_instr(
             let mem = mem.expect("validated: a memory");
             return match simd_op(*op as u32).unwrap().kind {
                 Kind::Load(n) => {
-                    let addr = pop_i32(stack);
+                    let addr = crate::exec::addr_of(stack.pop().unwrap());
                     let r = range(mem.len(), addr, arg.offset, n as usize)?;
                     stack.push(Value::V128(load_value(*op, &mem[r])));
-                    Ok(Some((addr as u32 as u64 + arg.offset as u64, n, false)))
+                    Ok(Some((addr.wrapping_add(arg.offset), n, false)))
                 }
                 _ => {
                     let v = pop_v128(stack);
-                    let addr = pop_i32(stack);
+                    let addr = crate::exec::addr_of(stack.pop().unwrap());
                     let r = range(mem.len(), addr, arg.offset, 16)?;
                     mem[r].copy_from_slice(&v);
-                    Ok(Some((addr as u32 as u64 + arg.offset as u64, 16, true)))
+                    Ok(Some((addr.wrapping_add(arg.offset), 16, true)))
                 }
             };
         }
         Instr::SimdMemLane(op, arg, l) => {
             let mem = mem.expect("validated: a memory");
             let v = pop_v128(stack);
-            let addr = pop_i32(stack);
+            let addr = crate::exec::addr_of(stack.pop().unwrap());
             let (n, is_store) = match simd_op(*op as u32).unwrap().kind {
                 Kind::LoadLane(n) => (n as usize, false),
                 Kind::StoreLane(n) => (n as usize, true),
@@ -929,11 +1025,7 @@ pub fn exec_instr(
                 v[at..at + n].copy_from_slice(&mem[r]);
                 stack.push(Value::V128(v));
             }
-            return Ok(Some((
-                addr as u32 as u64 + arg.offset as u64,
-                n as u32,
-                is_store,
-            )));
+            return Ok(Some((addr.wrapping_add(arg.offset), n as u32, is_store)));
         }
         _ => unreachable!("not a SIMD instruction"),
     }

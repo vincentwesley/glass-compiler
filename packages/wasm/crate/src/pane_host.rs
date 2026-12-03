@@ -56,7 +56,11 @@ pub fn exports(store: &mut Store, module: &Module) -> Result<Option<Exports>, St
         return Ok(None);
     }
     let mem = store
-        .add_memory(limits.unwrap_or(Limits { min: 1, max: None }))
+        .add_memory(limits.unwrap_or(Limits {
+            min: 1,
+            max: None,
+            is64: false,
+        }))
         .map_err(|t| t.0)?;
     let mut exports = Exports::new();
     exports.insert("memory".to_string(), ExternVal::Memory(mem));

@@ -7,17 +7,35 @@ use std::process::ExitCode;
 use glass_wasm::json;
 use glass_wasm::spec::{FileResult, Runner};
 
-fn wast_files(p: &Path) -> Vec<PathBuf> {
-    if p.is_dir() {
-        let mut v: Vec<PathBuf> = std::fs::read_dir(p)
+/// The scripts under `p` (a file, or a directory and its subdirectories), each
+/// with its name: its path below `p`, such as `memory64/load64.wast`.
+fn wast_files(p: &Path) -> Vec<(PathBuf, String)> {
+    fn walk(dir: &Path, prefix: &str, out: &mut Vec<(PathBuf, String)>) {
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
             .expect("readable directory")
             .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().is_some_and(|e| e == "wast"))
             .collect();
-        v.sort();
+        entries.sort();
+        // Files first, then each subdirectory's.
+        for e in entries
+            .iter()
+            .filter(|e| e.extension().is_some_and(|x| x == "wast"))
+        {
+            let name = e.file_name().unwrap().to_string_lossy();
+            out.push((e.clone(), format!("{prefix}{name}")));
+        }
+        for e in entries.iter().filter(|e| e.is_dir()) {
+            let name = e.file_name().unwrap().to_string_lossy();
+            walk(e, &format!("{prefix}{name}/"), out);
+        }
+    }
+    if p.is_dir() {
+        let mut v = Vec::new();
+        walk(p, "", &mut v);
         v
     } else {
-        vec![p.to_path_buf()]
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        vec![(p.to_path_buf(), name)]
     }
 }
 
@@ -109,7 +127,7 @@ fn main() -> ExitCode {
     }
     let mut results: Vec<(String, FileResult)> = Vec::new();
     for p in &paths[1..] {
-        for f in wast_files(Path::new(p)) {
+        for (f, name) in wast_files(Path::new(p)) {
             let src = match std::fs::read_to_string(&f) {
                 Ok(s) => s,
                 Err(e) => {
@@ -124,10 +142,9 @@ fn main() -> ExitCode {
             }
             let r = runner.run_script(&src);
             stats.add(&runner);
-            let name = f.file_name().unwrap().to_string_lossy().into_owned();
             if !json_out {
                 println!(
-                    "{:<32} {:>5} / {:<5} {}",
+                    "{:<40} {:>5} / {:<5} {}",
                     name,
                     r.passed,
                     r.total(),

@@ -143,16 +143,16 @@ fn parse_float_lit(s: &Sexp, fmt: float::Format) -> Result<u64> {
 /// returns the memarg (natural alignment by default) and how many items it used.
 fn memarg_imm(imm: &[Sexp], natural_bytes: u32) -> Result<(MemArg, usize)> {
     let mut used = 0;
-    let mut offset = 0u32;
+    let mut offset = 0u64;
     let mut align = None;
     if let Some(v) = imm
         .get(used)
         .and_then(|s| s.atom())
         .and_then(|a| a.strip_prefix("offset="))
     {
+        // Up to 64 bits (memory64); the validator checks it fits a 32-bit memory.
         offset = match parse_nat(v) {
-            Some(x) if x <= u32::MAX as u64 => x as u32,
-            Some(_) => return fail("constant out of range", &imm[used]),
+            Some(x) => x,
             None => return fail("unknown operator", &imm[used]),
         };
         used += 1;
@@ -163,8 +163,8 @@ fn memarg_imm(imm: &[Sexp], natural_bytes: u32) -> Result<(MemArg, usize)> {
         .and_then(|a| a.strip_prefix("align="))
     {
         let a = match parse_nat(v) {
-            Some(x) if x <= u32::MAX as u64 => x as u32,
-            _ => return fail("unknown operator", &imm[used]),
+            Some(x) => x,
+            None => return fail("unknown operator", &imm[used]),
         };
         if !a.is_power_of_two() {
             return fail("alignment", &imm[used]);
@@ -175,6 +175,7 @@ fn memarg_imm(imm: &[Sexp], natural_bytes: u32) -> Result<(MemArg, usize)> {
     let arg = MemArg {
         align: align.unwrap_or(natural_bytes.trailing_zeros()),
         offset,
+        mem: 0,
     };
     Ok((arg, used))
 }
@@ -425,11 +426,21 @@ fn inline_exports_imports(items: &[Sexp]) -> Result<Inline<'_>> {
     Ok((exports, import, &items[i..]))
 }
 
+/// An optional address type before a memory's or table's limits: `i64` makes it 64-bit.
+fn addr_type(items: &[Sexp]) -> (bool, &[Sexp]) {
+    match items.first().and_then(|s| s.atom()) {
+        Some("i64") => (true, &items[1..]),
+        Some("i32") => (false, &items[1..]),
+        _ => (false, items),
+    }
+}
+
 fn limits(items: &[Sexp], at: &Sexp) -> Result<Limits> {
-    let nat = |s: &Sexp| -> Result<u32> {
+    let (is64, items) = addr_type(items);
+    let nat = |s: &Sexp| -> Result<u64> {
         match s.atom().and_then(parse_nat) {
-            Some(v) if v <= u32::MAX as u64 => Ok(v as u32),
-            Some(_) => fail("constant out of range", s),
+            // Any u64: the validator rejects sizes too large for the type.
+            Some(v) => Ok(v),
             None => fail("unexpected token", s),
         }
     };
@@ -437,10 +448,12 @@ fn limits(items: &[Sexp], at: &Sexp) -> Result<Limits> {
         [min] => Ok(Limits {
             min: nat(min)?,
             max: None,
+            is64,
         }),
         [min, max] => Ok(Limits {
             min: nat(min)?,
             max: Some(nat(max)?),
+            is64,
         }),
         _ => fail("unexpected token", at),
     }
@@ -652,24 +665,33 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                         name,
                         desc: ImportDesc::Table(t),
                     });
-                } else if rest.len() == 2 && rest[1].is_form("elem") {
-                    // (table reftype (elem …)): a table exactly as big as its active segment.
+                } else if addr_type(rest).1.len() == 2 && addr_type(rest).1[1].is_form("elem") {
+                    // (table [i64] reftype (elem …)): a table exactly as big as its active segment.
+                    let (is64, rest) = addr_type(rest);
                     let ty = reftype(&rest[0])?;
                     let items = &rest[1].list().unwrap()[1..];
                     let init = elem_items(items, ty, &mut ctx)?;
-                    let n = init.len() as u32;
+                    let n = init.len() as u64;
                     m.tables.push(TableType {
                         elem: ty,
                         limits: Limits {
                             min: n,
                             max: Some(n),
+                            is64,
                         },
                     });
                     m.elems.push(Elem {
                         ty,
                         mode: SegMode::Active {
                             index: my_index,
-                            offset: vec![Instr::I32Const(0), Instr::End],
+                            offset: vec![
+                                if is64 {
+                                    Instr::I64Const(0)
+                                } else {
+                                    Instr::I32Const(0)
+                                },
+                                Instr::End,
+                            ],
                         },
                         init,
                     });
@@ -693,7 +715,8 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                         name,
                         desc: ImportDesc::Memory(limits(rest, f)?),
                     });
-                } else if rest.len() == 1 && rest[0].is_form("data") {
+                } else if addr_type(rest).1.len() == 1 && addr_type(rest).1[0].is_form("data") {
+                    let (is64, rest) = addr_type(rest);
                     let mut bytes = Vec::new();
                     for s in &rest[0].list().unwrap()[1..] {
                         match s.string() {
@@ -701,15 +724,23 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                             None => return fail("unexpected token", s),
                         }
                     }
-                    let pages = (bytes.len() as u64).div_ceil(65536) as u32;
+                    let pages = (bytes.len() as u64).div_ceil(65536);
                     m.memories.push(Limits {
                         min: pages,
                         max: Some(pages),
+                        is64,
                     });
                     m.datas.push(Data {
                         mode: SegMode::Active {
                             index: my_index,
-                            offset: vec![Instr::I32Const(0), Instr::End],
+                            offset: vec![
+                                if is64 {
+                                    Instr::I64Const(0)
+                                } else {
+                                    Instr::I32Const(0)
+                                },
+                                Instr::End,
+                            ],
                         },
                         bytes,
                     });
@@ -1249,17 +1280,18 @@ impl<'c> Body<'c> {
                 // Immediates are the leading non-list items; the rest are folded operands.
                 let n_imm = rest.iter().take_while(|x| x.list().is_none()).count();
                 // call_indirect's typeuse is made of lists; it is part of the immediates.
-                let typeuse_len = if op == "call_indirect" || op == "select" {
-                    n_imm
-                        + rest[n_imm..]
-                            .iter()
-                            .take_while(|x| {
-                                x.is_form("type") || x.is_form("param") || x.is_form("result")
-                            })
-                            .count()
-                } else {
-                    0
-                };
+                let typeuse_len =
+                    if op == "call_indirect" || op == "return_call_indirect" || op == "select" {
+                        n_imm
+                            + rest[n_imm..]
+                                .iter()
+                                .take_while(|x| {
+                                    x.is_form("type") || x.is_form("param") || x.is_form("result")
+                                })
+                                .count()
+                    } else {
+                        0
+                    };
                 let imm_end = n_imm.max(typeuse_len);
                 for operand in &rest[imm_end..] {
                     if operand.list().is_none() {
@@ -1293,16 +1325,23 @@ impl<'c> Body<'c> {
         };
         let (ins, used) = match o.kind {
             Kind::Load(n) => {
-                let (arg, used) = memarg_imm(imm, n)?;
-                (Instr::SimdMem(o.code, arg), used)
+                let (mem, k) = self.mem_index(imm, false)?;
+                let (arg, used) = memarg_imm(&imm[k..], n)?;
+                (Instr::SimdMem(o.code, MemArg { mem, ..arg }), k + used)
             }
             Kind::Store => {
-                let (arg, used) = memarg_imm(imm, 16)?;
-                (Instr::SimdMem(o.code, arg), used)
+                let (mem, k) = self.mem_index(imm, false)?;
+                let (arg, used) = memarg_imm(&imm[k..], 16)?;
+                (Instr::SimdMem(o.code, MemArg { mem, ..arg }), k + used)
             }
             Kind::LoadLane(n) | Kind::StoreLane(n) => {
-                let (arg, used) = memarg_imm(imm, n)?;
-                (Instr::SimdMemLane(o.code, arg, lane_at(used)?), used + 1)
+                let (mem, k) = self.mem_index(imm, true)?;
+                let (arg, used) = memarg_imm(&imm[k..], n)?;
+                let lane = lane_at(k + used)?;
+                (
+                    Instr::SimdMemLane(o.code, MemArg { mem, ..arg }, lane),
+                    k + used + 1,
+                )
             }
             Kind::Extract(..) | Kind::Replace(..) => (Instr::SimdLane(o.code, lane_at(0)?), 1),
             Kind::Shuffle => {
@@ -1325,6 +1364,25 @@ impl<'c> Body<'c> {
         Ok(used)
     }
 
+    /// An optional memory index before a memory instruction's other immediates: (index, items
+    /// used). With `lane`, a lone number is the lane, so an index needs a lane or memarg after it.
+    fn mem_index(&self, imm: &[Sexp], lane: bool) -> Result<(u32, usize)> {
+        let Some(first) = imm.first().filter(|x| is_index(x)) else {
+            return Ok((0, 0));
+        };
+        if lane {
+            let next_is_arg = imm.get(1).is_some_and(|x| {
+                is_index(x)
+                    || x.atom()
+                        .is_some_and(|a| a.starts_with("offset=") || a.starts_with("align="))
+            });
+            if !next_is_arg && !matches!(first, Sexp::Tok(Tok::Id(_), _)) {
+                return Ok((0, 0));
+            }
+        }
+        Ok((self.ctx.memories.resolve(first, "memory")?, 1))
+    }
+
     /// One plain (non-block) instruction with its immediates; returns how many items it used.
     fn plain(&mut self, op: &str, imm: &[Sexp], at_s: &Sexp) -> Result<usize> {
         let at = at_s.offset();
@@ -1339,13 +1397,33 @@ impl<'c> Body<'c> {
             "nop" => Some(Instr::Nop),
             "return" => Some(Instr::Return),
             "drop" => Some(Instr::Drop),
-            "memory.size" => Some(Instr::MemorySize),
-            "memory.grow" => Some(Instr::MemoryGrow),
             "ref.is_null" => Some(Instr::RefIsNull),
-            "memory.copy" => Some(Instr::MemoryCopy),
-            "memory.fill" => Some(Instr::MemoryFill),
             _ => None,
         };
+        // Memory instructions take an optional memory index (multiple memories).
+        if matches!(op, "memory.size" | "memory.grow" | "memory.fill") {
+            let (m, k) = self.mem_index(imm, false)?;
+            let ins = match op {
+                "memory.size" => Instr::MemorySize(m),
+                "memory.grow" => Instr::MemoryGrow(m),
+                _ => Instr::MemoryFill(m),
+            };
+            self.emit(ins, at);
+            return Ok(k);
+        }
+        if op == "memory.copy" {
+            let (d, k) = self.mem_index(imm, false)?;
+            let (s, k2) = if k == 1 {
+                self.mem_index(&imm[1..], false)?
+            } else {
+                (0, 0)
+            };
+            if k == 1 && k2 == 0 {
+                return fail("unexpected token", at_s);
+            }
+            self.emit(Instr::MemoryCopy(d, if k == 1 { s } else { 0 }), at);
+            return Ok(k + k2);
+        }
         if let Some(ins) = simple {
             self.emit(ins, at);
             return Ok(0);
@@ -1359,7 +1437,9 @@ impl<'c> Body<'c> {
             return Ok(0);
         }
         if let Some(mop) = mem_op_by_name(op) {
-            let (arg, used) = memarg_imm(imm, mop.bytes)?;
+            let (mem, k) = self.mem_index(imm, false)?;
+            let (arg, used) = memarg_imm(&imm[k..], mop.bytes)?;
+            let arg = MemArg { mem, ..arg };
             self.emit(
                 if crate::opcodes::is_store(mop.code) {
                     Instr::Store(mop.code, arg)
@@ -1368,7 +1448,7 @@ impl<'c> Body<'c> {
                 },
                 at,
             );
-            return Ok(used);
+            return Ok(k + used);
         }
         if let Some(o) = crate::simd::simd_by_name(op) {
             return self.simd(o, imm, at_s);
@@ -1400,11 +1480,16 @@ impl<'c> Body<'c> {
                 self.emit(Instr::BrTable(ls.into_boxed_slice(), default), at);
                 return Ok(n);
             }
-            "call" => {
+            "call" | "return_call" => {
                 need(1)?;
-                Instr::Call(self.ctx.funcs.resolve(&imm[0], "function")?)
+                let f = self.ctx.funcs.resolve(&imm[0], "function")?;
+                if op == "call" {
+                    Instr::Call(f)
+                } else {
+                    Instr::ReturnCall(f)
+                }
             }
-            "call_indirect" => {
+            "call_indirect" | "return_call_indirect" => {
                 // An optional table index, then the typeuse.
                 let mut table = 0;
                 let mut k = 0;
@@ -1414,7 +1499,14 @@ impl<'c> Body<'c> {
                 }
                 let (tu, used) = parse_typeuse(&imm[k..], self.ctx, false)?;
                 let t = resolve_typeuse(&tu, &mut self.ctx.types, at_s)?;
-                self.emit(Instr::CallIndirect(t, table), at);
+                self.emit(
+                    if op == "call_indirect" {
+                        Instr::CallIndirect(t, table)
+                    } else {
+                        Instr::ReturnCallIndirect(t, table)
+                    },
+                    at,
+                );
                 return Ok(k + used);
             }
             "select" => {
@@ -1489,14 +1581,20 @@ impl<'c> Body<'c> {
                 need(1)?;
                 Instr::ElemDrop(self.ctx.elems.resolve(&imm[0], "elem segment")?)
             }
-            "memory.init" | "data.drop" => {
+            "memory.init" => {
                 need(1)?;
-                let d = self.ctx.datas.resolve(&imm[0], "data segment")?;
-                if op == "memory.init" {
-                    Instr::MemoryInit(d)
-                } else {
-                    Instr::DataDrop(d)
+                // `memory.init mem? data`: two indices name the memory first.
+                if imm.len() >= 2 && is_index(&imm[0]) && is_index(&imm[1]) {
+                    let m = self.ctx.memories.resolve(&imm[0], "memory")?;
+                    let d = self.ctx.datas.resolve(&imm[1], "data segment")?;
+                    self.emit(Instr::MemoryInit(d, m), at);
+                    return Ok(2);
                 }
+                Instr::MemoryInit(self.ctx.datas.resolve(&imm[0], "data segment")?, 0)
+            }
+            "data.drop" => {
+                need(1)?;
+                Instr::DataDrop(self.ctx.datas.resolve(&imm[0], "data segment")?)
             }
             "local.get" | "local.set" | "local.tee" => {
                 need(1)?;
@@ -1608,7 +1706,8 @@ mod tests {
             m.memories[0],
             Limits {
                 min: 1,
-                max: Some(1)
+                max: Some(1),
+                is64: false
             }
         );
         assert_eq!(m.datas[0].bytes, b"hi");
@@ -1618,7 +1717,8 @@ mod tests {
                 elem: ValType::FuncRef,
                 limits: Limits {
                     min: 1,
-                    max: Some(1)
+                    max: Some(1),
+                    is64: false
                 }
             }
         );
