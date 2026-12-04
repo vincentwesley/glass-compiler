@@ -112,7 +112,9 @@ Each milestone gets its own PR, merged when its checks pass.
 | M15 ✓ | **Glass Wasm: a garbage collector the debugger can show** (done 2026-12-04) | Mark and sweep with a free list, run by the outermost thread between instructions, roots from the stack, frames, globals, `any` tables, element segments, exceptions and boxes (DECISIONS S39). The debugger's Heap box shows live objects, collections and what they freed; a new example makes garbage to watch. |
 | M16 ✓ | **Glass Wasm: threads** (done 2026-12-04) | Shared memories, every atomic instruction, `memory.atomic.wait` and `notify`, run by taking turns on one host thread (DECISIONS S40). Graded by the threads proposal's testsuite: 551 / 551 in 13 files, interpreted and with the JIT. The debugger starts threads through a `thread` host and lists them; a new example shows a data race next to an atomic counter. |
 
-Stretch: JIT values in registers, on-stack replacement and native tail calls.
+| M17 ✓ | **Glass Wasm: JIT values in registers** (done 2026-12-04) | A Liftoff-style register cache: operand values stay in registers, constants and local reads are deferred, comparisons branch straight from the flags, and the four most used integer locals live in registers (DECISIONS S41). The loop benchmark runs 7 times faster than with M8's JIT, the sieve 2.5 times. The testsuites still pass with `--jit`. |
+
+Stretch: JIT on-stack replacement and native tail calls.
 
 ## Definition of done for every member
 

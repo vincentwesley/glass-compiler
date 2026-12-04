@@ -97,14 +97,20 @@ its status.
 On Linux x86-64 the command-line build can compile WebAssembly to machine code
 (the page stays an interpreter, so it can be stepped through):
 
-- **One pass, static slots.** Validation fixes the operand-stack height at every
-  instruction, so every value has a slot known when compiling, and
-  `i32.add` becomes three instructions. Integer arithmetic and comparisons,
-  locals, memory, branches, `br_table`, calls between compiled functions and
-  f32/f64 add, sub, mul, div and comparisons are native; everything else
-  (other float operations, conversions, globals, host and indirect calls,
-  `memory.grow`) calls the interpreter's own code through a helper, so every
-  function compiles.
+- **One pass, values in registers.** Validation fixes the operand-stack
+  height at every instruction, so every value has a slot known when
+  compiling. While compiling, the JIT tracks where each value really is: a
+  constant, a local not yet read, a register, or a comparison still in the
+  flags. A value is written to its slot only at a join, a call or an
+  instruction done by a helper. The four most used integer locals live in
+  registers for the whole function. A comparison followed by `br_if` or `if`
+  becomes `cmp` and one conditional jump, and `x = x + y` becomes one `add`.
+  Integer arithmetic and comparisons, locals, memory, branches, `br_table`,
+  calls between compiled functions (a recursive call goes straight to the
+  function's start) and f32/f64 add, sub, mul, div and comparisons are
+  native. Everything else (other float operations, conversions, globals,
+  host and indirect calls, `memory.grow`) calls the interpreter's own code
+  through a helper, so every function compiles.
 - **W^X**, through mmap and mprotect: code is never writable and executable at
   once. No dependencies.
 - **Traps** come back to the entry with the interpreter's own messages.
@@ -122,13 +128,17 @@ several memories, 64-bit memories or tables, or GC types.
 
 | Program | Interpreter | JIT | Faster |
 | --- | --- | --- | --- |
-| fib(30), recursive: calls and i32 arithmetic | 0.21 s | 0.008 s | about 25x |
-| an i64 checksum loop, 10 million times round | 1.38 s | 0.034 s | about 40x |
-| the sieve of Eratosthenes below 2 million (memory) | 0.56 s | 0.017 s | about 30x |
-| Mandelbrot on a 200 by 200 grid (f64) | 0.18 s | 0.010 s | about 18x |
-| 64 KiB summed sixteen bytes at a time, 500 passes (v128) | 1.30 s | 0.012 s | about 100x |
+| fib(30), recursive: calls and i32 arithmetic | 0.22 s | 0.005 s | about 45x |
+| an i64 checksum loop, 10 million times round | 1.05 s | 0.004 s | about 260x |
+| the sieve of Eratosthenes below 2 million (memory) | 0.47 s | 0.006 s | about 75x |
+| Mandelbrot on a 200 by 200 grid (f64) | 0.16 s | 0.007 s | about 23x |
+| 64 KiB summed sixteen bytes at a time, 500 passes (v128) | 0.89 s | 0.011 s | about 80x |
 
-Design notes: [docs/DECISIONS.md](../../docs/DECISIONS.md) S32.
+Keeping values in registers (M17) made the loop 7 times faster, the sieve 2.5
+times and fib 1.6 times faster than the first JIT, which kept every value in
+its slot.
+
+Design notes: [docs/DECISIONS.md](../../docs/DECISIONS.md) S32 and S41.
 
 ## Running it yourself
 
