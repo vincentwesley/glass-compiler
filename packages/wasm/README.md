@@ -1,12 +1,12 @@
 # Glass Wasm
 
 **A WebAssembly machine you can see through.** A WebAssembly virtual machine
-written from scratch in Rust, with no dependencies: all of WebAssembly 2.0, and
-of 3.0 so far tail calls, extended constants, multiple memories, 64-bit memories
-and relaxed SIMD. It is compiled to
+written from scratch in Rust, with no dependencies: all of WebAssembly 3.0,
+garbage collection included, and the threads proposal (shared memory, atomics,
+wait and notify). It is compiled to
 WebAssembly itself, so its debugger runs in your browser: the value stack, call
-frames and their locals, open blocks, linear memory and the garbage-collected
-heap are on show at every step.
+frames and their locals, open blocks, linear memory, the garbage-collected
+heap and every thread are on show at every step.
 
 **Try it:** https://vincentwesley.github.io/glass-compiler/wasm/
 
@@ -19,8 +19,30 @@ file in `test/core` of [WebAssembly/spec at tag `wg-3.0`](https://github.com/Web
 and its subdirectories, a shallow git submodule at `packages/wasm/spec`.
 
 **All 65,199 commands pass, in all 258 files**: every feature of
-WebAssembly 3.0, garbage collection included (DECISIONS S36, S37, S38). The page shows the recorded count per file
-and can run the same files again in your browser.
+WebAssembly 3.0, garbage collection included (DECISIONS S36, S37, S38).
+
+Threads are not part of 3.0, so they are graded by the threads proposal's own
+testsuite: the 13 files of `test/core/threads` in
+[WebAssembly/threads](https://github.com/WebAssembly/threads/tree/main/test/core/threads)
+(a shallow submodule at `packages/wasm/threads`). **All 551 commands pass**:
+every atomic instruction, `wait` and `notify`, and the scripts' own threads,
+which share a memory, run side by side and wait for each other (DECISIONS S40).
+
+The page shows the recorded count per file and can run the same files again
+in your browser.
+
+### Threads
+
+Glass Wasm runs threads by taking turns on one host thread, a few instructions
+each, always in the same order, so a run is the same every time and the
+debugger can replay it to any step. A blocked `memory.atomic.wait` gives up
+its turn until a `notify` wakes it; when every thread is waiting, the oldest
+wait with a timeout times out, and with none it is a deadlock trap rather than
+a hang. In the debugger a program starts a thread with the `thread` host's
+`spawn(funcref, i32)`; the Threads box lists them, and the panels show the one
+whose turn it is. The "Threads and a data race" example counts to 100 twice
+with two threads: the atomic counter gets there, and the plain one loses half
+its updates.
 
 How it's graded:
 

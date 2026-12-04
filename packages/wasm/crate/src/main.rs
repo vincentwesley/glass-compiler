@@ -30,8 +30,18 @@ fn wast_files(p: &Path) -> Vec<(PathBuf, String)> {
         }
     }
     if p.is_dir() {
+        // Named by their path below test/core, as the page names them, so the
+        // threads proposal's test/core/threads files are threads/….
+        let prefix = p
+            .to_string_lossy()
+            .replace('\\', "/")
+            .split_once("/test/core/")
+            .map(|(_, rest)| rest.trim_matches('/').to_string())
+            .filter(|rest| !rest.is_empty())
+            .map(|rest| format!("{rest}/"))
+            .unwrap_or_default();
         let mut v = Vec::new();
-        walk(p, "", &mut v);
+        walk(p, &prefix, &mut v);
         v
     } else {
         let name = p.file_name().unwrap().to_string_lossy().into_owned();

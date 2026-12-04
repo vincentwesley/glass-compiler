@@ -27,6 +27,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M13 | Glass Wasm: WebAssembly 3.0, part 2 | **Done** (2026-12-03) |
 | M14 | Glass Wasm: WebAssembly 3.0, part 3 (GC) | **Done** (2026-12-03) |
 | M15 | Glass Wasm: a garbage collector the debugger can show | **Done** (2026-12-04) |
+| M16 | Glass Wasm: threads | **Done** (2026-12-04) |
 
 ## M1: what changed
 
@@ -291,6 +292,64 @@ robustness pass) is in `packages/compiler/docs/`.
 - One `runtime::exec_store_op` serves both the interpreter and the JIT's
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
+
+## M16: threads
+
+- **Testsuite** (DECISIONS S40): WebAssembly/threads is a second shallow
+  submodule at `packages/wasm/threads`; only `test/core/threads` is graded.
+  The CLI names files by their path below `test/core`, so these are
+  `threads/….wast`, as on the page. `npm run spec -w @glass/wasm` and
+  `record-results wasm` run both testsuites; `results.json` has four suites
+  (3.0 and threads, each interpreted and with the JIT) and one file list.
+- **Types:** `Limits.shared` (binary flag bit 1, memories only; a trailing
+  `shared` in the text format). The validator wants a maximum on a shared
+  memory and no shared tables; an import must match `shared` exactly.
+- **Instructions:** `Instr::Atomic(sub-opcode, MemArg)` and `AtomicFence`
+  (prefix 0xFE). `atomic.rs` is the table (name, kind, type, width) and the
+  semantics of loads, stores, read-modify-writes and compare-exchange; the
+  interpreter's `Thread::atomic` runs them, and `wait` and `notify`.
+- **Blocking:** `Store.waiters` is the wait queue (tickets, oldest first);
+  `Thread.waiting` holds a blocked thread's ticket and timeout, and
+  `Thread::step` makes no progress until `notify` marks the ticket woken.
+  Only a `Thread::scheduled()` thread blocks; any other ends its wait at once
+  (2 with a timeout, a "deadlock" trap without), since nothing could notify it.
+- **Spec runner:** each script thread has a `Ctx` (registry, named modules,
+  current module, definitions, children). Once a script has started a thread,
+  every invoke runs in a `Slot`, and `Runner::tick` steps every slot
+  (`QUANTUM` 16 instructions) and then runs one command of each idle script
+  thread. When nothing can move, the oldest wait with a timeout times out;
+  otherwise every wait ends in a deadlock trap. Commands other threads run are
+  counted with the main command that was running.
+- **Debugger:** the `thread` host (`thread_host.rs`) queues `spawn(f, arg)`
+  in `Store.spawned`; `Session::drive` starts them after the step, and
+  `next_turn` gives each thread `TURN` (3) steps, skipping finished and
+  waiting threads. `state_json` gains `threads` (null for one thread):
+  `focus` and each thread's state, function, steps and the address it waits
+  on. The machine panel's Threads box lists them; the other boxes show the
+  focused thread. The session's threads run at `Store.depth` 1, so a host
+  callback's nested thread never collects garbage (a gap M15 left).
+- **Example:** "Threads and a data race": two workers count to 50 on an
+  atomic counter and a plain one; the call waits with `memory.atomic.wait32`
+  until both notify it, and returns 100 and 50.
+- **The JIT** refuses functions with atomic instructions.
+
+## Verification for M16 (local, 2026-12-04)
+
+- `cargo fmt --check`, clippy `-D warnings` (std, `no_std` riscv32im,
+  glass-os-wasm): clean. `cargo test -p glass-wasm -p glass-kernel`: 41 + 7 +
+  11 + 2 pass.
+- WebAssembly 3.0 suite 65,199 / 65,199 (258 files) and threads suite 551 /
+  551 (13 files), each interpreted and with `--jit`.
+- Bench (interpreted / JIT, s): fib 0.26 / 0.009, loop 1.05 / 0.028, sieve
+  0.46 / 0.015, mandel 0.16 / 0.009, simd 0.89 / 0.010: the same as M15.
+  Adding the atomics arm first cost the interpreter ~30% on `loop` because
+  `step_one` stopped being inlined into `Store::invoke`; `step` is now a
+  wrapper around an `#[inline(always)]` `step_inline` that the invoke loop
+  calls directly, and `atomic` is kept out of line.
+- `npm run verify`, `check:site` (14 pages), `check:results`: pass. The
+  threads submodule is ignored by ESLint like `spec/`.
+- e2e: wasm 29, hub 32, kernel 16, small-c 18, compiler 80, console 34,
+  tools 10, all pass. Glass OS disk rebuilt.
 
 ## M15: a garbage collector the debugger can show
 

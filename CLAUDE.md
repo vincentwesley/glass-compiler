@@ -32,7 +32,7 @@ Anything that needs the owner goes in `docs/NEEDS-VIN.md`.
 - `node scripts/record-results.mjs <member>`: re-record the results the hub
   shows. Never edit `results.json` by hand.
 - Rust (Glass Wasm, Glass Console, Glass Kernel): `git submodule update --init --recursive --depth 1` once
-  for the testsuites (WebAssembly, c-testsuite, CHIP-8, riscv-tests), then `cargo test -p glass-wasm`, `npm run spec -w @glass/wasm`,
+  for the testsuites (WebAssembly and its threads proposal, c-testsuite, CHIP-8, riscv-tests), then `cargo test -p glass-wasm`, `npm run spec -w @glass/wasm`,
   `cargo fmt --check -p glass-wasm` and
   `cargo clippy -p glass-wasm --all-targets -- -D warnings`; the JIT (x86-64
   Linux): `cargo run --release -p glass-wasm -- spec packages/wasm/spec/test/core --jit`
@@ -49,7 +49,8 @@ Anything that needs the owner goes in `docs/NEEDS-VIN.md`.
   `public/`).
 - `packages/compiler/`: Glass Compiler. `src/lang/` has no DOM imports.
 - `packages/wasm/`: Glass Wasm. `crate/` is the Rust VM (no dependencies),
-  `spec/` the testsuite submodule, and `src/` the debugger page.
+  `spec/` the testsuite submodule, `threads/` the threads proposal's (only
+  `test/core/threads` is graded), and `src/` the debugger page.
 - `packages/small-c/`: Small C. `src/lang/` is the compiler (no DOM imports),
   `libc.ts` the C library in C, `testsuite/` the c-testsuite submodule.
   `npm run testsuite -w @glass/small-c` grades it.

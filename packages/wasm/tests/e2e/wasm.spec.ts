@@ -122,6 +122,21 @@ test('the heap shows live objects and the collections that freed the rest', asyn
   await expect(page.locator('.heap-obj').filter({ hasText: 'array[2]' }).first()).toBeVisible();
 });
 
+test('threads take turns, wait and are listed', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('.vm-threads')).toBeHidden();
+  await page.getByTestId('examples').selectOption('threads');
+  const scrub = page.getByTestId('wasm-scrub');
+  const max = Number(await scrub.getAttribute('max'));
+  await scrub.fill(String(Math.floor(max / 2)));
+  await expect(page.locator('.vm-threads')).toBeVisible();
+  await expect(page.locator('.thread')).toHaveCount(3);
+  await expect(page.locator('.thread.is-shown')).toHaveCount(1);
+  await expect(page.locator('.thread').first()).toContainText('waiting on 4');
+  await page.getByRole('button', { name: 'Jump to the end' }).click();
+  await expect(page.locator('.thread.is-finished')).toHaveCount(3);
+});
+
 test('a broken module is explained and nothing runs', async ({ page }) => {
   await open(page);
   await page.locator('#source').fill('(module (func (result i32) (i64.const 1)))');

@@ -267,6 +267,10 @@ pub fn compile(
             ReturnCall(_) | ReturnCallIndirect(..) | ReturnCallRef(_) => {
                 return Err("tail calls are left to the interpreter".into())
             }
+            // Atomics run in the interpreter, where a wait can block its thread.
+            Atomic(..) | AtomicFence => {
+                return Err("atomic instructions are left to the interpreter".into())
+            }
             // Typed function references run in the interpreter, for now.
             // So do exceptions: the interpreter unwinds to their handlers.
             RefEq | StructNew(_) | StructNewDefault(_) | StructGet(..) | StructSet(..)

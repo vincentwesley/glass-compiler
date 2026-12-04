@@ -456,12 +456,14 @@ impl fmt::Display for FuncType {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Limits {
     pub min: u64,
     pub max: Option<u64>,
     /// A 64-bit memory or table (WebAssembly 3.0's memory64): i64 addresses and sizes.
     pub is64: bool,
+    /// A shared memory (the threads proposal): it can be imported by several threads.
+    pub shared: bool,
 }
 
 impl Limits {
@@ -809,6 +811,10 @@ pub enum Instr {
     SimdLane(u16, u8),
     /// Every other SIMD instruction, by its sub-opcode.
     Simd(u16),
+    /// The threads proposal's atomic memory instructions, by their 0xFE
+    /// sub-opcode (see [`crate::atomic`]).
+    Atomic(u8, MemArg),
+    AtomicFence,
 }
 
 #[derive(Clone, Debug, PartialEq)]

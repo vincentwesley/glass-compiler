@@ -1,6 +1,6 @@
 {
   "member": "wasm",
-  "testsuite": "WebAssembly/spec tag wg-3.0 (9d36019), test/core and its subdirectories",
+  "testsuite": "WebAssembly/spec tag wg-3.0 (9d36019), test/core and its subdirectories; WebAssembly/threads (cc535ad), test/core/threads",
   "suites": [
     {
       "name": "Spec testsuite commands, 258 .wast files (WebAssembly 3.0)",
@@ -15,6 +15,20 @@
       "failed": 0,
       "skipped": 0,
       "total": 65199
+    },
+    {
+      "name": "Threads testsuite commands, 13 .wast files (shared memory, atomics, wait and notify)",
+      "passed": 551,
+      "failed": 0,
+      "skipped": 0,
+      "total": 551
+    },
+    {
+      "name": "The threads commands with the JIT (x86-64)",
+      "passed": 551,
+      "failed": 0,
+      "skipped": 0,
+      "total": 551
     }
   ],
   "jit": {
@@ -1567,6 +1581,84 @@
     {
       "file": "simd/simd_store8_lane.wast",
       "passed": 52,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "threads/LB.wast",
+      "passed": 14,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "threads/LB_atomic.wast",
+      "passed": 14,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "threads/MP.wast",
+      "passed": 14,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "threads/MP_atomic.wast",
+      "passed": 14,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "threads/SB.wast",
+      "passed": 14,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "threads/SB_atomic.wast",
+      "passed": 14,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "threads/atomic.wast",
+      "passed": 372,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "threads/deeply_nested.wast",
+      "passed": 32,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "threads/nested.wast",
+      "passed": 17,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "threads/simple.wast",
+      "passed": 9,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "threads/thread.wast",
+      "passed": 18,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "threads/unlinkable.wast",
+      "passed": 7,
+      "failed": 0,
+      "failures": []
+    },
+    {
+      "file": "threads/wait_notify.wast",
+      "passed": 12,
       "failed": 0,
       "failures": []
     }

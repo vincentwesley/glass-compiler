@@ -591,6 +591,11 @@ fn addr_type(items: &[Sexp]) -> (bool, &[Sexp]) {
 
 fn limits(items: &[Sexp], at: &Sexp) -> Result<Limits> {
     let (is64, items) = addr_type(items);
+    // A trailing `shared` (threads); the validator allows it only on memories.
+    let (shared, items) = match items.split_last() {
+        Some((last, rest)) if last.atom() == Some("shared") => (true, rest),
+        _ => (false, items),
+    };
     let nat = |s: &Sexp| -> Result<u64> {
         match s.atom().and_then(parse_nat) {
             // Any u64: the validator rejects sizes too large for the type.
@@ -603,11 +608,13 @@ fn limits(items: &[Sexp], at: &Sexp) -> Result<Limits> {
             min: nat(min)?,
             max: None,
             is64,
+            shared,
         }),
         [min, max] => Ok(Limits {
             min: nat(min)?,
             max: Some(nat(max)?),
             is64,
+            shared,
         }),
         _ => fail("unexpected token", at),
     }
@@ -861,6 +868,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                             min: n,
                             max: Some(n),
                             is64,
+                            shared: false,
                         },
                     });
                     m.table_inits.push(None);
@@ -920,6 +928,7 @@ pub fn parse_module_fields(fields: &[Sexp]) -> Result<Module> {
                         min: pages,
                         max: Some(pages),
                         is64,
+                        shared: false,
                     });
                     m.datas.push(Data {
                         mode: SegMode::Active {
@@ -1750,6 +1759,16 @@ impl<'c> Body<'c> {
         if let Some(o) = crate::simd::simd_by_name(op) {
             return self.simd(o, imm, at_s);
         }
+        if op == "atomic.fence" {
+            self.emit(Instr::AtomicFence, at);
+            return Ok(0);
+        }
+        if let Some(o) = crate::atomic::by_name(op) {
+            let (mem, k) = self.mem_index(imm, false)?;
+            let (arg, used) = memarg_imm(&imm[k..], o.bytes)?;
+            self.emit(Instr::Atomic(o.code, MemArg { mem, ..arg }), at);
+            return Ok(k + used);
+        }
         let ins = match op {
             "br" | "br_if" => {
                 need(1)?;
@@ -2121,7 +2140,8 @@ mod tests {
             Limits {
                 min: 1,
                 max: Some(1),
-                is64: false
+                is64: false,
+                shared: false
             }
         );
         assert_eq!(m.datas[0].bytes, b"hi");
@@ -2132,7 +2152,8 @@ mod tests {
                 limits: Limits {
                     min: 1,
                     max: Some(1),
-                    is64: false
+                    is64: false,
+                    shared: false
                 }
             }
         );

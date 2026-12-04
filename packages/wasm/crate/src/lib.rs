@@ -22,6 +22,7 @@ mod prelude {
     };
 }
 
+pub mod atomic;
 #[cfg(feature = "std")]
 pub mod bench;
 pub mod binary;
@@ -47,6 +48,7 @@ pub mod simd;
 pub mod spec;
 #[cfg(feature = "std")]
 pub mod text;
+pub mod thread_host;
 pub mod validate;
 
 #[cfg(all(feature = "std", target_arch = "wasm32"))]

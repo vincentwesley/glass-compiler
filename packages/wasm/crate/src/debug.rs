@@ -28,7 +28,14 @@ pub struct Session {
     pub module: Module,
     runner: Runner,
     inst: Option<Rc<ModuleInst>>,
-    thread: Thread,
+    /// Thread 0 runs the call; the others were started by `thread.spawn`.
+    threads: Vec<Thread>,
+    /// The thread that runs the next step (the one the panel shows), and how
+    /// many more steps it gets before the next thread's turn.
+    focus: usize,
+    turn: usize,
+    /// Steps taken, by every thread.
+    steps: u64,
     /// (function index, pc) of the instruction each step of the last full run executed.
     pub trace: Vec<(u32, u32)>,
     recording: bool,
@@ -39,6 +46,10 @@ pub struct Session {
 
 /// How many live objects the heap view lists.
 const HEAP_SHOWN: usize = 24;
+
+/// Steps each thread takes before the next one's turn: few enough that
+/// threads visibly interleave, so a race shows up in a short program.
+const TURN: usize = 3;
 
 fn value_json(v: &Value) -> String {
     let (ty, text, bits) = match *v {
@@ -172,7 +183,10 @@ impl Session {
             module,
             runner: Runner::new(),
             inst: None,
-            thread: Thread::default(),
+            threads: Vec::new(),
+            focus: 0,
+            turn: TURN,
+            steps: 0,
             trace: Vec::new(),
             recording: false,
             summary: None,
@@ -186,8 +200,15 @@ impl Session {
         self.runner = Runner::new();
         crate::pane_host::install(&mut self.runner, &self.module)?;
         crate::c_host::install(&mut self.runner, &self.module);
+        crate::thread_host::install(&mut self.runner, &self.module);
         self.inst = Some(self.runner.instantiate_module(&self.module)?);
-        self.thread = Thread::default();
+        // The session's threads run as if invoked: a host function calling back
+        // into WebAssembly runs a nested thread, which must not collect garbage.
+        self.runner.store.depth = 1;
+        self.threads = vec![Thread::scheduled()];
+        self.focus = 0;
+        self.turn = TURN;
+        self.steps = 0;
         Ok(())
     }
 
@@ -333,7 +354,7 @@ impl Session {
                 let r = self.drive(name, args, None);
                 self.recording = false;
                 let (status, trap, results) = r?;
-                let total = self.thread.steps;
+                let total = self.steps;
                 self.summary = Some((name.to_string(), args.to_vec(), total, status));
                 if stop_at.is_none() {
                     // The machine is already at the end: no need to run it again.
@@ -359,16 +380,20 @@ impl Session {
             return Err(format!("no exported function \"{name}\""));
         };
         let store = &mut self.runner.store;
-        let mut trap = self.thread.start(store, f, &[]).err();
-        while trap.is_none() && !self.thread.done() {
-            if self.thread.steps >= max_steps {
+        let main = &mut self.threads[0];
+        // Programs graded this way are single-threaded: alone, a wait ends at once.
+        main.scheduled = false;
+        let mut trap = main.start(store, f, &[]).err();
+        while trap.is_none() && !main.done() {
+            if main.steps >= max_steps {
                 trap = Some(Trap::new(&format!("stopped after {max_steps} steps")));
                 break;
             }
-            if let Err(t) = self.thread.step(store) {
+            if let Err(t) = main.step(store) {
                 trap = Some(t);
             }
         }
+        let steps = main.steps;
         let mut output = String::new();
         for l in &store.output {
             output.push_str(l);
@@ -387,7 +412,7 @@ impl Session {
             output,
             exit,
             trap: trap.map(|t| t.0),
-            steps: self.thread.steps,
+            steps,
         })
     }
 
@@ -415,33 +440,101 @@ impl Session {
             .map(|(a, t)| parse_arg(a, *t))
             .collect::<Result<_, _>>()?;
         let store = &mut self.runner.store;
-        if let Err(t) = self.thread.start(store, f, &vals) {
+        if let Err(t) = self.threads[0].start(store, f, &vals) {
             return Ok(("trap", Some(t), vec![]));
         }
         loop {
-            if self.thread.done() {
-                return Ok(("finished", None, self.thread.results()));
+            if self.threads.iter().all(Thread::done) {
+                return Ok(("finished", None, self.threads[0].results()));
             }
-            if stop_at.is_some_and(|n| self.thread.steps >= n) {
+            if stop_at.is_some_and(|n| self.steps >= n) {
                 return Ok(("paused", None, vec![]));
             }
-            if self.thread.steps >= MAX_STEPS {
+            if self.steps >= MAX_STEPS {
                 return Ok((
                     "limit",
                     Some(Trap::new(&format!("stopped after {MAX_STEPS} steps"))),
                     vec![],
                 ));
             }
+            let store = &mut self.runner.store;
+            let t = &mut self.threads[self.focus];
+            if t.waiting.is_some() {
+                // Woken by a notify: take the result, then run its next instruction.
+                t.step(store).map_err(|e| e.0)?;
+            }
             if self.recording {
-                let f = self.thread.frames.last().unwrap();
+                let f = t.frames.last().unwrap();
                 self.trace.push((f.code_index, f.pc as u32));
             }
-            if let Err(t) = self.thread.step(store) {
+            let r = t.step(store);
+            self.steps += 1;
+            self.turn = self.turn.saturating_sub(1);
+            if let Err(t) = r {
                 if store.exit_code.is_some() && t.0 == crate::c_host::EXIT_TRAP {
                     return Ok(("exited", None, vec![]));
                 }
                 return Ok(("trap", Some(t), vec![]));
             }
+            // Threads spawned by that step start now, after every other.
+            for (f, arg) in std::mem::take(&mut store.spawned) {
+                let mut th = Thread::scheduled();
+                if let Err(t) = th.start(store, f, &[arg]) {
+                    return Ok(("trap", Some(t), vec![]));
+                }
+                self.threads.push(th);
+            }
+            if store.gc.wanted {
+                let roots: Vec<Value> = self
+                    .threads
+                    .iter()
+                    .flat_map(|t| t.roots().copied())
+                    .collect();
+                store.collect(roots.iter());
+            }
+            if let Err(t) = self.next_turn() {
+                return Ok(("trap", Some(t), vec![]));
+            }
+        }
+    }
+
+    /// Picks the thread for the next step: the same one until its turn is
+    /// over or it can't go on, then the next that can, in order. When every
+    /// thread left is waiting, the oldest wait with a timeout times out;
+    /// with none, they are deadlocked.
+    fn next_turn(&mut self) -> Result<(), Trap> {
+        let store = &mut self.runner.store;
+        let runnable = |t: &Thread| !t.done() && !t.blocked(store);
+        let n = self.threads.len();
+        if self.turn > 0 && runnable(&self.threads[self.focus]) {
+            return Ok(());
+        }
+        self.turn = TURN;
+        if let Some(i) = (1..=n)
+            .map(|k| (self.focus + k) % n)
+            .find(|&i| runnable(&self.threads[i]))
+        {
+            self.focus = i;
+            return Ok(());
+        }
+        if self.threads.iter().all(Thread::done) {
+            return Ok(());
+        }
+        let oldest = self
+            .threads
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| t.waiting.filter(|w| w.timeout >= 0).map(|w| (w.ticket, i)))
+            .min();
+        match oldest {
+            Some((_, i)) => {
+                self.threads[i].time_out(store);
+                self.focus = i;
+                Ok(())
+            }
+            None => Err(Trap::new(
+                "deadlock: every thread is waiting, and none can notify the others",
+            )),
         }
     }
 
@@ -453,7 +546,7 @@ impl Session {
         total: u64,
         final_status: &str,
     ) -> String {
-        let t = &self.thread;
+        let t = &self.threads[self.focus];
         let store = &self.runner.store;
         let stack: Vec<String> = t.stack.iter().map(value_json).collect();
         let frames: Vec<String> = t
@@ -594,9 +687,45 @@ impl Session {
             Some(c) => c.to_string(),
             None => "null".into(),
         };
+        // Every thread, once there is more than one: the panel above shows `focus`.
+        let threads = if self.threads.len() < 2 {
+            "null".to_string()
+        } else {
+            let list: Vec<String> = self
+                .threads
+                .iter()
+                .enumerate()
+                .map(|(i, th)| {
+                    let state = if th.done() {
+                        "finished"
+                    } else if th.blocked(store) {
+                        "waiting"
+                    } else if i == self.focus {
+                        "running"
+                    } else {
+                        "ready"
+                    };
+                    let func = th
+                        .frames
+                        .last()
+                        .map(|f| js(&self.func_name(f.func_index())))
+                        .unwrap_or_else(|| "null".into());
+                    let on = th
+                        .waiting
+                        .and_then(|w| store.waiters.iter().find(|x| x.ticket == w.ticket))
+                        .map(|w| w.addr.to_string())
+                        .unwrap_or_else(|| "null".into());
+                    format!(
+                        "{{\"id\":{i},\"state\":\"{state}\",\"func\":{func},\"steps\":{},\"waitingOn\":{on}}}",
+                        th.steps
+                    )
+                })
+                .collect();
+            format!("{{\"focus\":{},\"list\":[{}]}}", self.focus, list.join(","))
+        };
         format!(
-            "{{\"exit\":{exit},\"status\":\"{status}\",\"finalStatus\":\"{final_status}\",\"step\":{},\"total\":{total},\"trap\":{},\"results\":[{}],\"at\":{at},\"stack\":[{}],\"frames\":[{}],\"labels\":[{}],\"globals\":[{}],\"memory\":{memory},\"heap\":{heap},\"output\":[{}]}}",
-            t.steps,
+            "{{\"exit\":{exit},\"status\":\"{status}\",\"finalStatus\":\"{final_status}\",\"step\":{},\"total\":{total},\"trap\":{},\"results\":[{}],\"at\":{at},\"stack\":[{}],\"frames\":[{}],\"labels\":[{}],\"globals\":[{}],\"memory\":{memory},\"heap\":{heap},\"threads\":{threads},\"output\":[{}]}}",
+            self.steps,
             trap.map(|x| js(&x.0)).unwrap_or_else(|| "null".into()),
             results.iter().map(value_json).collect::<Vec<_>>().join(","),
             stack.join(","),
@@ -661,6 +790,80 @@ mod tests {
       (then (i64.const 1))
       (else (i64.mul (local.get $n) (call $fac (i64.sub (local.get $n) (i64.const 1)))))))
   (func (export "poke") (param $a i32) (i32.store (local.get $a) (i32.const 0x01020304))))"#;
+
+    const THREADS: &str = r#"(module
+  (import "thread" "spawn" (func $spawn (param funcref i32) (result i32)))
+  (memory 1 1 shared)
+  (elem declare func $worker)
+  ;; 0: the atomic counter, 4: workers still running, 8: the plain counter
+  (func $worker (param $n i32)
+    (local $v i32)
+    (loop $again
+      (local.set $v (i32.load (i32.const 8)))
+      (drop (i32.atomic.rmw.add (i32.const 0) (i32.const 1)))
+      (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+      (i32.store (i32.const 8) (i32.add (local.get $v) (i32.const 1)))
+      (br_if $again (local.get $n)))
+    (drop (i32.atomic.rmw.sub (i32.const 4) (i32.const 1)))
+    (drop (memory.atomic.notify (i32.const 4) (i32.const 1))))
+  (func (export "count") (param $n i32) (result i32 i32)
+    (local $left i32)
+    (i32.atomic.store (i32.const 4) (i32.const 2))
+    (drop (call $spawn (ref.func $worker) (local.get $n)))
+    (drop (call $spawn (ref.func $worker) (local.get $n)))
+    (block $done
+      (loop $wait
+        (local.set $left (i32.atomic.load (i32.const 4)))
+        (br_if $done (i32.eqz (local.get $left)))
+        (drop (memory.atomic.wait32 (i32.const 4) (local.get $left) (i64.const -1)))
+        (br $wait)))
+    (i32.atomic.load (i32.const 0))
+    (i32.load (i32.const 8))))"#;
+
+    #[test]
+    fn threads_take_turns_and_only_atomics_count_right() {
+        let mut s = Session::load_text(THREADS).unwrap();
+        let state = s.run("count", &["50".into()], None).unwrap();
+        assert!(state.contains("\"status\":\"finished\""), "{state}");
+        assert!(
+            state.contains("\"results\":[{\"type\":\"i32\",\"value\":\"100\""),
+            "{state}"
+        );
+        // The plain counter loses updates when a turn ends between its load and its store.
+        let plain: i64 = state
+            .split("\"value\":\"")
+            .nth(2)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(plain < 100, "{state}");
+        let total = s.trace.len() as u64;
+        // Paused part-way, three threads are on show, one of them running.
+        let mid = s.run("count", &["50".into()], Some(total / 2)).unwrap();
+        assert!(mid.contains("\"threads\":{\"focus\":"), "{mid}");
+        assert_eq!(mid.matches("\"id\":").count(), 3, "{mid}");
+        assert!(mid.contains("\"state\":\"running\""), "{mid}");
+        // A wait for ever with nobody to notify it is a deadlock, not a hang.
+        let mut lone = Session::load_text(
+            "(module (memory 1 1 shared) (func (export \"f\") (result i32) (memory.atomic.wait32 (i32.const 0) (i32.const 0) (i64.const -1))))",
+        )
+        .unwrap();
+        let st = lone.run("f", &[], None).unwrap();
+        assert!(st.contains("deadlock"), "{st}");
+        let st = Session::load_text(
+            "(module (memory 1 1 shared) (func (export \"f\") (result i32) (memory.atomic.wait32 (i32.const 0) (i32.const 0) (i64.const 5))))",
+        )
+        .unwrap()
+        .run("f", &[], None)
+        .unwrap();
+        assert!(
+            st.contains("\"results\":[{\"type\":\"i32\",\"value\":\"2\""),
+            "{st}"
+        );
+    }
 
     #[test]
     fn runs_to_the_end_and_reports_results() {

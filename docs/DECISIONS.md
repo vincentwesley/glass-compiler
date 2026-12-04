@@ -910,3 +910,51 @@ garbage collection.
 - **Graded by** the whole testsuite (still 65,199 of 65,199, interpreted and
   with the JIT) and a stress test that keeps a 100-node list live through
   100,000 iterations of garbage and checks the heap stays small.
+
+## S40. Threads: shared memory, atomics, wait and notify
+
+- **Graded by the proposal's own testsuite.** Threads are not in 3.0, so
+  `wg-3.0` has no tests for them. WebAssembly/threads does, in
+  `test/core/threads` (13 files: every atomic instruction, `wait` and
+  `notify`, and litmus tests whose scripts start threads). It is a second
+  shallow submodule, `packages/wasm/threads`, pinned to a commit. Only that
+  directory counts: the rest of that repository is an older copy of the core
+  testsuite (it still rejects multiple memories, for one), which `wg-3.0`
+  replaces.
+- **Turns on one host thread, not host threads.** The interpreter is a
+  stepper already, so each WebAssembly thread is a `Thread` and a scheduler
+  steps them in turn, a few instructions each, in a fixed order. Every
+  instruction is therefore atomic, which is a legal execution (sequential
+  consistency is the strongest the memory model allows), the store needs no
+  locks, the same code runs in the browser, in Glass OS on RISC-V and on the
+  command line, and a run is the same every time, so the debugger can replay
+  it to any step (S5). The cost: no speed-up from more cores, and only some
+  of the interleavings a real machine could produce are ever seen.
+- **Waiting.** `memory.atomic.wait` on a shared memory, with the expected
+  value there, parks the thread with a ticket in the store's wait queue and
+  gives up its turn. `notify` wakes up to `count` tickets on that address,
+  oldest first, and the woken thread resumes with 0. Time is not modelled:
+  when no thread can run, the oldest wait with a timeout times out (2); if
+  none has one, the waiting threads end in a "deadlock" trap instead of
+  hanging the page. A thread that runs alone (a plain `invoke`, a host
+  callback, a program graded with `run_to_end`) can't be notified, so its
+  waits end at once the same way.
+- **Script threads.** `(thread $T (shared (module $M))* command*)` gets its
+  own registry (with `spectest`) and sees only the modules it names;
+  `(wait $T)` runs the scheduler until `$T`'s commands are done. A command
+  that invokes a function runs it in a slot that every scheduler turn steps,
+  so threads nest the way the scripts do. Garbage is collected by the
+  scheduler with every slot's roots (S39).
+- **In the debugger,** a program starts threads through a `thread` host
+  module: `spawn(funcref, i32) -> i32`. WebAssembly has no instruction that
+  starts a thread; its embedder does that (Web Workers, `wasi-threads`), and
+  this host is the debugger's embedder. Each thread gets three steps a turn,
+  few enough that a race shows in a short program. The Threads box lists
+  every thread; the other panels show the one whose turn it is.
+- **The JIT leaves atomic instructions to the interpreter,** which is where a
+  wait can block. Plain loads and stores on a shared memory still compile.
+- **Alignment and errors** follow the reference interpreter: an atomic's
+  alignment must be exactly natural ("atomic alignment must be natural"); an
+  access out of bounds traps first, then one not aligned ("unaligned
+  atomic"); `wait` on an unshared memory traps ("expected shared memory");
+  a shared memory needs a maximum, and tables can't be shared.

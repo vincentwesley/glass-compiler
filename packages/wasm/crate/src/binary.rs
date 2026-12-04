@@ -270,12 +270,15 @@ impl<'a> Reader<'a> {
             })
     }
 
-    fn limits(&mut self) -> Result<Limits> {
-        // Flags: bit 0 a maximum follows, bit 2 a 64-bit memory or table (memory64).
+    fn limits(&mut self, memory: bool) -> Result<Limits> {
+        // Flags: bit 0 a maximum follows, bit 1 a shared memory (threads, memories
+        // only), bit 2 a 64-bit memory or table (memory64).
         let flags = self.byte()?;
-        if flags & !0x05 != 0 {
+        let allowed = if memory { 0x07 } else { 0x05 };
+        if flags & !allowed != 0 {
             return self.err("integer too large");
         }
+        let shared = flags & 2 != 0;
         let is64 = flags & 4 != 0;
         let num = |r: &mut Self| {
             if is64 {
@@ -290,14 +293,19 @@ impl<'a> Reader<'a> {
         } else {
             None
         };
-        Ok(Limits { min, max, is64 })
+        Ok(Limits {
+            min,
+            max,
+            is64,
+            shared,
+        })
     }
 
     fn table_type(&mut self) -> Result<TableType> {
         let elem = self.reftype()?;
         Ok(TableType {
             elem,
-            limits: self.limits()?,
+            limits: self.limits(false)?,
         })
     }
 
@@ -606,6 +614,23 @@ impl<'a> Reader<'a> {
                         })
                     }
                 },
+                0xfe => {
+                    let sub = self.u32()?;
+                    if sub == crate::atomic::FENCE as u32 {
+                        if self.byte()? != 0 {
+                            return self.err("malformed atomic.fence");
+                        }
+                        Instr::AtomicFence
+                    } else {
+                        let Some(o) = u8::try_from(sub).ok().and_then(crate::atomic::op) else {
+                            return Err(DecodeError {
+                                message: "illegal opcode".into(),
+                                offset: at as usize,
+                            });
+                        };
+                        Instr::Atomic(o.code, self.memarg()?)
+                    }
+                }
                 0xfd => {
                     let sub = self.u32()?;
                     let Some(o) = crate::simd::simd_op(sub) else {
@@ -739,7 +764,7 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
                     let desc = match r.byte()? {
                         0 => ImportDesc::Func(r.u32()?),
                         1 => ImportDesc::Table(r.table_type()?),
-                        2 => ImportDesc::Memory(r.limits()?),
+                        2 => ImportDesc::Memory(r.limits(true)?),
                         3 => ImportDesc::Global(r.global_type()?),
                         4 => ImportDesc::Tag(r.tag_type()?),
                         _ => return r.err("malformed import kind"),
@@ -764,7 +789,7 @@ pub fn decode(bytes: &[u8]) -> Result<Module> {
                 })?;
                 (m.tables, m.table_inits) = tables.into_iter().unzip();
             }
-            5 => m.memories = r.vec(|r| r.limits())?,
+            5 => m.memories = r.vec(|r| r.limits(true))?,
             13 => m.tags = r.vec(|r| r.tag_type())?,
             6 => {
                 m.globals = r.vec(|r| {

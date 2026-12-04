@@ -60,6 +60,7 @@ pub fn exports(store: &mut Store, module: &Module) -> Result<Option<Exports>, St
             min: 1,
             max: None,
             is64: false,
+            shared: false,
         }))
         .map_err(|t| t.0)?;
     let mut exports = Exports::new();

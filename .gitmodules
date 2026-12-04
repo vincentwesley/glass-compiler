@@ -14,3 +14,7 @@
 	path = packages/kernel/riscv-tests
 	url = https://github.com/riscv-software-src/riscv-tests
 	shallow = true
+[submodule "packages/wasm/threads"]
+	path = packages/wasm/threads
+	url = https://github.com/WebAssembly/threads
+	shallow = true

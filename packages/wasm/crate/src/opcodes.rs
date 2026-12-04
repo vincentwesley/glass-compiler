@@ -436,6 +436,8 @@ pub fn instr_name(i: &crate::module::Instr) -> &'static str {
         SimdMem(op, _) | SimdMemLane(op, ..) | SimdLane(op, _) | Simd(op) => {
             crate::simd::simd_name(*op)
         }
+        Atomic(op, _) => crate::atomic::op(*op).map_or("atomic", |o| o.name),
+        AtomicFence => "atomic.fence",
     }
 }
 

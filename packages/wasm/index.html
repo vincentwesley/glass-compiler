@@ -136,7 +136,8 @@
       <p class="panel-sub">
         Every <code>.wast</code> file of the WebAssembly 3.0 core testsuite, as published by the WebAssembly working group:
         SIMD, relaxed SIMD, multiple memories, 64-bit memories, tail calls, typed function references, exceptions and
-        garbage collection. A command is a module to load, a call to check, or a module that must be rejected as malformed, invalid
+        garbage collection; and the threads proposal's own testsuite (<code>threads/</code>), whose scripts start threads that
+        share a memory and wait for each other. A command is a module to load, a call to check, or a module that must be rejected as malformed, invalid
         or unlinkable. The recorded column comes from the command-line run; press the button to run the same files with
         the same machine, here in your browser.
       </p>
@@ -147,7 +148,8 @@
       </div>
       <!-- wasm:recorded -->
       <p class="small muted">
-        Tests: <a href="https://github.com/WebAssembly/spec/tree/wg-3.0/test/core">WebAssembly/spec, tag wg-3.0</a>,
+        Tests: <a href="https://github.com/WebAssembly/spec/tree/wg-3.0/test/core">WebAssembly/spec, tag wg-3.0</a> and
+        <a href="https://github.com/WebAssembly/threads/tree/main/test/core/threads">WebAssembly/threads</a>, both under the
         Apache License 2.0 (<a href="licenses/WEBASSEMBLY-TESTSUITE-LICENSE.txt">licence</a>).
       </p>
     </section>
