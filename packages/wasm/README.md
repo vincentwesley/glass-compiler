@@ -119,10 +119,16 @@ On Linux x86-64 the command-line build can compile WebAssembly to machine code
   every function before its first call.
 
 **Graded by the same testsuite:** `glass-wasm spec spec/test/core --jit` passes
-the same **65,199 of 65,199** commands as the interpreter. 5,635 functions are
-compiled; 986 are left to the interpreter: those with tail calls, typed
-function references, exceptions or GC instructions, and those in modules with
+the same **65,199 of 65,199** commands as the interpreter. 5,677 functions are
+compiled; 944 are left to the interpreter: those with typed function
+references, exceptions, atomics or GC instructions, and those in modules with
 several memories, 64-bit memories or tables, or GC types.
+
+**Tail calls are native:** `return_call` and `return_call_indirect` move the
+arguments to the start of the frame, leave it and jump to the callee, which
+returns straight to the caller. A loop of tail calls a million deep runs in
+constant native stack. Targets in another instance, host functions and ones
+not compiled yet are called through the interpreter, then returned from.
 
 `glass-wasm bench` (on a 4-core Intel Xeon at 2.1 GHz; your numbers will differ):
 
@@ -138,7 +144,7 @@ Keeping values in registers (M17) made the loop 7 times faster, the sieve 2.5
 times and fib 1.6 times faster than the first JIT, which kept every value in
 its slot.
 
-Design notes: [docs/DECISIONS.md](../../docs/DECISIONS.md) S32 and S41.
+Design notes: [docs/DECISIONS.md](../../docs/DECISIONS.md) S32, S41 and S42.
 
 ## Running it yourself
 

@@ -208,6 +208,7 @@ impl Jit {
                 num: helper_num as *const () as usize as u64,
                 call: helper_call as *const () as usize as u64,
                 call_indirect: helper_call_indirect as *const () as usize as u64,
+                tail_indirect: helper_tail_indirect as *const () as usize as u64,
                 global_get: helper_global_get as *const () as usize as u64,
                 global_set: helper_global_set as *const () as usize as u64,
                 memory_grow: helper_memory_grow as *const () as usize as u64,
@@ -582,6 +583,53 @@ extern "sysv64" fn helper_call_indirect(
     call_through(ctx, f, &ty, slots)
 }
 
+/// The table entry a call_indirect would call, checked the same way; for
+/// return_call_indirect. Writes, after the table index, the function's
+/// compiled code if it is compiled and in the same instance (so compiled code
+/// can jump to it), else 0, then the function's address.
+extern "sysv64" fn helper_tail_indirect(
+    ctx: *mut Ctx,
+    type_idx: u64,
+    slots: *mut u64,
+    module: u64,
+) -> u64 {
+    // SAFETY: as in helper_call_indirect; the two slots written are inside the
+    // caller's frame (it counts them).
+    let module_ref = unsafe { &*(module as *const ModuleInst) };
+    let store = unsafe { &*(*ctx).store };
+    let (type_idx, table_idx) = (type_idx as u32, (type_idx >> 32) as u32);
+    let np = module_ref.types[type_idx as usize].params.len();
+    let i = unsafe { *slot_ptr(slots, np) } as u32 as usize;
+    let table = &store.tables[module_ref.tables[table_idx as usize] as usize];
+    let Some(slot) = table.elems.get(i) else {
+        return fail(ctx, Trap::new("undefined element"));
+    };
+    let Some(f) = *slot else {
+        return fail(ctx, Trap::new(&alloc::format!("uninitialized element {i}")));
+    };
+    if !crate::module::TypeCtx::sub_def(
+        store,
+        store.func_type_id(f),
+        module_ref.type_ids[type_idx as usize],
+    ) {
+        return fail(ctx, Trap::new("indirect call type mismatch"));
+    }
+    let same = matches!(&store.funcs[f as usize], FuncInst::Wasm { module: m, .. } if core::ptr::eq(m.as_ref(), module_ref));
+    let code = if same {
+        unsafe {
+            let code: &Vec<u64> = &(*(*ctx).jit).code;
+            code.get(f as usize).copied().unwrap_or(0)
+        }
+    } else {
+        0
+    };
+    unsafe {
+        *slot_ptr(slots, np) = code;
+        *slot_ptr(slots, np + 1) = f as u64;
+    }
+    0
+}
+
 // SAFETY (these three): the slot is in the caller's frame; the store is the running one.
 extern "sysv64" fn helper_global_get(ctx: *mut Ctx, global: u64, slot: *mut u64) -> u64 {
     unsafe {
@@ -946,6 +994,67 @@ mod tests {
         let mut r = Runner::new();
         let res = r.run_script(REGS_SCRIPT);
         assert!(res.failures.is_empty(), "{:?}", res.failures);
+    }
+
+    /// Tail calls (M18) a million deep, which only fit in constant native
+    /// stack: to itself, between two functions, through a table, to another
+    /// instance and to a host function.
+    const TAIL_SCRIPT: &str = r#"
+(module $other
+  (func (export "id") (param i64) (result i64) (local.get 0)))
+(register "other" $other)
+(module
+  (import "other" "id" (func $id (param i64) (result i64)))
+  (import "spectest" "print_i32" (func $print (param i32)))
+  (type $t (func (param i64 i64) (result i64)))
+  (table funcref (elem $even-i $odd-i))
+  (func $count (export "count") (param i64 i64) (result i64)
+    (if (result i64) (i64.eqz (local.get 0)) (then (local.get 1))
+      (else (return_call $count (i64.sub (local.get 0) (i64.const 1))
+                                (i64.add (local.get 1) (i64.const 2))))))
+  (func $even (export "even") (param i64) (result i32)
+    (if (result i32) (i64.eqz (local.get 0)) (then (i32.const 1))
+      (else (return_call $odd (i64.sub (local.get 0) (i64.const 1))))))
+  (func $odd (param i64) (result i32)
+    (if (result i32) (i64.eqz (local.get 0)) (then (i32.const 0))
+      (else (return_call $even (i64.sub (local.get 0) (i64.const 1))))))
+  (func $even-i (type $t)
+    (if (result i64) (i64.eqz (local.get 0)) (then (local.get 1))
+      (else (return_call_indirect (type $t)
+        (i64.sub (local.get 0) (i64.const 1)) (i64.add (local.get 1) (i64.const 1)) (i32.const 1)))))
+  (func $odd-i (type $t)
+    (if (result i64) (i64.eqz (local.get 0)) (then (i64.sub (i64.const 0) (local.get 1)))
+      (else (return_call_indirect (type $t)
+        (i64.sub (local.get 0) (i64.const 1)) (i64.add (local.get 1) (i64.const 1)) (i32.const 0)))))
+  (func (export "indirect") (param i64) (result i64)
+    (return_call_indirect (type $t) (local.get 0) (i64.const 0) (i32.const 0)))
+  (func (export "bad") (param i32) (result i64)
+    (return_call_indirect (type $t) (i64.const 1) (i64.const 0) (local.get 0)))
+  (func (export "away") (param i64) (result i64) (return_call $id (local.get 0)))
+  (func (export "host") (param i32) (return_call $print (local.get 0)))
+)
+(assert_return (invoke "count" (i64.const 1000000) (i64.const 0)) (i64.const 2000000))
+(assert_return (invoke "even" (i64.const 1000001)) (i32.const 0))
+(assert_return (invoke "indirect" (i64.const 1000000)) (i64.const 1000000))
+(assert_return (invoke "indirect" (i64.const 1000001)) (i64.const -1000001))
+(assert_trap (invoke "bad" (i32.const 9)) "undefined element")
+(assert_return (invoke "away" (i64.const 42)) (i64.const 42))
+(assert_return (invoke "host" (i32.const 7)))
+"#;
+
+    #[test]
+    fn tail_calls_run_in_constant_stack() {
+        for t in [1, 2] {
+            assert_eq!(
+                run(TAIL_SCRIPT, t),
+                alloc::vec::Vec::<alloc::string::String>::new(),
+                "threshold {t}"
+            );
+        }
+        let mut r = Runner::new();
+        r.store.jit = Some(super::Jit::new(1).unwrap());
+        r.run_script(TAIL_SCRIPT);
+        assert_eq!(r.store.jit.as_ref().unwrap().stats.not_compiled, 0);
     }
 
     #[test]

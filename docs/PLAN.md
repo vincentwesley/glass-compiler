@@ -113,8 +113,9 @@ Each milestone gets its own PR, merged when its checks pass.
 | M16 ✓ | **Glass Wasm: threads** (done 2026-12-04) | Shared memories, every atomic instruction, `memory.atomic.wait` and `notify`, run by taking turns on one host thread (DECISIONS S40). Graded by the threads proposal's testsuite: 551 / 551 in 13 files, interpreted and with the JIT. The debugger starts threads through a `thread` host and lists them; a new example shows a data race next to an atomic counter. |
 
 | M17 ✓ | **Glass Wasm: JIT values in registers** (done 2026-12-04) | A Liftoff-style register cache: operand values stay in registers, constants and local reads are deferred, comparisons branch straight from the flags, and the four most used integer locals live in registers (DECISIONS S41). The loop benchmark runs 7 times faster than with M8's JIT, the sieve 2.5 times. The testsuites still pass with `--jit`. |
+| M18 ✓ | **Glass Wasm: native tail calls in the JIT** (done 2026-12-04) | `return_call` and `return_call_indirect` are compiled: the arguments move to the frame's start, the frame is left and the callee jumped to, so tail calls run in constant native stack (DECISIONS S42). 42 more spec functions compile. |
 
-Stretch: JIT on-stack replacement and native tail calls.
+Stretch: JIT on-stack replacement.
 
 ## Definition of done for every member
 

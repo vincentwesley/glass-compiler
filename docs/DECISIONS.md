@@ -993,3 +993,32 @@ garbage collection.
 - **Not done:** float locals in xmm registers, v128 values in registers, and
   a real register allocator (live ranges). The remaining stretch items are
   native tail calls and on-stack replacement.
+
+## S42. Native tail calls in the JIT
+
+- **What:** `return_call` and `return_call_indirect` are compiled (M18).
+  Until now, a function with either was left to the interpreter (S36).
+  `return_call_ref` stays with `call_ref` in the interpreter.
+- **How:** a frame's arguments sit at the start of its slots, and its
+  results go back in the same place. So a tail call moves its arguments down
+  to slot 0, undoes the prologue (`leave`: the depth, the alignment, the
+  saved r12 and rbp) and jumps. The callee returns straight to this
+  function's caller, with its results where this function's would be. Native
+  stack and the depth count stay constant.
+- **Which targets jump:** the function itself (to its first byte), and a
+  function of the same instance that is compiled already (through the code
+  table at run time). Compiled code assumes its own instance's memory in
+  r14 and r13, so another instance's function, a host function or one not
+  compiled yet is called through `helper_call`, and its results are
+  returned. That path grows the stack by one helper call. Nothing loops
+  through it for ever: a hot callee gets compiled, after which the jump is
+  native.
+- **`return_call_indirect`:** `helper_tail_indirect` checks the table entry
+  as `call_indirect` does (bounds, null, type), then writes its code (or 0)
+  and its address into two slots above the arguments. The code then jumps
+  or calls.
+- **Tests:** `jit::tests::tail_calls_run_in_constant_stack` makes a million
+  tail calls (to itself, back and forth between two functions, and through a
+  table) and also covers another instance, a host function and a trap.
+  `return_call.wast` and `return_call_indirect.wast` now run with every
+  function compiled.
