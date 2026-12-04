@@ -59,14 +59,17 @@ export function gameBoyGradeHtml(g: Grade | null): string {
     .filter((r) => r.outcome !== 'pass')
     .map((r) => `<tr><th scope="row"><code>${esc(r.name)}</code></th><td>${esc(SUITE_NAMES[r.suite] ?? r.suite)}</td><td>${esc(r.reason ?? '')}</td></tr>`)
     .join('');
+  const failTable = fails
+    ? `<h3 class="pixel-label grade-sub">Not passing, with the reason</h3>
+<div class="table-wrap" role="region" aria-label="Game Boy tests that do not pass" tabindex="0"><table class="grade-table"><thead><tr><th scope="col">Test</th><th scope="col">Suite</th><th scope="col">What happened</th></tr></thead><tbody>${fails}</tbody></table></div>`
+    : '<p class="grade-none">Every graded test passes on both machines.</p>';
   const passes = gb.results
     .filter((r) => r.outcome === 'pass')
     .map((r) => `<li><code>${esc(r.name)}</code></li>`)
     .join('');
   return `<p class="grade-summary"><span class="grade-big">${passed} / ${gb.results.length}</span> graded tests pass.</p>
 <div class="table-wrap" role="region" aria-label="Game Boy results by suite" tabindex="0"><table class="grade-table"><thead><tr><th scope="col">Suite</th><th scope="col">Passed</th><th scope="col">Status</th></tr></thead><tbody>${rows}</tbody></table></div>
-<h3 class="pixel-label grade-sub">Not passing, with the reason</h3>
-<div class="table-wrap" role="region" aria-label="Game Boy tests that do not pass" tabindex="0"><table class="grade-table"><thead><tr><th scope="col">Test</th><th scope="col">Suite</th><th scope="col">What happened</th></tr></thead><tbody>${fails}</tbody></table></div>
+${failTable}
 <details class="grade-passes"><summary>The ${passed} tests that pass</summary><ul>${passes}</ul></details>
 <p class="small muted">${esc(gb.testsuite)}, run headless. Blargg's tests report over the serial port, in cartridge RAM, or on screen (compared with their reference picture); Mooneye's end with LD B,B and pass with 3 5 8 13 21 34 in B C D E H L; dmg-acid2 and cgb-acid2 must equal their reference pictures pixel for pixel. Each machine runs the tests written for it: ${gb.notForDmg} Mooneye tests are for other models than the DMG${gb.notForCgb === undefined ? '' : `, and ${gb.notForCgb} for other models than the Game Boy Color`}.</p>`;
 }

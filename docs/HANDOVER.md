@@ -31,6 +31,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M17 | Glass Wasm: JIT values in registers | **Done** (2026-12-04) |
 | M18 | Glass Wasm: native tail calls in the JIT | **Done** (2026-12-04) |
 | M19 | Glass Wasm: on-stack replacement | **Done** (2026-12-04) |
+| M20 | Glass Console: every Game Boy test ROM | **Done** (2026-12-04) |
 
 ## M1: what changed
 
@@ -295,6 +296,40 @@ robustness pass) is in `packages/compiler/docs/`.
 - One `runtime::exec_store_op` serves both the interpreter and the JIT's
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
+
+## M20: every Game Boy test ROM
+
+- **`gb/timer.rs`:** `inc_by_write` and `hold`: a TIMA overflow from a DIV
+  or TAC write reloads at once and raises the interrupt before the next
+  instruction (`poke` moves it to IF).
+- **`gb/cart.rs`:** the MBC1 multicart (`multicart`, `upper_shift`).
+- **`gb/ppu.rs`:**
+  - the latched `lyc_eq`, and `update_stat` doing nothing while the LCD is off;
+  - `first_line` (no mode 2 after turning the LCD on);
+  - `ly_early` (LY, the LY=LYC flag and OAM reads in a line's last M-cycle);
+  - the early mode 0 and mode 2 conditions and the line-144 pulse (`cgb_hw`
+    picks DMG or Game Boy Color timing);
+  - `mode3_end` and `mode3_penalty` (SCX and sprites);
+  - `vram_locked` and `oam_locked` for reads, simpler checks for writes;
+  - `set_dmg_on_cgb`; the power-on line is 153.
+- **`gb/apu.rs`:** the wave channel counts in 2-clock units (`countdown`),
+  plays from `sample`, and `wave_index` decides what the CPU reaches;
+  the DMG trigger corruption. Channel 1 is on after boot.
+- **`gb/mod.rs`:**
+  - timed serial transfers (`serial_bits`, shifted in `tick`);
+  - STAT interrupts from register writes go straight to IF;
+  - the DMG DIV counter 0xABC8 and the CGB joypad lines.
+- **Page:** with no failures, the grade says so instead of an empty table.
+
+## Verification for M20 (local, 2026-12-04)
+
+- `node packages/console/scripts/grade-gb.mjs`: 245 / 245 (DMG 126 / 126,
+  Game Boy Color 119 / 119), up from 217. Recorded with
+  `node scripts/record-results.mjs console`; `check:results` current.
+- `cargo fmt --check`, clippy `-D warnings`, `cargo test -p glass-console`:
+  clean. CHIP-8 grade unchanged.
+- `npm run verify`, `check:site`, console e2e (34, 4 screenshot tests
+  skipped) and hub e2e (32): pass.
 
 ## M19: on-stack replacement
 
@@ -814,7 +849,8 @@ robustness pass) is in `packages/compiler/docs/`.
   Verified live after the deploy: it runs, shows its grade, and opens in Glass
   Wasm with exit status 0.
 - Glass Console at `/glass-compiler/console/`: the CHIP-8 (9 / 9 graded test
-  ROMs) and the Game Boy at `/console/gameboy/` (109 / 126).
+  ROMs) and the Game Boy at `/console/gameboy/` (126 / 126 since M20; the
+  Game Boy Color 119 / 119).
 - Glass Kernel's machine at `/glass-compiler/kernel/`: riscv-tests 141 / 141
   graded, 1 skipped.
 - Glass Language Tools at `/glass-compiler/tools/` (M7): 32 / 32
@@ -847,10 +883,9 @@ robustness pass) is in `packages/compiler/docs/`.
   no demand paging (the stack is a fixed 64 KiB), no multiple harts, no
   networking. WebAssembly programs get stdout and exit only: the `c` and `pane`
   hosts have no stdin or files yet.
-- The Game Boy misses 17 graded tests: mode 3 timing to the dot (8 Mooneye PPU
-  tests), the exact power-on DIV and I/O state (3), a rapid timer toggle, the
-  MBC1 multicart, three dmg_sound wave-RAM tests, and nothing else. No Game Boy
-  Color, no link cable, no MBC3 clock.
+- The Game Boy passes every graded test ROM (S44) but has no link cable
+  partner, no MBC3 clock, and runs DMG cartridges on the Game Boy Color
+  without the boot ROM's colourisation.
 - Glass Console runs CHIP-8 only: SUPER-CHIP and XO-CHIP (and so the scrolling
   test) are out of scope.
 - Small C leaves out threads and atomics, `_Complex`, `setjmp`, wide-character
@@ -860,8 +895,8 @@ robustness pass) is in `packages/compiler/docs/`.
 - Pane string ordering in WebAssembly is by code point. It differs from the VM's
   UTF-16 order only for characters above U+FFFF against U+E000 to U+FFFF
   (DECISIONS S16).
-- Wasm proposals beyond 2.0 (threads, tail calls, exceptions, GC and so on):
-  not attempted yet.
+- Wasm proposals beyond 3.0 and threads (memory64 is in; stack switching,
+  shared-everything threads and so on): not attempted.
 - "Follow a program" lives on Glass Kernel's page and links out to each stage's
   page; the other pages do not yet link forward to it.
 - e2e tests run locally, not in CI. That's a deliberate saving of Actions

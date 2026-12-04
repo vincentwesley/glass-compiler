@@ -30,25 +30,29 @@ scrolling test is skipped because it needs SUPER-CHIP or XO-CHIP.
 ![The Game Boy: dmg-acid2's face, a pixel of its nose traced to sprite 1](../../docs/screenshots/gameboy-desktop-dark.png)
 
 The SM83 CPU, timer, picture processor, four-channel sound, OAM DMA, joypad,
-serial port and MBC1/2/3/5 cartridges. **109 of 126 graded test ROMs pass**
-on the DMG, and **108 of 119** on the Game Boy Color (from the pinned collection
-c-sp/gameboy-test-roms v7.0, test time only). On the DMG:
+serial port and MBC1/2/3/5 cartridges (and the MBC1 multicart). **Every
+graded test ROM passes: 126 of 126 on the DMG and 119 of 119 on the Game Boy
+Color** (from the pinned collection c-sp/gameboy-test-roms v7.0, test time
+only). On the DMG:
 
 - **Blargg:** all of cpu_instrs, instr_timing, mem_timing and mem_timing-2,
-  halt_bug, and 9 of 12 dmg_sound (the three left read or write wave RAM while
-  it plays).
+  halt_bug, and all 12 of dmg_sound, wave RAM read and written while it plays
+  included.
 - **dmg-acid2:** the screen equals the reference picture pixel for pixel.
-- **Mooneye (tests for the original Game Boy):** 80 of 94. Not yet: picture
-  processor timing to the dot (mode 3 is a fixed 172 dots), the exact power-on
-  state of DIV and some I/O, a rapid timer toggle, and the MBC1 multicart.
+- **Mooneye (tests for the original Game Boy):** all 94, picture processor
+  timing included: mode 3 grows with the scroll and each sprite to the dot (as
+  measured by intr_2_mode0_timing_sprites), the STAT interrupts and LY change
+  a cycle ahead of the mode, the first line after the LCD is turned on, the
+  power-on state of DIV and every I/O register, the serial clock's phase, and
+  the timer's glitches.
 
 **The Game Boy Color** runs any cartridge that asks for one (header byte
 0x143): double speed, two VRAM banks, eight work RAM banks, eight background
 and eight sprite palettes of 15-bit colours, the background attribute map
 (palette, bank, flips, priority), OAM-order sprite priority, and VRAM DMA
-(general and H-blank). Graded on it: 30 of 32 Blargg tests (every CPU and
-timing test, `interrupt_time` in double speed, 10 of 12 cgb_sound),
-**cgb-acid2 pixel for pixel**, and 77 of 86 Mooneye tests for the CGB. On the
+(general and H-blank). Graded on it: all 32 Blargg tests (every CPU and
+timing test, `interrupt_time` in double speed, all 12 of cgb_sound),
+**cgb-acid2 pixel for pixel**, and all 86 Mooneye tests for the CGB. On the
 page it draws in colour, shows the sixteen palettes and both tile banks, and
 names the palette and bank of any pixel you click. Its power-on colourisation
 of old DMG games is not modelled: they run as a DMG.
@@ -69,7 +73,7 @@ Matt Currie (MIT).
 - Step one instruction or one frame, and go back up to ten seconds.
 - Switch each CHIP-8 quirk on or off and see what breaks.
 
-Design notes: [docs/DECISIONS.md](../../docs/DECISIONS.md) S21 to S23.
+Design notes: [docs/DECISIONS.md](../../docs/DECISIONS.md) S21 to S23, S25, S35 and S44.
 
 ## Running it yourself
 

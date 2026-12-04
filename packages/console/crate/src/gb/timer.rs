@@ -1,6 +1,9 @@
 //! The timer: a 16-bit counter whose top byte is DIV, and TIMA, which counts
 //! up when the bit TAC selects falls from 1 to 0 (so writing DIV or TAC can
 //! tick it too, as on hardware). An overflow reloads TMA one cycle later.
+//! An overflow caused by a write lands early in its M-cycle, so its reload
+//! (and the interrupt) completes within that same M-cycle: the next
+//! instruction already sees it (Mooneye's rapid_toggle).
 
 #[derive(Clone, Default)]
 pub struct Timer {
@@ -12,6 +15,8 @@ pub struct Timer {
     overflow: bool,
     /// TMA was loaded this M-cycle: writes to TIMA are ignored.
     reloading: bool,
+    /// The reload happened during a write: `reloading` lasts into the next M-cycle.
+    hold: bool,
     pub irq: bool,
 }
 
@@ -34,9 +39,22 @@ impl Timer {
         }
     }
 
+    /// An increment caused by writing DIV or TAC: an overflow reloads at once.
+    fn inc_by_write(&mut self) {
+        self.inc();
+        if self.overflow {
+            self.overflow = false;
+            self.tima = self.tma;
+            self.irq = true;
+            self.reloading = true;
+            self.hold = true;
+        }
+    }
+
     /// One M-cycle (4 clocks).
     pub fn step(&mut self) {
-        self.reloading = false;
+        self.reloading = self.hold;
+        self.hold = false;
         if self.overflow {
             self.overflow = false;
             self.tima = self.tma;
@@ -65,7 +83,7 @@ impl Timer {
                 let before = self.bit();
                 self.counter = 0;
                 if before {
-                    self.inc();
+                    self.inc_by_write();
                 }
             }
             0xFF05 => {
@@ -84,7 +102,7 @@ impl Timer {
                 let before = self.bit();
                 self.tac = v & 7;
                 if before && !self.bit() {
-                    self.inc();
+                    self.inc_by_write();
                 }
             }
         }

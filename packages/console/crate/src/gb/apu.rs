@@ -144,8 +144,14 @@ struct Wave {
     dac: bool,
     level: u8,
     freq: u16,
-    timer: u32,
+    /// Units of 2 clocks until the next sample is fetched, less one.
+    countdown: u16,
     pos: u8,
+    /// The byte of wave RAM fetched last, which the channel plays.
+    sample: u8,
+    /// Whether that fetch happened in the last 2-clock unit: only then can a
+    /// DMG's CPU reach wave RAM while the channel plays.
+    just_read: bool,
     length: u16,
     length_on: bool,
 }
@@ -234,7 +240,9 @@ impl Default for Apu {
         ] {
             a.write(r, v);
         }
-        a.ch1.on = false;
+        // The boot chime leaves channel 1 on (NR52 reads F1), its envelope faded to silence.
+        a.ch1.on = true;
+        a.ch1.env.volume = 0;
         a
     }
 }
@@ -242,7 +250,10 @@ impl Default for Apu {
 impl Apu {
     pub fn read(&self, addr: u16) -> u8 {
         match addr {
-            0xFF30..=0xFF3F => self.wave_ram[(addr - 0xFF30) as usize],
+            0xFF30..=0xFF3F => match self.wave_index(addr) {
+                Some(i) => self.wave_ram[i],
+                None => 0xFF,
+            },
             0xFF26 => {
                 0x70 | ((self.power as u8) << 7)
                     | (self.ch1.on as u8)
@@ -259,7 +270,9 @@ impl Apu {
 
     pub fn write(&mut self, addr: u16, v: u8) {
         if let 0xFF30..=0xFF3F = addr {
-            self.wave_ram[(addr - 0xFF30) as usize] = v;
+            if let Some(i) = self.wave_index(addr) {
+                self.wave_ram[i] = v;
+            }
             return;
         }
         if addr == 0xFF26 {
@@ -406,6 +419,17 @@ impl Apu {
                     }
                 }
                 if v & 0x80 != 0 {
+                    // DMG: a trigger as the playing channel fetches a byte
+                    // corrupts the first bytes of wave RAM with the ones it fetches.
+                    if !self.cgb && self.ch3.on && self.ch3.countdown == 0 {
+                        let i = (((self.ch3.pos + 1) >> 1) & 15) as usize;
+                        if i < 4 {
+                            self.wave_ram[0] = self.wave_ram[i];
+                        } else {
+                            let b = i & !3;
+                            self.wave_ram.copy_within(b..b + 4, 0);
+                        }
+                    }
                     self.ch3.on = self.ch3.dac;
                     if self.ch3.length == 0 {
                         self.ch3.length = if self.ch3.length_on && extra {
@@ -414,7 +438,8 @@ impl Apu {
                             256
                         };
                     }
-                    self.ch3.timer = (2048 - self.ch3.freq as u32) * 2;
+                    // The first fetch comes 3 units (6 clocks) later than a period.
+                    self.ch3.countdown = (2047 - self.ch3.freq) + 3;
                     self.ch3.pos = 0;
                 }
             }
@@ -469,6 +494,18 @@ impl Apu {
         len(&mut self.ch4.on, &mut self.ch4.length, self.ch4.length_on);
     }
 
+    /// The wave RAM byte the CPU reaches at `addr`. While the channel plays it
+    /// is the byte the channel is on, and on a DMG only in the unit it fetches it.
+    fn wave_index(&self, addr: u16) -> Option<usize> {
+        if !self.ch3.on {
+            Some((addr - 0xFF30) as usize)
+        } else if self.cgb || self.ch3.just_read {
+            Some((self.ch3.pos / 2) as usize)
+        } else {
+            None
+        }
+    }
+
     /// Advances one M-cycle (4 clocks).
     pub fn step(&mut self) {
         if !self.power {
@@ -495,16 +532,22 @@ impl Apu {
         }
         self.ch1.step(4);
         self.ch2.step(4);
-        // Wave.
-        let mut c = 4;
-        while c > 0 {
-            if self.ch3.timer > c {
-                self.ch3.timer -= c;
-                break;
+        // Wave: two units of 2 clocks; a fetch takes the next sample's byte.
+        if self.ch3.on {
+            let ch = &mut self.ch3;
+            let mut units = 2;
+            ch.just_read = false;
+            while units > ch.countdown {
+                units -= ch.countdown + 1;
+                ch.countdown = 2047 - ch.freq;
+                ch.pos = (ch.pos + 1) & 31;
+                ch.sample = self.wave_ram[(ch.pos / 2) as usize];
+                ch.just_read = true;
             }
-            c -= self.ch3.timer.max(1);
-            self.ch3.timer = (2048 - self.ch3.freq as u32) * 2;
-            self.ch3.pos = (self.ch3.pos + 1) & 31;
+            if units > 0 {
+                ch.countdown -= units;
+                ch.just_read = false;
+            }
         }
         // Noise.
         let mut c = 4;
@@ -526,7 +569,7 @@ impl Apu {
 
     fn channel_levels(&self) -> [u8; 4] {
         let wave = if self.ch3.on && self.ch3.dac && self.ch3.level != 0 {
-            let b = self.wave_ram[(self.ch3.pos / 2) as usize];
+            let b = self.ch3.sample;
             let s = if self.ch3.pos & 1 == 0 {
                 b >> 4
             } else {
