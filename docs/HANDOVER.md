@@ -26,6 +26,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M12 | Glass Wasm: WebAssembly 3.0, part 1 | **Done** (2026-12-03) |
 | M13 | Glass Wasm: WebAssembly 3.0, part 2 | **Done** (2026-12-03) |
 | M14 | Glass Wasm: WebAssembly 3.0, part 3 (GC) | **Done** (2026-12-03) |
+| M15 | Glass Wasm: a garbage collector the debugger can show | **Done** (2026-12-04) |
 
 ## M1: what changed
 
@@ -291,6 +292,45 @@ robustness pass) is in `packages/compiler/docs/`.
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
 
+## M15: a garbage collector the debugger can show
+
+- **Mark and sweep** (DECISIONS S39), in `Store::collect`. Freed objects keep
+  their slot with type `FREED`, and the slot goes on `Store.heap_free`, which
+  `alloc` reuses lowest address first. An object's address never changes, so
+  `anyref` payloads stay valid.
+- **Who collects:** `Store::invoke` counts its depth (`Store.depth`), and a
+  thread started at depth one or less (or by the debugger) is `outer`. Only an
+  outer thread collects, after the instruction that asked for it
+  (`GcStats.wanted`), so a thread nested in a host call or a JIT frame never
+  frees what an outer frame still holds.
+- **Roots** (`Thread::collect`): the thread's value stack, frame locals and
+  pending results; then the store's globals, tables whose top is `any`,
+  element segments of `any` references, exception fields and `externref`
+  boxes. Marking uses a work list, not recursion.
+- **Trigger:** once live objects reach `max(GcStats.next, GC_MIN)`, with
+  `GC_MIN` 1,024 and `next` twice what survived the last collection.
+- **Debugger:** `state_json` gains `heap` (null until something is allocated):
+  live objects, collections, freed, and the first 24 objects with up to 16
+  field values each. The Heap box in the machine panel shows it; the new
+  "Garbage collection" example sums 1,500 squares through throwaway arrays and
+  keeps every 100th number in a list.
+- **Test:** `the_collector_frees_garbage_and_keeps_what_is_live` keeps a
+  100-node list in a global through 100,000 turns of garbage and checks the
+  list's sum, that it collected more than ten times, and that the heap stayed
+  under 4,096 slots.
+
+## Verification for M15 (local, 2026-12-04)
+
+- The wg-3.0 testsuite: 65,199 / 65,199, interpreted and with the JIT
+  (5,635 functions compiled, 986 left to the interpreter).
+- `cargo test -p glass-wasm` (38) and `-p glass-kernel` pass; fmt and clippy
+  are clean (std, no_std RISC-V, `glass-os-wasm`).
+- `glass-wasm bench`: the answers agree. fib 27x, loop 41x, sieve 26x,
+  mandel 20x, simd 89x.
+- `npm run verify`, `check:site`, `check:results` and the e2e suites of
+  wasm (new: the heap test), hub, kernel and Small C pass.
+- Glass OS's disk was rebuilt.
+
 ## M14: WebAssembly 3.0, part 3 (garbage collection)
 
 - **Types** (DECISIONS S38): `Module.defs` runs parallel to `Module.types`
@@ -317,7 +357,7 @@ robustness pass) is in `packages/compiler/docs/`.
   and every function of a module whose types, globals or tables mention the
   `any` hierarchy (a value crossing into compiled code would lose its
   hierarchy).
-- **No collector yet:** objects live as long as the store.
+- **No collector yet:** objects live as long as the store (M15 adds one).
 - **Grade: 65,199 / 65,199**, all 258 files, interpreted and with the JIT.
 
 ## Verification for M14 (local, 2026-12-03)

@@ -108,6 +108,40 @@ export const EXAMPLES: Example[] = [
     expect: { results: ['1'] },
   },
   {
+    id: 'gc',
+    title: 'Garbage collection',
+    blurb:
+      'Structs and arrays live on the heap. Each turn makes a throwaway pair; every 100th number joins a list that stays live. Watch the heap fill, then the collector free what nothing points to.',
+    source: `(module
+  ;; a list node and a pair, both on the garbage-collected heap
+  (type $node (struct (field $val i32) (field $next (ref null $node))))
+  (type $pair (array (mut i32)))
+  (global $kept (mut (ref null $node)) (ref.null $node))
+
+  ;; adds up i * i for i = 1 .. n, keeping every 100th i in a list
+  (func (export "squares") (param $n i32) (result i32)
+    (local $i i32) (local $sum i32) (local $p (ref $pair))
+    (block $done
+      (loop $again
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $done (i32.gt_u (local.get $i) (local.get $n)))
+        ;; garbage: nothing points to this pair after the next turn
+        (local.set $p (array.new $pair (local.get $i) (i32.const 2)))
+        (array.set $pair (local.get $p) (i32.const 1)
+          (i32.mul (local.get $i) (local.get $i)))
+        (local.set $sum (i32.add (local.get $sum)
+          (array.get $pair (local.get $p) (i32.const 1))))
+        ;; live: every 100th number is linked onto $kept
+        (if (i32.eqz (i32.rem_u (local.get $i) (i32.const 100)))
+          (then (global.set $kept
+            (struct.new $node (local.get $i) (global.get $kept)))))
+        (br $again)))
+    (local.get $sum)))
+`,
+    run: { export: 'squares', args: ['1500'] },
+    expect: { results: ['1126125250'] },
+  },
+  {
     id: 'trap',
     title: 'A trap',
     blurb: 'Dividing by zero traps: the machine stops where it is, with the stack and frames left on show.',

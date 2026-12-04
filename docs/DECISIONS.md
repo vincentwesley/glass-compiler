@@ -872,10 +872,41 @@ garbage collection.
 - **No collector yet.** Objects are never freed; a store lives for one page
   run or one spec file. A collector needs the roots of every thread,
   including threads nested in host calls and JIT frames, so it waits for a
-  milestone of its own that the debugger can also show.
+  milestone of its own that the debugger can also show. (Done in M15: S39.)
 - **The JIT stays out of GC.** It refuses GC instructions, and every function
   of a module whose types, globals or tables mention the `any` hierarchy.
 - **Grading.** The runner accepts the GC result patterns (`ref.struct`,
   `ref.array`, `ref.i31`, `ref.eq`, `ref.any`, `ref.extern`) and
   `ref.host n`. Any null satisfies an expected null, since validation fixes
   which hierarchy it is in.
+
+## S39. A garbage collector the debugger can show
+
+- **Mark and sweep, not copying.** An object's address is its index in the
+  store's heap, and that index is the `anyref` payload held in stacks,
+  locals, globals, tables and the JIT's slots. Moving objects would mean
+  rewriting all of them, so freed slots are kept on a free list instead and
+  reused lowest first, which keeps addresses small and the heap view stable.
+- **Only the outermost thread collects.** `Store::invoke` counts how deep it
+  is. A thread started from a host call (the `c` host, `call_ref` from host
+  code) or from a JIT frame sees a depth above one and never collects, so no
+  frame can hold a reference the collector can't see. The outer thread
+  collects between instructions, when no nested call is running.
+- **Roots.** That thread's value stack, every frame's locals and its pending
+  results; every global; every table whose top type is `any`; the element
+  segments not yet dropped; the fields of thrown exceptions; and the boxes
+  that wrap `any` values converted to `externref`. Marking follows struct and
+  array fields and is iterative, so a long list can't overflow the Rust stack.
+- **When.** Allocation asks for a collection once the live objects reach a
+  threshold: at least 1,024, then twice what survived the last collection.
+  The request is served after the current instruction. Amortised cost stays
+  linear and small programs never collect.
+- **Deterministic.** Collections happen at the same steps on every run, so the
+  debugger's replay to any step (S5) sees the same heap.
+- **Shown.** The debugger's Heap box appears once a program allocates: live
+  objects, collections so far and objects freed, then the first 24 objects by
+  address with their fields. The garbage-collection example makes 1,500
+  throwaway pairs and keeps every 100th number in a list.
+- **Graded by** the whole testsuite (still 65,199 of 65,199, interpreted and
+  with the JIT) and a stress test that keeps a 100-node list live through
+  100,000 iterations of garbage and checks the heap stays small.

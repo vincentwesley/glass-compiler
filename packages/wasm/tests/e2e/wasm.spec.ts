@@ -112,6 +112,16 @@ test('host output and traps are shown', async ({ page }) => {
   await expect(page.locator('.frames .frame')).toHaveCount(2);
 });
 
+test('the heap shows live objects and the collections that freed the rest', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('.vm-heap')).toBeHidden();
+  await page.getByTestId('examples').selectOption('gc');
+  await page.getByRole('button', { name: 'Jump to the end' }).click();
+  await expect(page.locator('.vm-heap')).toBeVisible();
+  await expect(page.locator('.heap-summary')).toContainText('1 collection');
+  await expect(page.locator('.heap-obj').filter({ hasText: 'array[2]' }).first()).toBeVisible();
+});
+
 test('a broken module is explained and nothing runs', async ({ page }) => {
   await open(page);
   await page.locator('#source').fill('(module (func (result i32) (i64.const 1)))');

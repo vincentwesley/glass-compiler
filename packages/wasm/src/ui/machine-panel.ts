@@ -38,6 +38,7 @@ export function mountMachine(
   const frames = h('ol', { class: 'frames', 'aria-label': 'Call frames, innermost last' });
   const blocks = h('ol', { class: 'blocks', 'aria-label': 'Open blocks of the current function, innermost first' });
   const globals = h('div');
+  const heap = h('div');
   const output = h('ol', { class: 'output', 'aria-label': 'Output printed by the host' });
 
   const box = (id: string, title: string, content: Element, cls: string) =>
@@ -55,9 +56,12 @@ export function mountMachine(
       box('m-frames', 'Frames & locals', frames, 'vm-frames'),
       box('m-blocks', 'Open blocks', blocks, 'vm-blocks'),
       box('m-globals', 'Globals', globals, 'vm-globals'),
+      box('m-heap', 'Heap', heap, 'vm-heap'),
       box('m-output', 'Output', output, 'vm-output'),
     ),
   );
+  const heapBox = heap.closest('section')!;
+  heapBox.hidden = true;
 
   status.addEventListener('click', (e) => {
     if ((e.target as Element).closest('.status-instr')) {
@@ -86,6 +90,8 @@ export function mountMachine(
       status.replaceChildren(h('span', { class: 'badge badge-off' }, 'Not running'), ' ', why);
       for (const el of [stack, frames, blocks, output]) el.replaceChildren();
       globals.replaceChildren();
+      heap.replaceChildren();
+      heapBox.hidden = true;
       errorBox.hidden = true;
       return;
     }
@@ -165,6 +171,34 @@ export function mountMachine(
         ? h('p', { class: 'muted small' }, 'none')
         : h('dl', { class: 'globals' }, ...m.globals.flatMap((g, i) => [h('dt', null, `${g.name ?? i}${g.mutable ? '' : ' (const)'}`), h('dd', null, g.v.type === 'i64' ? valueEl(g.v) : rawValueEl(g.v))])),
     );
+    heapBox.hidden = !m.heap;
+    if (m.heap) {
+      const gc = m.heap;
+      heap.replaceChildren(
+        h(
+          'p',
+          { class: 'small heap-summary' },
+          `${gc.live} live object${gc.live === 1 ? '' : 's'} · ${gc.collections} collection${gc.collections === 1 ? '' : 's'}, ${gc.freed} freed`,
+        ),
+        h(
+          'ol',
+          { class: 'heap', 'aria-label': 'Live objects, by address' },
+          ...gc.objects.map((o) =>
+            h(
+              'li',
+              { class: 'heap-obj' },
+              h('span', { class: 'heap-addr' }, `#${o.addr}`),
+              ' ',
+              h('span', { class: 'block-kind' }, o.kind === 'array' ? `array[${o.len}]` : 'struct'),
+              ' ',
+              ...o.fields.flatMap((f, i) => [i ? ' ' : '', rawValueEl(f)]),
+              o.fields.length < o.len ? ' …' : '',
+            ),
+          ),
+        ),
+        gc.live > gc.objects.length ? h('p', { class: 'muted small' }, `and ${gc.live - gc.objects.length} more`) : '',
+      );
+    }
     output.replaceChildren(...(m.output.length === 0 ? [h('li', { class: 'muted small' }, 'nothing printed yet')] : m.output.map((o) => h('li', { class: 'out-text' }, o))));
   };
 

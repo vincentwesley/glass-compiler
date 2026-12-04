@@ -5,8 +5,8 @@ written from scratch in Rust, with no dependencies: all of WebAssembly 2.0, and
 of 3.0 so far tail calls, extended constants, multiple memories, 64-bit memories
 and relaxed SIMD. It is compiled to
 WebAssembly itself, so its debugger runs in your browser: the value stack, call
-frames and their locals, open blocks and linear memory are on show at every
-step.
+frames and their locals, open blocks, linear memory and the garbage-collected
+heap are on show at every step.
 
 **Try it:** https://vincentwesley.github.io/glass-compiler/wasm/
 
@@ -60,7 +60,7 @@ its status.
 | `text/` | The text format: lexer, S-expressions, module parser (names, abbreviations, folded instructions), all of it from scratch |
 | `binary.rs` | Binary decoder, with the spec's error messages |
 | `validate.rs` | The spec's validation algorithm (operand and control stacks) |
-| `runtime.rs` | Store, linking, instantiation, and a steppable interpreter with explicit stack, frames and labels |
+| `runtime.rs` | Store, linking, instantiation, a steppable interpreter with explicit stack, frames and labels, and the mark-and-sweep garbage collector (DECISIONS S39) |
 | `exec.rs`, `float.rs` | Numeric semantics: NaN propagation, signed zeros, ties-to-even, trapping conversions, correctly rounded literals |
 | `spec.rs` | The `.wast` script runner and the `spectest` host module |
 | `pane_host.rs`, `jsnum.rs`, `c_host.rs` | The hosts compiled Pane and C programs import |

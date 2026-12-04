@@ -849,6 +849,49 @@ mod tests {
     }
 
     #[test]
+    fn the_collector_frees_garbage_and_keeps_what_is_live() {
+        // Builds a 100-node list in a global, then makes 200,000 short-lived
+        // objects (each holding a 10-element array), then sums the list.
+        let src = r#"
+(module
+  (type $node (struct (field $v i32) (field $next (ref null $node))))
+  (type $junk (array (mut i32)))
+  (global $list (mut (ref null $node)) (ref.null $node))
+  (func (export "run") (result i32)
+    (local $i i32) (local $n (ref null $node)) (local $s i32) (local $keep (ref null $junk))
+    (loop $build
+      (global.set $list (struct.new $node (local.get $i) (global.get $list)))
+      (br_if $build (i32.lt_u (local.tee $i (i32.add (local.get $i) (i32.const 1))) (i32.const 100))))
+    (local.set $keep (array.new $junk (i32.const 7) (i32.const 3)))
+    (local.set $i (i32.const 0))
+    (loop $churn
+      (drop (struct.new $node (local.get $i)
+        (struct.new $node (array.len (array.new $junk (i32.const 0) (i32.const 10))) (ref.null $node))))
+      (br_if $churn (i32.lt_u (local.tee $i (i32.add (local.get $i) (i32.const 1))) (i32.const 100000))))
+    (local.set $n (global.get $list))
+    (block $done
+      (loop $sum
+        (br_if $done (ref.is_null (local.get $n)))
+        (local.set $s (i32.add (local.get $s) (struct.get $node $v (local.get $n))))
+        (local.set $n (struct.get $node $next (local.get $n)))
+        (br $sum)))
+    (i32.add (local.get $s) (array.get $junk (local.get $keep) (i32.const 2))))
+)
+(assert_return (invoke "run") (i32.const 4957))
+"#;
+        let mut r = Runner::new();
+        let res = r.run_script(src);
+        assert_eq!(res.passed, 2, "{:#?}", res.failures);
+        let gc = r.store.gc;
+        assert!(gc.collections > 10, "{gc:?}");
+        assert!(
+            r.store.heap.len() < 4 * crate::runtime::GC_MIN,
+            "heap grew to {}",
+            r.store.heap.len()
+        );
+    }
+
+    #[test]
     fn exceptions_unwind_through_calls() {
         let src = r#"
 (module
