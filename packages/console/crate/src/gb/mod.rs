@@ -118,6 +118,20 @@ pub struct GameBoy {
     serial_bits: u8,
 }
 
+/// Work RAM powers on holding noise, not zeros (Bully checks). A fixed
+/// xorshift sequence keeps every run, and so the debugger's replay, the same.
+fn power_on_noise(len: usize) -> Vec<u8> {
+    let mut x: u32 = 0x2545_F491;
+    (0..len)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            (x >> 24) as u8
+        })
+        .collect()
+}
+
 impl GameBoy {
     /// A Game Boy Color if the cartridge asks for one, else a DMG.
     pub fn new(rom: Vec<u8>) -> Result<GameBoy, String> {
@@ -129,8 +143,8 @@ impl GameBoy {
         GameBoy::with_model(rom, model)
     }
 
-    /// A given model. A Game Boy Color running a cartridge made for the DMG behaves as a DMG
-    /// here (its boot ROM's colourisation of old games is not modelled).
+    /// A given model. A Game Boy Color running a cartridge made for the DMG behaves as a DMG,
+    /// in its boot ROM's default colours (the palettes it picks for particular titles are not modelled).
     pub fn with_model(rom: Vec<u8>, model: Model) -> Result<GameBoy, String> {
         let cgb = model == Model::Cgb && rom.get(0x143).is_some_and(|b| b & 0x80 != 0);
         let cart = Cart::new(rom)?;
@@ -154,7 +168,7 @@ impl GameBoy {
             halt_bug: false,
             locked: None,
             cart,
-            wram: vec![0; 0x8000],
+            wram: power_on_noise(0x8000),
             hram: [0; 0x7F],
             ie: 0,
             iflag: 0xE1,
@@ -189,6 +203,9 @@ impl GameBoy {
         };
         // Mooneye's boot_div-dmgABCmgb pins the DMG's to the cycle.
         gb.timer.counter = 0xABC8;
+        if model == Model::Dmg {
+            gb.boot_logo();
+        }
         if model == Model::Cgb {
             // What the Game Boy Color's boot ROM leaves: neither joypad line selected.
             gb.joyp = 0x30;
@@ -207,8 +224,10 @@ impl GameBoy {
             if !cgb {
                 (gb.r.d, gb.r.e, gb.r.l) = (0x00, 0x08, 0x7C);
             }
-            // Mooneye's boot_div-cgbABCDE pins this to the cycle.
-            gb.timer.counter = 0x2674;
+            // Mooneye's boot_div-cgbABCDE (a DMG cartridge) pins this to the
+            // cycle. For a Game Boy Color cartridge the boot ROM skips the
+            // colourisation and hands over sooner: Bully reads DIV = 1F.
+            gb.timer.counter = if cgb { 0x1E00 } else { 0x2674 };
         }
         if cgb {
             gb.ppu.set_cgb();
@@ -219,6 +238,29 @@ impl GameBoy {
         gb.apu.cgb = model == Model::Cgb;
         gb.ppu.cgb_hw = model == Model::Cgb;
         Ok(gb)
+    }
+
+    /// What the DMG's boot ROM leaves in VRAM: the cartridge's logo (header
+    /// 0x104..0x134), each bit doubled across and each row doubled down, as
+    /// tiles 1 to 24, the ® as tile 25, and the map that shows them.
+    fn boot_logo(&mut self) {
+        let logo: Vec<u8> = (0x104..0x134).map(|a| self.cart.read(a)).collect();
+        let double = |n: u8| (0..4).fold(0u8, |acc, i| acc | (((n >> i) & 1) * 3) << (i * 2));
+        let mut rows = Vec::new();
+        for b in logo {
+            for n in [b >> 4, b & 0xF] {
+                rows.extend([double(n), double(n)]);
+            }
+        }
+        rows.extend([0x3C, 0x42, 0xB9, 0xA5, 0xB9, 0xA5, 0x42, 0x3C]);
+        for (i, r) in rows.into_iter().enumerate() {
+            self.ppu.vram[0x10 + i * 2] = r;
+        }
+        for t in 0..12u8 {
+            self.ppu.vram[0x1904 + t as usize] = t + 1;
+            self.ppu.vram[0x1924 + t as usize] = t + 13;
+        }
+        self.ppu.vram[0x1910] = 25;
     }
 
     // ------------------------------------------------------------ the bus
@@ -346,8 +388,16 @@ impl GameBoy {
     /// The DMG has two buses: VRAM, and everything else outside the chip (cartridge and work RAM).
     fn same_bus_as_dma(&self, addr: u16) -> bool {
         let vram = |a: u16| (0x8000..=0x9FFF).contains(&a);
-        let external = |a: u16| a < 0x8000 || (0xA000..0xFE00).contains(&a);
         let src = (self.dma as u16) << 8;
+        if self.model == Model::Cgb {
+            // The Game Boy Color has the cartridge and work RAM on separate buses.
+            let cart = |a: u16| a < 0x8000 || (0xA000..0xC000).contains(&a);
+            let wram = |a: u16| (0xC000..0xFE00).contains(&a);
+            return (vram(addr) && vram(src))
+                || (cart(addr) && cart(src))
+                || (wram(addr) && wram(src));
+        }
+        let external = |a: u16| a < 0x8000 || (0xA000..0xFE00).contains(&a);
         (vram(addr) && vram(src)) || (external(addr) && external(src))
     }
 
@@ -1157,10 +1207,12 @@ mod tests {
         assert_eq!(gb.peek_raw(0xFF68), 0xC4);
         assert_eq!(ppu::Ppu::color(&gb.ppu.bg_pal, 0, 1), 0x001F);
         // D000 is banked; C000 is not.
+        gb.poke(0xFF70, 3);
+        gb.poke(0xD000, 0x55);
         gb.poke(0xFF70, 2);
         gb.poke(0xD000, 0xAA);
         gb.poke(0xFF70, 3);
-        assert_eq!(gb.peek_raw(0xD000), 0x00);
+        assert_eq!(gb.peek_raw(0xD000), 0x55);
         gb.poke(0xFF70, 2);
         assert_eq!(gb.peek_raw(0xD000), 0xAA);
         assert_eq!(gb.peek_raw(0xF000), 0xAA); // the echo follows the bank

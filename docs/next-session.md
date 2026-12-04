@@ -36,14 +36,15 @@
 
 ## Current state
 
-- **M1 to M20 are done.**
+- **M1 to M21 are done.**
   - Glass Compiler (`/glass-compiler/`) compiles Pane to bytecode and WebAssembly.
   - Glass Wasm (`/wasm/`) is graded by the WebAssembly 3.0 testsuite
     (DECISIONS S36) and debugs
     compiled Pane and C. Its crate builds without std too (feature `std`).
   - Small C (`/small-c/`): c-testsuite 220 / 220 on Node and on Glass Wasm.
   - Glass Console's CHIP-8 (`/console/`, 9 / 9) and Game Boy
-    (`/console/gameboy/`, every graded test ROM: 126 / 126, S44).
+    (`/console/gameboy/`: every Blargg, Mooneye and acid2 test, S44; with
+    wilbertpol's fork and the picture suites 209 / 231, S45).
   - Glass Kernel (`/kernel/`): the RISC-V machine (riscv-tests 141 / 141, 1
     skip) and Glass OS on it (systest 46 / 46; every Pane and C example runs
     inside it as WebAssembly).
@@ -64,12 +65,13 @@
   testsuite (551 / 551, submodule `packages/wasm/threads`); the debugger
   starts threads through a `thread` host and lists them. No roadmap
   milestone or stretch item is left.
-- Glass Console's Game Boy is also a Game Boy Color (S35): 119 / 119 on its
-  own test battery, cgb-acid2 included; `node packages/console/scripts/grade-gb.mjs`
-  grades both machines (S44 has the timing model that took both to every
-  test). Ideas beyond the graded set, not commitments: the CGB boot ROM's
-  colourisation of DMG games, a link cable between two machines, the MBC3
-  clock, and the wider collection's other suites (gambatte, SameSuite).
+- Glass Console's Game Boy is also a Game Boy Color (S35): 194 / 220,
+  cgb-acid2 included; `node packages/console/scripts/grade-gb.mjs` grades
+  both machines (S44 has the timing model; S45 the wider collection and what
+  is left out). Ideas, not commitments: a pixel FIFO (would open Mealybug
+  Tearoom, cgb-acid-hell and Strikethrough), the remaining wilbertpol timing
+  tests, the CGB boot ROM's per-title palettes, a link cable, the MBC3 clock,
+  GBMicrotest and SameSuite.
 - The stretch list is done. Owner-only steps are in NEEDS-VIN.md (publishing
   the VS Code extension; branch protection names).
 - Glass OS: rebuild with `node packages/kernel/scripts/build-os.mjs` (clang

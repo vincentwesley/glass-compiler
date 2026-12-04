@@ -1096,3 +1096,48 @@ garbage collection.
   palettes).
 - **Grade:** 245 of 245 (`node packages/console/scripts/grade-gb.mjs`), in
   `results.json`.
+
+## S45. More of the Game Boy collection graded
+
+- **Why:** M20 graded Blargg, Mooneye and the two acid2 tests. The pinned
+  collection (c-sp/gameboy-test-roms v7.0) has more that a headless run can
+  judge without a person: wilbertpol's fork of Mooneye (extra picture
+  processor timing tests) and suites that end on a reference picture.
+- **Added suites:** wilbertpol's `acceptance`, `emulator-only` and `misc`,
+  graded like Mooneye (by the models in the file name, pass on 3 5 8 13 21
+  34); and the picture tests Bully, Strikethrough, TurtleTests (both window
+  tests), Scribbltests (lycscx, lycscy, palettely, scxly on the DMG,
+  statcount-auto), little-things firstwhite, and cgb-acid-hell on the Game Boy
+  Color. Every picture is compared pixel for pixel, the DMG's shades as
+  #FFFFFF, #AAAAAA, #555555 and #000000.
+- **Left out, with the reason:** GBMicrotest and SameSuite (dot-level and
+  CGB-E sound detail beyond this model), Mealybug Tearoom (registers changed
+  mid-line need a pixel FIFO; the picture processor draws a line at a time),
+  tellinglys (needs buttons pressed at random times in the frame), scxly's
+  CGB picture (its green shades are not what any Game Boy Color boot ROM
+  gives a cartridge with no title), wilbertpol's logic-analysis,
+  manual-only, madness and utils (not self-checking), and the other
+  little-things and age tests (not self-checking, or another model).
+- **Fixes they needed (all general):**
+  - Work RAM powers on with noise, not zeros (Bully).
+  - On the DMG the boot ROM leaves the logo and ® tiles in VRAM and the map
+    pointing at them (Bully).
+  - The Game Boy Color hands a CGB cartridge over sooner: DIV reads 1F
+    (Bully). On it, OAM DMA blocks only the bus it reads from: the cartridge
+    and work RAM are separate buses (Bully's POP during DMA).
+  - The window starts on the line where WY equals LY, latched for the frame,
+    not on any line at or past WY (TurtleTests window_y_trigger).
+  - The first frame after the LCD is turned on is not shown (firstwhite).
+  - A DMG cartridge on Game Boy Color hardware gets the boot ROM's default
+    colours: background white, green, blue, black; sprites white, pink, red,
+    black (palettely's CGB picture). Title-specific palettes are not modelled.
+- **What does not pass, and why:** Strikethrough (7 pixels: the sprite search
+  reads OAM while OAM DMA writes it mid-line), cgb-acid-hell (2 pixels:
+  registers changed mid-line), and 21 wilbertpol tests on the DMG and 24 on
+  the Game Boy Color, all picture processor and timer timing to the M-cycle.
+  Where they overlap with Mooneye's own tests the newer Mooneye tests pass;
+  changing the shared timing to suit the older fork would break those.
+  They stay listed on the page with the reason.
+- **Grade:** DMG 209 / 231, Game Boy Color 194 / 220 (403 / 451); all 245 of
+  M20's still pass.
+

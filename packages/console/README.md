@@ -25,15 +25,16 @@ the flags, the six COSMAC VIP quirks, all three keypad opcodes, and the beep
 (graded from the buzzer: SOS on its own, a tone exactly while B is held). The
 scrolling test is skipped because it needs SUPER-CHIP or XO-CHIP.
 
-## The Game Boy and Game Boy Color, graded by Blargg, Mooneye and the acid2 tests
+## The Game Boy and Game Boy Color, graded by Blargg, Mooneye, the acid2 tests and more
 
 ![The Game Boy: dmg-acid2's face, a pixel of its nose traced to sprite 1](../../docs/screenshots/gameboy-desktop-dark.png)
 
 The SM83 CPU, timer, picture processor, four-channel sound, OAM DMA, joypad,
-serial port and MBC1/2/3/5 cartridges (and the MBC1 multicart). **Every
-graded test ROM passes: 126 of 126 on the DMG and 119 of 119 on the Game Boy
-Color** (from the pinned collection c-sp/gameboy-test-roms v7.0, test time
-only). On the DMG:
+serial port and MBC1/2/3/5 cartridges (and the MBC1 multicart). **209 of 231
+graded test ROMs pass on the DMG and 194 of 220 on the Game Boy Color** (from
+the pinned collection c-sp/gameboy-test-roms v7.0, test time only): every
+Blargg, Mooneye and acid2 test, and most of wilbertpol's Mooneye fork and the
+picture tests. On the DMG:
 
 - **Blargg:** all of cpu_instrs, instr_timing, mem_timing and mem_timing-2,
   halt_bug, and all 12 of dmg_sound, wave RAM read and written while it plays
@@ -45,6 +46,15 @@ only). On the DMG:
   a cycle ahead of the mode, the first line after the LCD is turned on, the
   power-on state of DIV and every I/O register, the serial clock's phase, and
   the timer's glitches.
+- **wilbertpol's Mooneye fork:** 74 of 95. The 21 that do not pass measure
+  picture processor and timer timing to the M-cycle where this older fork
+  and Mooneye's own (newer) tests disagree with this model; each is listed on
+  the page.
+- **Picture tests:** Bully, both TurtleTests window tests, Scribbltests
+  (lycscx, lycscy, palettely, scxly, statcount-auto) and little-things
+  firstwhite equal their pictures pixel for pixel. Strikethrough is 7 pixels
+  off: its sprite search reads OAM while DMA writes it, mid-line, and the
+  picture processor draws a line at a time.
 
 **The Game Boy Color** runs any cartridge that asks for one (header byte
 0x143): double speed, two VRAM banks, eight work RAM banks, eight background
@@ -52,10 +62,14 @@ and eight sprite palettes of 15-bit colours, the background attribute map
 (palette, bank, flips, priority), OAM-order sprite priority, and VRAM DMA
 (general and H-blank). Graded on it: all 32 Blargg tests (every CPU and
 timing test, `interrupt_time` in double speed, all 12 of cgb_sound),
-**cgb-acid2 pixel for pixel**, and all 86 Mooneye tests for the CGB. On the
+**cgb-acid2 pixel for pixel**, all 86 Mooneye tests for the CGB, 67 of 91 of
+wilbertpol's fork, and 8 of 10 picture tests (cgb-acid-hell is 2 pixels off,
+from registers changed mid-line). On the
 page it draws in colour, shows the sixteen palettes and both tile banks, and
-names the palette and bank of any pixel you click. Its power-on colourisation
-of old DMG games is not modelled: they run as a DMG.
+names the palette and bank of any pixel you click. Graded on Game Boy Color
+hardware, a DMG cartridge gets the boot ROM's default colours; the palettes
+it picks for particular titles are not modelled, and on the page DMG
+cartridges run as a DMG.
 
 On the page: click any pixel to see its layer, tile, sprite and colour; watch
 all 384 tiles and the sprites on screen; step one instruction back exactly
@@ -73,7 +87,7 @@ Matt Currie (MIT).
 - Step one instruction or one frame, and go back up to ten seconds.
 - Switch each CHIP-8 quirk on or off and see what breaks.
 
-Design notes: [docs/DECISIONS.md](../../docs/DECISIONS.md) S21 to S23, S25, S35 and S44.
+Design notes: [docs/DECISIONS.md](../../docs/DECISIONS.md) S21 to S23, S25, S35, S44 and S45.
 
 ## Running it yourself
 

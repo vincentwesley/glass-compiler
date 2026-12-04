@@ -11,17 +11,17 @@
     },
     {
       "name": "Game Boy: Blargg's, Mooneye's (DMG) and dmg-acid2 test ROMs",
-      "passed": 126,
-      "failed": 0,
+      "passed": 209,
+      "failed": 22,
       "skipped": 0,
-      "total": 126
+      "total": 231
     },
     {
       "name": "Game Boy Color: Blargg's, Mooneye's (CGB) and cgb-acid2 test ROMs",
-      "passed": 119,
-      "failed": 0,
+      "passed": 194,
+      "failed": 26,
       "skipped": 0,
-      "total": 119
+      "total": 220
     },
     {
       "name": "Unit tests: the machine built for the browser, the disassemblers",
@@ -85,8 +85,8 @@
   ],
   "gameboy": {
     "testsuite": "c-sp/gameboy-test-roms v7.0",
-    "notForDmg": 9,
-    "notForCgb": 25,
+    "notForDmg": 29,
+    "notForCgb": 49,
     "results": [
       {
         "suite": "blargg",
@@ -719,6 +719,553 @@
         "outcome": "pass"
       },
       {
+        "suite": "wilbertpol",
+        "name": "acceptance/add_sp_e_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/bits/mem_oam",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/bits/reg_f",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/bits/unused_hwio-GS",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/boot_hwio-G",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/boot_regs-dmg",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/call_cc_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/call_cc_timing2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/call_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/call_timing2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/di_timing-GS",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/div_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/ei_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/hblank_ly_scx_timing-GS",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/hblank_ly_scx_timing_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/hblank_ly_scx_timing_variant_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_0_timing",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_1_2_timing-GS",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_1_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_0_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx1_timing_nops",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx2_timing_nops",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx3_timing_nops",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx4_timing_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx5_timing_nops",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx6_timing_nops",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx7_timing_nops",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx8_timing_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_timing_sprites",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_timing_sprites_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_timing_sprites_scx1_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_timing_sprites_scx2_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_timing_sprites_scx3_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_timing_sprites_scx4_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode3_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_oam_ok_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/intr_2_timing",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/lcdon_mode_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly00_01_mode0_2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly00_mode0_2-GS",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly00_mode1_0-GS",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly00_mode2_3",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly00_mode3_0",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly143_144_145",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly143_144_152_153",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly143_144_mode0_1",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly143_144_mode3_0",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly_lyc-GS",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly_lyc_0-GS",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly_lyc_0_write-GS",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly_lyc_144-GS",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly_lyc_153-GS",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly_lyc_153_write-GS",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly_lyc_write-GS",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/ly_new_frame-GS",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/stat_irq_blocking",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/stat_write_if-GS",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/vblank_if_timing",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/gpu/vblank_stat_intr-GS",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/halt_ime0_ei",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/halt_ime0_nointr_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/halt_ime1_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/halt_ime1_timing2-GS",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/if_ie_registers",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/intr_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/jp_cc_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/jp_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/ld_hl_sp_e_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/oam_dma_restart",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/oam_dma_start",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/oam_dma_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/pop_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/push_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/rapid_di_ei",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/ret_cc_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/ret_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/reti_intr_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/reti_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/rst_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/timer/div_write",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/timer/rapid_toggle",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/timer/tim00",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/timer/tim00_div_trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/timer/tim01",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/timer/tim01_div_trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/timer/tim10",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/timer/tim10_div_trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/timer/tim11",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/timer/tim11_div_trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/timer/tima_reload",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/timer/tima_write_reloading",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/timer/timer_if",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "acceptance/timer/tma_write_reloading",
+        "outcome": "pass"
+      },
+      {
+        "suite": "wilbertpol",
+        "name": "emulator-only/mbc1_rom_4banks",
+        "outcome": "pass"
+      },
+      {
+        "suite": "pictures",
+        "name": "bully",
+        "outcome": "pass"
+      },
+      {
+        "suite": "pictures",
+        "name": "strikethrough",
+        "outcome": "fail",
+        "reason": "7 pixels differ from strikethrough-dmg.png: the sprite search reads OAM during OAM DMA, mid-line; the picture processor draws a line at a time"
+      },
+      {
+        "suite": "pictures",
+        "name": "turtle/window_y_trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "pictures",
+        "name": "turtle/window_y_trigger_wx_offscreen",
+        "outcome": "pass"
+      },
+      {
+        "suite": "pictures",
+        "name": "scribbltests/lycscx",
+        "outcome": "pass"
+      },
+      {
+        "suite": "pictures",
+        "name": "scribbltests/lycscy",
+        "outcome": "pass"
+      },
+      {
+        "suite": "pictures",
+        "name": "scribbltests/palettely",
+        "outcome": "pass"
+      },
+      {
+        "suite": "pictures",
+        "name": "scribbltests/scxly",
+        "outcome": "pass"
+      },
+      {
+        "suite": "pictures",
+        "name": "scribbltests/statcount-auto",
+        "outcome": "pass"
+      },
+      {
+        "suite": "pictures",
+        "name": "little-things/firstwhite",
+        "outcome": "pass"
+      },
+      {
         "suite": "cgb-blargg",
         "name": "cpu_instrs/01-special",
         "outcome": "pass"
@@ -1312,6 +1859,537 @@
         "suite": "cgb-mooneye",
         "name": "misc/ppu/vblank_stat_intr-C",
         "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/add_sp_e_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/bits/mem_oam",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/bits/reg_f",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/call_cc_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/call_cc_timing2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/call_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/call_timing2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/div_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/ei_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/hblank_ly_scx_timing-C",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/hblank_ly_scx_timing_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/hblank_ly_scx_timing_variant_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_0_timing",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_1_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_0_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx1_timing_nops",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx2_timing_nops",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx3_timing_nops",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx4_timing_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx5_timing_nops",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx6_timing_nops",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx7_timing_nops",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_scx8_timing_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_timing_sprites",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_timing_sprites_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_timing_sprites_scx1_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_timing_sprites_scx2_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_timing_sprites_scx3_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode0_timing_sprites_scx4_nops",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_mode3_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_oam_ok_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/intr_2_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/lcdon_mode_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly00_01_mode0_2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly00_mode1_2-C",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly00_mode2_3",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly00_mode3_0",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly143_144_145",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly143_144_152_153",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly143_144_mode0_1",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly143_144_mode3_0",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly_lyc-C",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly_lyc_0-C",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly_lyc_0_write-C",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly_lyc_144-C",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly_lyc_153-C",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly_lyc_153_write-C",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly_lyc_write-C",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/ly_new_frame-C",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/stat_irq_blocking",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/stat_write_if-C",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/gpu/vblank_if_timing",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/halt_ime0_ei",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/halt_ime0_nointr_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/halt_ime1_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/if_ie_registers",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/intr_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/jp_cc_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/jp_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/ld_hl_sp_e_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/oam_dma_restart",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/oam_dma_start",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/oam_dma_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/pop_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/push_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/rapid_di_ei",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/ret_cc_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/ret_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/reti_intr_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/reti_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/rst_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/timer/div_write",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/timer/rapid_toggle",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/timer/tim00",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/timer/tim00_div_trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/timer/tim01",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/timer/tim01_div_trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/timer/tim10",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/timer/tim10_div_trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/timer/tim11",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/timer/tim11_div_trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/timer/tima_reload",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/timer/tima_write_reloading",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/timer/timer_if",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "acceptance/timer/tma_write_reloading",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "emulator-only/mbc1_rom_4banks",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "misc/bits/unused_hwio-C",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "misc/boot_hwio-C",
+        "outcome": "fail",
+        "reason": "the values it read differ from the ones it expects (picture processor or timer timing)"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "misc/boot_regs-cgb",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-wilbertpol",
+        "name": "misc/gpu/vblank_stat_intr-C",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-pictures",
+        "name": "bully",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-pictures",
+        "name": "strikethrough",
+        "outcome": "fail",
+        "reason": "7 pixels differ from strikethrough-cgb.png: the sprite search reads OAM during OAM DMA, mid-line; the picture processor draws a line at a time"
+      },
+      {
+        "suite": "cgb-pictures",
+        "name": "turtle/window_y_trigger",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-pictures",
+        "name": "turtle/window_y_trigger_wx_offscreen",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-pictures",
+        "name": "scribbltests/lycscx",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-pictures",
+        "name": "scribbltests/lycscy",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-pictures",
+        "name": "scribbltests/palettely",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-pictures",
+        "name": "scribbltests/statcount-auto",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-pictures",
+        "name": "little-things/firstwhite",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-pictures",
+        "name": "cgb-acid-hell",
+        "outcome": "fail",
+        "reason": "2 pixels differ from cgb-acid-hell.png: registers changed in the middle of a line; the picture processor draws a line at a time"
       }
     ]
   }

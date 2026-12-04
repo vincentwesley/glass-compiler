@@ -40,6 +40,10 @@ const SUITE_NAMES: Record<string, string> = {
   'cgb-blargg': "Blargg's tests (Game Boy Color)",
   'cgb-mooneye': 'Mooneye test suite (Game Boy Color tests)',
   'cgb-acid2': 'cgb-acid2',
+  wilbertpol: "wilbertpol's Mooneye fork (DMG tests)",
+  pictures: 'Picture tests (DMG)',
+  'cgb-wilbertpol': "wilbertpol's Mooneye fork (Game Boy Color tests)",
+  'cgb-pictures': 'Picture tests (Game Boy Color)',
 };
 
 /** The Game Boy's grade: pass counts per suite, and every test that does not pass with the reason. */
@@ -71,5 +75,5 @@ export function gameBoyGradeHtml(g: Grade | null): string {
 <div class="table-wrap" role="region" aria-label="Game Boy results by suite" tabindex="0"><table class="grade-table"><thead><tr><th scope="col">Suite</th><th scope="col">Passed</th><th scope="col">Status</th></tr></thead><tbody>${rows}</tbody></table></div>
 ${failTable}
 <details class="grade-passes"><summary>The ${passed} tests that pass</summary><ul>${passes}</ul></details>
-<p class="small muted">${esc(gb.testsuite)}, run headless. Blargg's tests report over the serial port, in cartridge RAM, or on screen (compared with their reference picture); Mooneye's end with LD B,B and pass with 3 5 8 13 21 34 in B C D E H L; dmg-acid2 and cgb-acid2 must equal their reference pictures pixel for pixel. Each machine runs the tests written for it: ${gb.notForDmg} Mooneye tests are for other models than the DMG${gb.notForCgb === undefined ? '' : `, and ${gb.notForCgb} for other models than the Game Boy Color`}.</p>`;
+<p class="small muted">${esc(gb.testsuite)}, run headless. Blargg's tests report over the serial port, in cartridge RAM, or on screen (compared with their reference picture); Mooneye's end with LD B,B and pass with 3 5 8 13 21 34 in B C D E H L; dmg-acid2, cgb-acid2 and the picture tests (Bully, Strikethrough, TurtleTests, Scribbltests, little-things firstwhite, cgb-acid-hell) must equal their reference pictures pixel for pixel. Each machine runs the tests written for it: ${gb.notForDmg} Mooneye tests (counting wilbertpol's fork) are for other models than the DMG${gb.notForCgb === undefined ? '' : `, and ${gb.notForCgb} for other models than the Game Boy Color`}.</p>`;
 }

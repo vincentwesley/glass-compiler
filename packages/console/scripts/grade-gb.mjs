@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Grades Glass Console's Game Boy (DMG) and Game Boy Color with Blargg's test
-// ROMs, the Mooneye test suite, dmg-acid2 and cgb-acid2, from the pinned
+// ROMs, the Mooneye test suite (and wilbertpol's fork), dmg-acid2, cgb-acid2 and
+// the picture suites (Bully, Strikethrough, TurtleTests, Scribbltests, little-things, cgb-acid-hell), from the pinned
 // collection fetch-gb-tests.mjs downloads. Each machine runs the tests meant
 // for it, forced with --dmg or --cgb (Blargg's ROMs ask for a Game Boy Color). Each ROM runs headless in the release CLI:
 // - Blargg's report "Passed"/"Failed" over the serial port, or in cartridge RAM
@@ -39,10 +40,12 @@ function pictureDiff(screen, png) {
   return diff;
 }
 
-/** Compares a screen of 15-bit colours (--rgb) with a reference picture. */
+/** Compares a screen of 15-bit colours (--rgb) with a reference picture. On the DMG (`model` --dmg)
+ * the four shades are #FFFFFF, #AAAAAA, #555555 and #000000. */
 function colourDiff(screen, png) {
   const img = readPng(readFileSync(png));
-  const e = (v) => (v << 3) | (v >> 2);
+  const shades = { 0x1f: 255, 0x15: 170, 0x0a: 85, 0: 0 };
+  const e = model === '--dmg' ? (v) => shades[v] : (v) => (v << 3) | (v >> 2);
   let diff = 0;
   for (let y = 0; y < 144; y++) {
     const row = screen[y].split(' ');
@@ -121,6 +124,53 @@ for (const f of mooneye) {
   add('mooneye', name, pass, regs?.[1] === 'true' ? (regs[2].trim() === '42 42 42 42 42 42' ? 'the test reported a failure' : `registers ${regs[2].trim()}`) : 'did not finish');
 }
 
+// ------------------------------------------------------------ More of the collection
+// wilbertpol's fork of Mooneye (more picture processor timing; graded like Mooneye, by model),
+// and the suites that end on a picture: Bully, Strikethrough, TurtleTests, Scribbltests,
+// little-things firstwhite (and on the Game Boy Color, cgb-acid-hell).
+const W = join(roms, 'mooneye-test-suite-wilbertpol');
+const wilbertpol = ['acceptance', 'emulator-only', 'misc'].flatMap((d) => files(join(W, d))).sort();
+function gradeWilbertpol(suite, isFor) {
+  let skipped = 0;
+  for (const f of wilbertpol) {
+    const name = relative(W, f).replace(/\.gb$/, '');
+    if (!isFor(basename(name))) {
+      skipped++;
+      continue;
+    }
+    const { status } = run(f, 1200, ['--mooneye']);
+    const regs = /regs=([0-9A-F ]+) pc/.exec(status)?.[1].trim();
+    const pass = regs === '03 05 08 0D 15 22';
+    add(suite, name, pass, regs === '42 42 42 42 42 42' ? 'the test reported a failure' : 'the values it read differ from the ones it expects (picture processor or timer timing)');
+  }
+  return skipped;
+}
+const pictures = (cgb) => [
+  ['bully', 'bully/bully.gb', 'bully/bully.png'],
+  ['strikethrough', 'strikethrough/strikethrough.gb', `strikethrough/strikethrough-${cgb ? 'cgb' : 'dmg'}.png`],
+  ...['window_y_trigger', 'window_y_trigger_wx_offscreen'].map((t) => [`turtle/${t}`, `turtle-tests/${t}/${t}.gb`, `turtle-tests/${t}/${t}.png`]),
+  ...['lycscx', 'lycscy'].map((t) => [`scribbltests/${t}`, `scribbltests/${t}/${t}.gb`, `scribbltests/${t}/${t}-cgb-dmg.png`]),
+  ['scribbltests/palettely', 'scribbltests/palettely/palettely.gb', `scribbltests/palettely/palettely-${cgb ? 'cgb' : 'dmg'}.png`],
+  // scxly's CGB picture uses green shades no Game Boy Color boot ROM gives a cartridge with no title.
+  ...(cgb ? [] : [['scribbltests/scxly', 'scribbltests/scxly/scxly.gb', 'scribbltests/scxly/scxly-dmg.png']]),
+  ['scribbltests/statcount-auto', 'scribbltests/statcount/statcount-auto.gb', 'scribbltests/statcount/statcount_auto-cgb-dmg.png'],
+  ['little-things/firstwhite', 'little-things-gb/firstwhite.gb', 'little-things-gb/firstwhite-dmg-cgb.png'],
+  ...(cgb ? [['cgb-acid-hell', 'cgb-acid-hell/cgb-acid-hell.gbc', 'cgb-acid-hell/cgb-acid-hell.png']] : []),
+];
+const REASONS = {
+  strikethrough: 'the sprite search reads OAM during OAM DMA, mid-line; the picture processor draws a line at a time',
+  'cgb-acid-hell': 'registers changed in the middle of a line; the picture processor draws a line at a time',
+};
+function gradePictures(suite, cgb) {
+  for (const [name, rom, png] of pictures(cgb)) {
+    const { screen } = run(join(roms, rom), 600, ['--rgb']);
+    const diff = colourDiff(screen, join(roms, png));
+    add(suite, name, diff === 0, `${diff} pixels differ from ${basename(png)}${REASONS[name] ? `: ${REASONS[name]}` : ''}`);
+  }
+}
+const notForDmgWilbertpol = gradeWilbertpol('wilbertpol', forDmg);
+gradePictures('pictures', false);
+
 // ------------------------------------------------------------ Game Boy Color
 // The same kinds of test, on the Game Boy Color: Blargg's CPU, timing and CGB sound tests, cgb-acid2,
 // and Mooneye's tests for the CGB (C in the models after the dash, or cgbABCDE).
@@ -176,14 +226,16 @@ for (const f of [...mooneye, ...files(join(M, 'misc'))].sort()) {
   const pass = regs?.[1] === 'true' && regs[2].trim() === '03 05 08 0D 15 22';
   add('cgb-mooneye', name, pass, regs?.[1] === 'true' ? (regs[2].trim() === '42 42 42 42 42 42' ? 'the test reported a failure' : `registers ${regs[2].trim()}`) : 'did not finish');
 }
+const notForCgbWilbertpol = gradeWilbertpol('cgb-wilbertpol', forCgb);
+gradePictures('cgb-pictures', true);
 
 const commit = 'c-sp/gameboy-test-roms v7.0';
 const passed = results.filter((r) => r.outcome === 'pass').length;
 const dmg = results.filter((r) => !r.suite.startsWith('cgb-'));
 const cgb = results.filter((r) => r.suite.startsWith('cgb-'));
 const count = (rs) => rs.filter((r) => r.outcome === 'pass').length;
-if (json) console.log(JSON.stringify({ commit, passed, total: results.length, notForDmg, notForCgb, results }));
+if (json) console.log(JSON.stringify({ commit, passed, total: results.length, notForDmg: notForDmg + notForDmgWilbertpol, notForCgb: notForCgb + notForCgbWilbertpol, results }));
 else {
-  console.log(`\nDMG: ${count(dmg)} / ${dmg.length} pass (${notForDmg} Mooneye tests are for other models and not graded)`);
-  console.log(`Game Boy Color: ${count(cgb)} / ${cgb.length} pass (${notForCgb} Mooneye tests are for other models and not graded)`);
+  console.log(`\nDMG: ${count(dmg)} / ${dmg.length} pass (${notForDmg + notForDmgWilbertpol} Mooneye tests are for other models and not graded)`);
+  console.log(`Game Boy Color: ${count(cgb)} / ${cgb.length} pass (${notForCgb + notForCgbWilbertpol} Mooneye tests are for other models and not graded)`);
 }
