@@ -30,6 +30,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M16 | Glass Wasm: threads | **Done** (2026-12-04) |
 | M17 | Glass Wasm: JIT values in registers | **Done** (2026-12-04) |
 | M18 | Glass Wasm: native tail calls in the JIT | **Done** (2026-12-04) |
+| M19 | Glass Wasm: on-stack replacement | **Done** (2026-12-04) |
 
 ## M1: what changed
 
@@ -294,6 +295,38 @@ robustness pass) is in `packages/compiler/docs/`.
 - One `runtime::exec_store_op` serves both the interpreter and the JIT's
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
+
+## M19: on-stack replacement
+
+- **Interpreter** (`runtime.rs`): the `Loop` arm calls `Thread::osr` (cfg
+  jit, x86-64 Linux, not for scheduled threads). It is `#[inline(never)]`,
+  so `step_one` stays small (see M16's inlining note).
+- **JIT** (`jit/mod.rs`): `Jit.loops` counts loop entries; `Jit.osr` maps
+  each compiled function's loops to entry addresses. `osr_entry` compiles at
+  `OSR_AFTER`; `run_osr` runs from an entry (`run` now takes the code
+  address). `Stats.osr_entries`.
+- **Codegen:** `Compiled.osr` lists `(loop instruction index, offset)`. The
+  prologue is `enter`, shared by the start and each OSR entry; every frame
+  size disp32 is patched.
+- **Bench:** `bench::Engine` (Interpreter, Jit, Osr); `glass-wasm bench`
+  prints an "OSR only" column, and `--json` adds `osr_s`.
+- **Tests:** `jit::tests::long_loops_move_into_compiled_code`; the benchmark
+  test checks all three engines agree.
+
+## Verification for M19 (local, 2026-12-04)
+
+- `cargo fmt --check`; clippy `-D warnings` (std and `no_std` riscv32im):
+  clean. `cargo test -p glass-wasm`: 44 pass; `-p glass-kernel` passes.
+- WebAssembly 3.0 suite 65,199 / 65,199 and threads suite 551 / 551, each
+  interpreted and with `--jit`. Recorded results unchanged.
+- Bench (interpreted / JIT / OSR only, s): fib 0.22 / 0.005 / 0.22 (no
+  loop), loop 1.10 / 0.004 / 0.005, sieve 0.46 / 0.006 / 0.006, mandel
+  0.16 / 0.006 / 0.007, simd 0.90 / 0.012 / 0.012. The interpreter's times
+  are unchanged.
+- Glass OS rebuilt: `runtime.rs` moved, so panic locations in the VM
+  changed. `cargo test -p glass-kernel --test os` and the kernel e2e (16)
+  pass.
+- `npm run verify`, `check:site`, `check:results`, wasm e2e (29): pass.
 
 ## M18: native tail calls in the JIT
 

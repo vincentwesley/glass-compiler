@@ -1022,3 +1022,33 @@ garbage collection.
   table) and also covers another instance, a host function and a trap.
   `return_call.wast` and `return_call_indirect.wast` now run with every
   function compiled.
+
+## S43. On-stack replacement
+
+- **Why:** the JIT compiled a function only when called, after a set number
+  of calls. A program whose work is one long loop in one call (a `main`) ran
+  interpreted to the end.
+- **When:** the interpreter's `Loop` arm, with the JIT on, asks
+  `jit::osr_entry` each time a loop is entered (first entry or back-edge).
+  It counts loop entries per function, and at `OSR_AFTER` (1,000) compiles
+  the function. Scheduled threads (S40) are left alone, so they keep taking
+  turns.
+- **Entries:** the compiler records each reachable loop's head. At a loop
+  head, every operand is already in its slot (S41 flushes there) and only
+  the pinned locals are in registers. So an entry is the prologue, loads of
+  the pinned locals from their slots, and a jump to the head, emitted after
+  the function's body.
+- **The move:** `Thread::osr` pops the frame. Its locals, then its operands,
+  go into the value stack as the compiled frame's slots (validation fixes
+  the operand height, so the interpreter and the compiler agree on it), and
+  the code runs from the entry. Its results are pushed as if the frame had
+  returned. The interpreter's labels for the frame are dropped; the compiled
+  code knows the nesting statically.
+- **Cost to the interpreter:** one predictable branch per loop entry, and
+  only in the command-line build with the JIT. The interpreter bench is
+  unchanged.
+- **Measured:** `glass-wasm bench`'s "OSR only" column (a JIT that never
+  compiles at a call) matches the eager JIT on every program with a loop.
+  `jit::tests::long_loops_move_into_compiled_code` moves four calls over:
+  locals of every type, operands and loop parameters under the loop, an
+  interpreted caller, and a trap after the move.

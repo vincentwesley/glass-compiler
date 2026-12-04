@@ -1364,6 +1364,27 @@ impl Thread {
         Ok(())
     }
 
+    /// On-stack replacement at loop `pc` of the current frame (DECISIONS S43):
+    /// if the JIT has an entry there, the frame's locals and operands move into
+    /// the compiled code, which runs the rest of the call, and the frame is
+    /// left with its results.
+    #[cfg(all(feature = "jit", target_arch = "x86_64", target_os = "linux"))]
+    #[inline(never)]
+    fn osr(&mut self, store: &mut Store, pc: usize) -> Option<Result<(), Trap>> {
+        let func = self.frames.last().unwrap().func;
+        let entry = crate::jit::osr_entry(store, func, pc)?;
+        let f = self.frames.pop().unwrap();
+        let mut values = f.locals;
+        values.extend(self.stack.drain(f.stack_base..));
+        self.labels.truncate(f.label_base);
+        Some(crate::jit::run_osr(store, func, entry, &values).map(|out| {
+            self.stack.extend(out);
+            if self.frames.is_empty() {
+                self.results = self.stack.drain(..).collect();
+            }
+        }))
+    }
+
     /// Leaves the current function, keeping its results on the stack.
     fn return_from(&mut self) {
         let f = self.frames.pop().unwrap();
@@ -1647,6 +1668,13 @@ impl Thread {
                 _ => return Err(Trap::new("null exception reference")),
             },
             Loop { ty, .. } => {
+                // A long-running loop may move into compiled code.
+                #[cfg(all(feature = "jit", target_arch = "x86_64", target_os = "linux"))]
+                if store.jit.is_some() && !self.scheduled {
+                    if let Some(r) = self.osr(store, pc) {
+                        return r;
+                    }
+                }
                 // A branch back to a loop carries its parameters.
                 let (np, _) = ty.arity(&module.types);
                 self.labels.push(Label {

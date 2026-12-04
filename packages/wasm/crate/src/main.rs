@@ -84,34 +84,44 @@ impl JitStats {
 /// The JIT against the interpreter (src/bench.rs).
 fn bench(json_out: bool) -> ExitCode {
     let mut rows = Vec::new();
+    use glass_wasm::bench::Engine;
+    if !json_out {
+        println!(
+            "{:<7} {:>11} {:>9} {:>7} {:>9}",
+            "", "interpreted", "JIT", "faster", "OSR only"
+        );
+    }
     for b in glass_wasm::bench::BENCHES {
         let run =
-            |jit| glass_wasm::bench::run(b, jit).unwrap_or_else(|e| panic!("{}: {e}", b.name));
-        let i = run(false);
-        let j = run(true);
-        if i.result != j.result {
+            |e| glass_wasm::bench::run(b, e).unwrap_or_else(|err| panic!("{}: {err}", b.name));
+        let i = run(Engine::Interpreter);
+        let j = run(Engine::Jit);
+        let o = run(Engine::Osr);
+        if i.result != j.result || i.result != o.result {
             eprintln!(
-                "{}: the JIT gave {} and the interpreter {}",
-                b.name, j.result, i.result
+                "{}: the JIT gave {}, on-stack replacement {} and the interpreter {}",
+                b.name, j.result, o.result, i.result
             );
             return ExitCode::FAILURE;
         }
         if !json_out {
             println!(
-                "{:<7} {:>8.3} s interpreted {:>8.3} s with the JIT  {:>6.1}x   {}",
+                "{:<7} {:>9.3} s {:>7.3} s {:>6.1}x {:>7.3} s   {}",
                 b.name,
                 i.seconds,
                 j.seconds,
                 i.seconds / j.seconds,
+                o.seconds,
                 b.what
             );
         }
         rows.push(format!(
-            "{{\"name\":{},\"result\":{},\"interpreter_s\":{:.4},\"jit_s\":{:.4}}}",
+            "{{\"name\":{},\"result\":{},\"interpreter_s\":{:.4},\"jit_s\":{:.4},\"osr_s\":{:.4}}}",
             json::string(b.name),
             i.result,
             i.seconds,
-            j.seconds
+            j.seconds,
+            o.seconds
         ));
     }
     if json_out {

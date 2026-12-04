@@ -153,6 +153,10 @@ pub struct Jit {
     /// Compiled code by store function address (0: not compiled).
     code: Vec<u64>,
     calls: Vec<u32>,
+    /// Loop entries counted while interpreting, by function (on-stack replacement).
+    loops: Vec<u32>,
+    /// Each compiled function's loop entries: (instruction index, code address).
+    osr: Vec<Vec<(usize, u64)>>,
     failed: Vec<bool>,
     threshold: u32,
     vstack: Vec<u64>,
@@ -172,6 +176,8 @@ pub struct Stats {
     pub not_compiled: u32,
     pub code_bytes: usize,
     pub native_entries: u64,
+    /// Interpreted calls moved into compiled code at a loop.
+    pub osr_entries: u64,
 }
 
 impl Jit {
@@ -198,6 +204,8 @@ impl Jit {
             mem,
             code: Vec::new(),
             calls: Vec::new(),
+            loops: Vec::new(),
+            osr: Vec::new(),
             failed: Vec::new(),
             threshold: threshold.max(1),
             vstack: alloc::vec![0; VSTACK * SLOT / 8],
@@ -229,6 +237,8 @@ impl Jit {
         if self.code.len() < n {
             self.code.resize(n, 0);
             self.calls.resize(n, 0);
+            self.loops.resize(n, 0);
+            self.osr.resize(n, Vec::new());
             self.failed.resize(n, false);
         }
         self.ctx.code_table = self.code.as_ptr() as u64;
@@ -396,8 +406,56 @@ pub fn try_call(
     }
     let ty = store.funcs[f].ty().clone();
     let args = stack.split_off(stack.len() - ty.params.len());
-    let r = run(store, jp, func, &ty, &args);
+    let code = unsafe { (&(*jp).code)[f] };
+    let r = run(store, jp, func, code, &ty, &args);
     Some(r.map(|out| stack.extend(out)))
+}
+
+/// Loop entries in one interpreted call before it moves into compiled code.
+pub const OSR_AFTER: u32 = 1000;
+
+/// On-stack replacement, asked by the interpreter each time it enters loop
+/// `pc` of `func`: once the function's loops have been entered OSR_AFTER
+/// times, compiles it (if it can be) and returns the code that starts it at
+/// that loop.
+pub fn osr_entry(store: &mut Store, func: u32, pc: usize) -> Option<u64> {
+    let jp: *mut Jit = &mut **store.jit.as_mut()?;
+    let f = func as usize;
+    // SAFETY: as in try_call.
+    unsafe {
+        (*jp).grow_tables(store.funcs.len());
+        if (&(*jp).code)[f] == 0 {
+            if (&(*jp).failed)[f] {
+                return None;
+            }
+            (&mut (*jp).loops)[f] += 1;
+            if (&(*jp).loops)[f] < OSR_AFTER {
+                return None;
+            }
+            if compile(store, &mut *jp, func).is_err() {
+                (&mut (*jp).failed)[f] = true;
+                (*jp).stats.not_compiled += 1;
+                return None;
+            }
+        }
+        let entries: &Vec<(usize, u64)> = &(&(*jp).osr)[f];
+        entries.iter().find(|e| e.0 == pc).map(|e| e.1)
+    }
+}
+
+/// Runs `func` from an on-stack-replacement entry: `values` are its locals,
+/// then its operand stack at the loop. Returns the function's results.
+pub fn run_osr(
+    store: &mut Store,
+    func: u32,
+    entry: u64,
+    values: &[Value],
+) -> Result<alloc::vec::Vec<Value>, Trap> {
+    let jp: *mut Jit = &mut **store.jit.as_mut().expect("osr_entry found the JIT");
+    let ty = store.funcs[func as usize].ty().clone();
+    // SAFETY: as in try_call.
+    unsafe { (*jp).stats.osr_entries += 1 };
+    run(store, jp, func, entry, &ty, values)
 }
 
 fn compile(store: &Store, j: &mut Jit, func: u32) -> Result<(), String> {
@@ -424,6 +482,11 @@ fn compile(store: &Store, j: &mut Jit, func: u32) -> Result<(), String> {
     }
     let at = j.mem.add(&c.code)?;
     j.code[func as usize] = at;
+    j.osr[func as usize] = c
+        .osr
+        .iter()
+        .map(|&(pc, off)| (pc, at + off as u64))
+        .collect();
     j.stats.compiled += 1;
     j.stats.code_bytes += c.code.len();
     Ok(())
@@ -435,6 +498,7 @@ fn run(
     store: &mut Store,
     jp: *mut Jit,
     func: u32,
+    code: u64,
     ty: &FuncType,
     args: &[Value],
 ) -> Result<alloc::vec::Vec<Value>, Trap> {
@@ -465,7 +529,6 @@ fn run(
         (*jp).stats.native_entries += 1;
         let enter: extern "sysv64" fn(*mut Ctx, *mut u64, u64) -> u64 =
             core::mem::transmute((*jp).enter as usize);
-        let code = (&(*jp).code)[func as usize];
         let status = enter(ctx, slot_ptr(vstack, base), code);
         (*ctx).entry_rsp = saved.0;
         (*ctx).depth = saved.1;
@@ -1057,6 +1120,71 @@ mod tests {
         assert_eq!(r.store.jit.as_ref().unwrap().stats.not_compiled, 0);
     }
 
+    /// On-stack replacement (M19): each function here is called once, so only a
+    /// long loop can move it into compiled code, with whatever is live then:
+    /// locals of every type, operands under the loop, the loop's parameters,
+    /// open blocks, memory, a caller still interpreted, and a later trap.
+    const OSR_SCRIPT: &str = r#"
+(module
+  (memory 1)
+  (func (export "sum") (param $n i32) (result i64)
+    (local $i i32) (local $s i64) (local $f f64) (local $v v128)
+    (local.set $v (v128.const i32x4 1 2 3 4))
+    (loop $l
+      (local.set $s (i64.add (local.get $s) (i64.extend_i32_u (local.get $i))))
+      (local.set $f (f64.add (local.get $f) (f64.const 0.5)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $l (i32.lt_u (local.get $i) (local.get $n))))
+    (i64.add (local.get $s)
+      (i64.add (i64.trunc_f64_s (local.get $f)) (i64.extend_i32_u (i32x4.extract_lane 3 (local.get $v))))))
+  (func (export "under") (param $n i32) (result i32)
+    (i32.const 1000000)
+    (block $out (result i32)
+      (i32.const 3)
+      (i32.const 0)
+      (loop $l (param i32) (result i32)
+        (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+        (if (i32.eqz (local.get $n)) (then (br $out (i32.const 7))))
+        (i32.add (i32.const 2))
+        (br $l))
+      (i32.mul))
+    (i32.add))
+  (func $fill (param $n i32)
+    (local $i i32)
+    (loop $l
+      (i32.store8 (local.get $i) (local.get $i))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $l (i32.lt_u (local.get $i) (local.get $n)))))
+  (func (export "caller") (param $n i32) (result i32)
+    (call $fill (local.get $n))
+    (i32.add (i32.load8_u (i32.const 250)) (i32.const 1)))
+  (func (export "trap") (param $n i32) (result i32)
+    (local $i i32)
+    (loop $l
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $l (i32.lt_u (local.get $i) (local.get $n))))
+    (i32.div_u (local.get $i) (i32.const 0)))
+)
+(assert_return (invoke "sum" (i32.const 5000)) (i64.const 12500004))
+(assert_return (invoke "under" (i32.const 3000)) (i32.const 1000007))
+(assert_return (invoke "caller" (i32.const 4000)) (i32.const 251))
+(assert_trap (invoke "trap" (i32.const 3000)) "integer divide by zero")
+"#;
+
+    #[test]
+    fn long_loops_move_into_compiled_code() {
+        // Never compiled at a call: only on-stack replacement compiles.
+        let mut r = Runner::new();
+        r.store.jit = Some(super::Jit::new(u32::MAX).unwrap());
+        let res = r.run_script(OSR_SCRIPT);
+        assert!(res.failures.is_empty(), "{:?}", res.failures);
+        let s = &r.store.jit.as_ref().unwrap().stats;
+        assert_eq!(s.osr_entries, 4, "{s:?}");
+        // And the interpreter alone agrees.
+        let res = Runner::new().run_script(OSR_SCRIPT);
+        assert!(res.failures.is_empty(), "{:?}", res.failures);
+    }
+
     #[test]
     fn the_benchmarks_agree_with_the_interpreter() {
         for b in crate::bench::BENCHES {
@@ -1064,9 +1192,11 @@ mod tests {
                 arg: b.arg.min(20),
                 ..*b
             };
-            let i = crate::bench::run(&small, false).unwrap();
-            let j = crate::bench::run(&small, true).unwrap();
+            let i = crate::bench::run(&small, crate::bench::Engine::Interpreter).unwrap();
+            let j = crate::bench::run(&small, crate::bench::Engine::Jit).unwrap();
+            let o = crate::bench::run(&small, crate::bench::Engine::Osr).unwrap();
             assert_eq!(i.result, j.result, "{}", b.name);
+            assert_eq!(i.result, o.result, "{}", b.name);
         }
     }
 }
