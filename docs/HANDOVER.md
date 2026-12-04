@@ -29,6 +29,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M15 | Glass Wasm: a garbage collector the debugger can show | **Done** (2026-12-04) |
 | M16 | Glass Wasm: threads | **Done** (2026-12-04) |
 | M17 | Glass Wasm: JIT values in registers | **Done** (2026-12-04) |
+| M18 | Glass Wasm: native tail calls in the JIT | **Done** (2026-12-04) |
 
 ## M1: what changed
 
@@ -293,6 +294,27 @@ robustness pass) is in `packages/compiler/docs/`.
 - One `runtime::exec_store_op` serves both the interpreter and the JIT's
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
+
+## M18: native tail calls in the JIT
+
+- **`jit/codegen.rs`** (DECISIONS S42): the `ReturnCall` and
+  `ReturnCallIndirect` arms. `leave` is the epilogue without `ret`, shared
+  with the real epilogue. RDX carries the target's code across `leave`,
+  which touches only RAX, RSP and the popped registers.
+- **`jit/mod.rs`:** `helper_tail_indirect` (`Helpers::tail_indirect`).
+- **Tests:** `jit::tests::tail_calls_run_in_constant_stack`.
+
+## Verification for M18 (local, 2026-12-04)
+
+- `cargo fmt --check`; clippy `-D warnings` (std and `no_std` riscv32im):
+  clean. `cargo test -p glass-wasm`: 43 pass.
+- `--jit`: WebAssembly 3.0 suite 65,199 / 65,199, now with 5,677 functions
+  compiled (was 5,635); threads suite 551 / 551. `return_call.wast` and
+  `return_call_indirect.wast` compile every function.
+- Bench unchanged from M17 (fib 0.005, loop 0.005, sieve 0.006, mandel
+  0.007, simd 0.011 s with the JIT).
+- `npm run verify`, `check:results` (re-recorded: only the JIT counts
+  changed), wasm and hub e2e (29 and 32): pass.
 
 ## M17: JIT values in registers
 

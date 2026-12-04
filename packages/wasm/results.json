@@ -10,7 +10,7 @@
       "total": 65199
     },
     {
-      "name": "The same commands with the JIT (x86-64): 5635 functions compiled, 986 left to the interpreter",
+      "name": "The same commands with the JIT (x86-64): 5677 functions compiled, 944 left to the interpreter",
       "passed": 65199,
       "failed": 0,
       "skipped": 0,
@@ -32,8 +32,8 @@
     }
   ],
   "jit": {
-    "compiled": 5635,
-    "notCompiled": 986
+    "compiled": 5677,
+    "notCompiled": 944
   },
   "files": [
     {

@@ -18,7 +18,7 @@
 //! Fixed registers: rbx = this frame's slot 0, r15 = the context (Ctx), r14 = linear
 //! memory's base and r13 its length (reloaded after anything that can grow or
 //! move it). Integer arithmetic, comparisons, locals, memory, branches, calls
-//! between compiled functions of the same instance and f32/f64 add, sub, mul,
+//! and tail calls between compiled functions of the same instance and f32/f64 add, sub, mul,
 //! div and comparisons are native; everything else (other float operations,
 //! conversions, globals, host and indirect calls,
 //! memory.grow, and WebAssembly 2.0's table, segment and bulk-memory
@@ -41,6 +41,8 @@ pub struct Helpers {
     pub num: u64,
     pub call: u64,
     pub call_indirect: u64,
+    /// Resolves return_call_indirect's target (see helper_tail_indirect).
+    pub tail_indirect: u64,
     pub global_get: u64,
     pub global_set: u64,
     pub memory_grow: u64,
@@ -788,9 +790,91 @@ pub fn compile(
             g.vs.push(V::Reg(d));
         }
         match ins {
-            // Tail calls run in the interpreter, which can replace a frame.
-            ReturnCall(_) | ReturnCallIndirect(..) | ReturnCallRef(_) => {
-                return Err("tail calls are left to the interpreter".into())
+            // return_call_ref goes with call_ref, below.
+            ReturnCallRef(_) => {
+                return Err("typed function references are left to the interpreter".into())
+            }
+            ReturnCall(x) => {
+                // The arguments move down to the start of this frame, this
+                // function's frame is left, and the callee is jumped to: it
+                // returns straight to this function's caller, with its results
+                // where this function's would be. So a loop of tail calls runs
+                // in constant native stack.
+                g.flush();
+                let h = g.vs.len();
+                let addr = module.funcs[*x as usize];
+                let f = &store.funcs[addr as usize];
+                let pvec = is_vec(&f.ty().params);
+                let base = h - pvec.len();
+                for (k, &v) in pvec.iter().enumerate() {
+                    mov_slot(&mut g.a, SLOT * (nlocals + base + k), SLOT * k, v);
+                }
+                let same_instance = matches!(f, FuncInst::Wasm { module: m, .. } if core::ptr::eq(m.as_ref(), module));
+                let itself =
+                    matches!(f, FuncInst::Wasm { code, .. } if core::ptr::eq(code.as_ref(), func));
+                if itself {
+                    leave(&mut g.a, pad, &saved);
+                    g.a.jmp(start);
+                } else {
+                    if same_instance {
+                        // Compiled already? Jump to it; else call it through the helper.
+                        let slow = g.a.label();
+                        g.a.load64(RDX, mem(R15, ctx_off::CODE_TABLE));
+                        g.a.load64(RDX, mem(RDX, (8 * addr) as i32));
+                        g.a.test_rr(true, RDX, RDX);
+                        g.a.jcc(Cond::E, slow);
+                        leave(&mut g.a, pad, &saved);
+                        g.a.jmp_r(RDX);
+                        g.a.bind(slow);
+                    }
+                    // Another instance's function, a host function, or one not
+                    // compiled yet: called, then this function returns its results.
+                    g.a.mov_rr(true, RDI, R15);
+                    g.a.mov_imm(RSI, addr as u64);
+                    g.a.mov_rr(true, RDX, RBX);
+                    g.a.mov_imm(RAX, hp.call);
+                    g.a.call_r(RAX);
+                    checked(&mut g.a);
+                    g.a.jmp(epilogue);
+                }
+                live = false;
+            }
+            ReturnCallIndirect(t, x) => {
+                g.flush();
+                let h = g.vs.len();
+                let ty = &types[*t as usize];
+                let pvec = is_vec(&ty.params);
+                let np = pvec.len();
+                let base = h - 1 - np;
+                // Resolve and check the table entry first: its code (or 0) and
+                // its address land just above the arguments.
+                g.a.mov_rr(true, RDI, R15);
+                g.a.mov_imm(RSI, *t as u64 | (*x as u64) << 32);
+                g.a.lea(RDX, stack(base));
+                g.a.mov_imm(RCX, module as *const ModuleInst as u64);
+                g.a.mov_imm(RAX, hp.tail_indirect);
+                g.a.call_r(RAX);
+                checked(&mut g.a);
+                g.a.load64(RDX, stack(base + np));
+                g.a.load64(RSI, stack(base + np + 1));
+                for (k, &v) in pvec.iter().enumerate() {
+                    mov_slot(&mut g.a, SLOT * (nlocals + base + k), SLOT * k, v);
+                }
+                let slow = g.a.label();
+                g.a.test_rr(true, RDX, RDX);
+                g.a.jcc(Cond::E, slow);
+                leave(&mut g.a, pad, &saved);
+                g.a.jmp_r(RDX);
+                g.a.bind(slow);
+                g.a.mov_rr(true, RDI, R15);
+                g.a.mov_rr(true, RDX, RBX);
+                g.a.mov_imm(RAX, hp.call);
+                g.a.call_r(RAX);
+                checked(&mut g.a);
+                g.a.jmp(epilogue);
+                // The two slots the helper writes.
+                max_h = max_h.max(h + 2);
+                live = false;
             }
             // Atomics run in the interpreter, where a wait can block its thread.
             Atomic(..) | AtomicFence => {
@@ -1227,15 +1311,7 @@ pub fn compile(
     }
     let mut a = g.a;
     a.bind(epilogue);
-    a.load64(RAX, mem(R15, ctx_off::DEPTH));
-    a.alu_ri(true, 5, RAX, 1);
-    a.store64(mem(R15, ctx_off::DEPTH), RAX);
-    if pad != 0 {
-        a.alu_ri(true, 0, RSP, pad);
-    }
-    for &r in saved.iter().rev() {
-        a.pop(r);
-    }
+    leave(&mut a, pad, &saved);
     a.ret();
 
     // Trap stubs: the code in ecx, then the shared exit.
@@ -1249,6 +1325,20 @@ pub fn compile(
     let frame = (SLOT * (nlocals + max_h + 2)) as i32;
     code[frame_at..frame_at + 4].copy_from_slice(&frame.to_le_bytes());
     Ok(Compiled { code })
+}
+
+/// Undoes the prologue (the depth, the alignment, the saved registers): before
+/// `ret`, or before a tail call's jump.
+fn leave(a: &mut Asm, pad: i32, saved: &[u8]) {
+    a.load64(RAX, mem(R15, ctx_off::DEPTH));
+    a.alu_ri(true, 5, RAX, 1);
+    a.store64(mem(R15, ctx_off::DEPTH), RAX);
+    if pad != 0 {
+        a.alu_ri(true, 0, RSP, pad);
+    }
+    for &r in saved.iter().rev() {
+        a.pop(r);
+    }
 }
 
 /// Operands taken and results left by the instructions compiled as a call to helper_store_op.
