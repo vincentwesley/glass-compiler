@@ -57,6 +57,8 @@ pub struct Ppu {
     dot: u32,
     window_line: u8,
     window_drawn: bool,
+    /// WY matched LY on some line of this frame: the window can start only after that.
+    wy_hit: bool,
     stat_line: bool,
     /// The LY=LYC comparison, latched: it only updates while the LCD is on, so
     /// turning the LCD off keeps it (and the STAT line) as they were.
@@ -65,6 +67,8 @@ pub struct Ppu {
     mode3_end: u32,
     /// The first line after the LCD is turned on, which has no mode 2.
     first_line: bool,
+    /// The first frame after the LCD is turned on is not shown: the screen stays blank.
+    blank_frame: bool,
     /// Shades 0 (lightest) to 3 for each pixel of the last finished frame being drawn
     /// (Game Boy Color: the colour's index in its palette).
     pub frame: Vec<u8>,
@@ -113,10 +117,12 @@ impl Default for Ppu {
             dot: 400,
             window_line: 0,
             window_drawn: false,
+            wy_hit: false,
             stat_line: false,
             lyc_eq: true,
             mode3_end: MODE3_END,
             first_line: false,
+            blank_frame: false,
             frame: vec![0; LCD_W * LCD_H],
             rgb: vec![0x7FFF; LCD_W * LCD_H],
             cgb: false,
@@ -180,6 +186,27 @@ impl Ppu {
         self.cgb_hw = true;
         self.bcps = 0x88;
         self.ocps = 0x90;
+        // The boot ROM's colours for a cartridge it does not know (not Nintendo's):
+        // background white, green, blue, black; both sprite palettes white, pink, red, black.
+        for (i, c) in [0x7FFFu16, 0x1BEF, 0x6180, 0x0000].iter().enumerate() {
+            self.bg_pal[i * 2..i * 2 + 2].copy_from_slice(&c.to_le_bytes());
+        }
+        for (i, c) in [0x7FFFu16, 0x421F, 0x1CF2, 0x0000].iter().enumerate() {
+            self.ob_pal[i * 2..i * 2 + 2].copy_from_slice(&c.to_le_bytes());
+            self.ob_pal[8 + i * 2..8 + i * 2 + 2].copy_from_slice(&c.to_le_bytes());
+        }
+    }
+
+    /// A DMG-mode pixel's colour: the grey shade on a DMG, or on Game Boy Color hardware
+    /// the shade looked up in the colourisation palettes (`which` 0 background, 1 and 2 OBP0/OBP1).
+    fn dmg_rgb(&self, which: u8, shade: u8) -> u16 {
+        if !self.cgb_hw {
+            DMG_RGB[shade as usize]
+        } else if which == 0 {
+            Self::color(&self.bg_pal, 0, shade)
+        } else {
+            Self::color(&self.ob_pal, which - 1, shade)
+        }
     }
 
     fn vram_index(&self, addr: u16) -> usize {
@@ -294,7 +321,9 @@ impl Ppu {
                     self.dot = 0;
                     self.mode = 0;
                     self.first_line = true;
+                    self.blank_frame = true;
                     self.window_line = 0;
+                    self.wy_hit = false;
                 }
                 self.update_stat();
             }
@@ -427,6 +456,8 @@ impl Ppu {
                 } else if self.ly == 154 {
                     self.ly = 0;
                     self.window_line = 0;
+                    self.wy_hit = false;
+                    self.blank_frame = false;
                 }
                 if self.ly < 144 {
                     self.mode = 2;
@@ -451,22 +482,37 @@ impl Ppu {
 
     #[allow(clippy::needless_range_loop)] // x indexes the line, the frame and the colours together
     fn render_line(&mut self) {
+        self.draw_line();
+        if self.blank_frame {
+            // The LCD shows nothing until its first frame is done (little-things firstwhite).
+            let row = self.ly as usize * LCD_W..(self.ly as usize + 1) * LCD_W;
+            self.frame[row.clone()].fill(0);
+            self.rgb[row].fill(0x7FFF);
+        }
+    }
+
+    fn draw_line(&mut self) {
         let ly = self.ly as usize;
         let shade = |pal: u8, c: u8| (pal >> (c * 2)) & 3;
         let cgb = self.cgb;
         let mut bg_color = [0u8; LCD_W];
         // Game Boy Color: the background tile asked to be drawn over sprites.
         let mut bg_prio = [false; LCD_W];
+        // The window starts on the line where WY equals LY, not on any line past
+        // WY: moving WY above LY mid-frame does not show it (TurtleTests).
+        if self.wy as usize == ly {
+            self.wy_hit = true;
+        }
         let window = self.lcdc & 0x20 != 0
             && (cgb || self.lcdc & 0x01 != 0)
-            && self.wy as usize <= ly
+            && self.wy_hit
             && self.wx <= 166;
         self.window_drawn = false;
         for x in 0..LCD_W {
             let i = ly * LCD_W + x;
             if !cgb && self.lcdc & 0x01 == 0 {
                 self.frame[i] = shade(self.bgp, 0);
-                self.rgb[i] = DMG_RGB[self.frame[i] as usize];
+                self.rgb[i] = self.dmg_rgb(0, self.frame[i]);
                 self.origin[i] = Origin {
                     layer: 3,
                     ..Default::default()
@@ -516,7 +562,7 @@ impl Ppu {
                 self.rgb[i] = Self::color(&self.bg_pal, attr & 7, c);
             } else {
                 self.frame[i] = shade(self.bgp, c);
-                self.rgb[i] = DMG_RGB[self.frame[i] as usize];
+                self.rgb[i] = self.dmg_rgb(0, self.frame[i]);
             }
             self.origin[i] = Origin {
                 layer,
@@ -590,7 +636,7 @@ impl Ppu {
                             },
                             c,
                         );
-                        self.rgb[i] = DMG_RGB[self.frame[i] as usize];
+                        self.rgb[i] = self.dmg_rgb(1 + (attr >> 4 & 1), self.frame[i]);
                     }
                     self.origin[i] = Origin {
                         layer: 2,

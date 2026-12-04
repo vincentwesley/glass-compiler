@@ -201,5 +201,14 @@ fn gb_main(args: &[String]) -> ExitCode {
         gb.r.pc,
         gb.locked.as_deref().unwrap_or("no")
     );
+    // --peek ADDR: one byte of memory at the end (GBMicrotest reports its result at FF82).
+    if let Some(addr) = args
+        .iter()
+        .position(|a| a == "--peek")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|v| num(v))
+    {
+        println!("peek={:02X}", gb.peek_raw(addr as u16));
+    }
     ExitCode::SUCCESS
 }

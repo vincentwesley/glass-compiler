@@ -32,6 +32,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M18 | Glass Wasm: native tail calls in the JIT | **Done** (2026-12-04) |
 | M19 | Glass Wasm: on-stack replacement | **Done** (2026-12-04) |
 | M20 | Glass Console: every Game Boy test ROM | **Done** (2026-12-04) |
+| M21 | Glass Console: more of the Game Boy collection | **Done** (2026-12-04) |
 
 ## M1: what changed
 
@@ -296,6 +297,39 @@ robustness pass) is in `packages/compiler/docs/`.
 - One `runtime::exec_store_op` serves both the interpreter and the JIT's
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
+
+## M21: more of the Game Boy collection
+
+- **`scripts/grade-gb.mjs`:** four new suites: `wilbertpol` and
+  `cgb-wilbertpol` (wilbertpol's Mooneye fork: `acceptance`, `emulator-only`,
+  `misc`, by model like Mooneye) and `pictures` and `cgb-pictures` (Bully,
+  Strikethrough, TurtleTests, Scribbltests, little-things firstwhite,
+  cgb-acid-hell). `colourDiff` compares the DMG's shades too. The run takes
+  about 45 s. What is left out, and why, is in DECISIONS S45.
+- **`gb/mod.rs`:** work RAM powers on with noise (`power_on_noise`); the DMG
+  boot logo and ® in VRAM (`boot_logo`); the CGB's DIV for a CGB cartridge
+  (0x1E00); on CGB hardware OAM DMA blocks only its own bus.
+- **`gb/ppu.rs`:** `wy_hit` (the window starts where WY equals LY, latched
+  for the frame); `blank_frame` (the first frame after LCD on is drawn
+  white); `dmg_rgb` and the default colourisation palettes in
+  `set_dmg_on_cgb`.
+- **CLI:** `--peek ADDR` prints a byte after the run.
+- **Page:** `grade.ts` names the new suites; the failures table lists the
+  tests that do not pass, with the reason.
+- **Not passing (listed):** Strikethrough (7 px), cgb-acid-hell (2 px), and
+  wilbertpol 21 on the DMG and 24 on the Game Boy Color. timer_if, for one,
+  is one M-cycle late only when the interrupt arrives outside HALT, which
+  is tied to the HALT exit timing that Mooneye's own tests pin.
+
+## Verification for M21 (local, 2026-12-04)
+
+- `node packages/console/scripts/grade-gb.mjs`: DMG 209 / 231, Game Boy
+  Color 194 / 220; all 245 M20 tests still pass. Recorded with
+  `node scripts/record-results.mjs console`; `check:results` current.
+- `cargo fmt --check`, clippy `-D warnings`, `cargo test -p glass-console`
+  (16): clean. CHIP-8 grade unchanged (9 / 9, 1 skipped).
+- `npm run verify`, `check:site` (14 pages), console e2e (34, 4 screenshot
+  tests skipped) and hub e2e (32): pass.
 
 ## M20: every Game Boy test ROM
 
@@ -849,8 +883,8 @@ robustness pass) is in `packages/compiler/docs/`.
   Verified live after the deploy: it runs, shows its grade, and opens in Glass
   Wasm with exit status 0.
 - Glass Console at `/glass-compiler/console/`: the CHIP-8 (9 / 9 graded test
-  ROMs) and the Game Boy at `/console/gameboy/` (126 / 126 since M20; the
-  Game Boy Color 119 / 119).
+  ROMs) and the Game Boy at `/console/gameboy/` (209 / 231 since M21; the
+  Game Boy Color 194 / 220; every Blargg, Mooneye and acid2 test passes).
 - Glass Kernel's machine at `/glass-compiler/kernel/`: riscv-tests 141 / 141
   graded, 1 skipped.
 - Glass Language Tools at `/glass-compiler/tools/` (M7): 32 / 32
