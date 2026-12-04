@@ -28,6 +28,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M14 | Glass Wasm: WebAssembly 3.0, part 3 (GC) | **Done** (2026-12-03) |
 | M15 | Glass Wasm: a garbage collector the debugger can show | **Done** (2026-12-04) |
 | M16 | Glass Wasm: threads | **Done** (2026-12-04) |
+| M17 | Glass Wasm: JIT values in registers | **Done** (2026-12-04) |
 
 ## M1: what changed
 
@@ -292,6 +293,41 @@ robustness pass) is in `packages/compiler/docs/`.
 - One `runtime::exec_store_op` serves both the interpreter and the JIT's
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
+
+## M17: JIT values in registers
+
+- **`jit/codegen.rs`** (DECISIONS S41): `G` holds the assembler and `vs`, the
+  operand stack as the compiler sees it (`V::Slot`, `Const`, `Local`, `Reg`,
+  `Flags`). `flush` writes every value to its slot. It runs before
+  branches, loops, block ends, calls and every instruction still done on
+  slots (the old code, unchanged, below the flush). `G::num` does integer
+  and float arithmetic and comparisons on registers, and `Load`/`Store` take
+  their address and value from anywhere.
+- **Pinned locals:** `choose_pins` weights uses by loop depth. The prologue
+  pushes r12 and rbp if used and loads pinned parameters from their slots.
+  `save_pins` and `restore_pins` keep r10 and r11 across calls.
+- **Calls:** a call to the function itself is a `call` to its first byte.
+  The helper path's trap check is now `checked` straight after the call.
+- **Watch for:** a pinned local's slot is stale while the function runs. No
+  helper reads local slots today, so a new helper that does must call
+  `save_pins` first (or flush them all). Only the top value may be
+  `Flags`, and code between a comparison and its use must not change the
+  flags: `flush` emits only moves.
+- **Tests:** `jit::tests::registers_hold_values_correctly` (also run
+  through the interpreter alone).
+
+## Verification for M17 (local, 2026-12-04)
+
+- `cargo fmt --check`; clippy `-D warnings` (std and `no_std` riscv32im):
+  clean. `cargo test -p glass-wasm`: 42 pass; `-p glass-kernel` passes.
+- `--jit`: WebAssembly 3.0 suite 65,199 / 65,199 (258 files), threads suite
+  551 / 551. Interpreted runs are unchanged (the interpreter was not
+  touched).
+- Bench (interpreted / JIT, s): fib 0.22 / 0.005, loop 1.05 / 0.004, sieve
+  0.47 / 0.006, mandel 0.16 / 0.007, simd 0.89 / 0.011.
+- `npm run verify`, `check:site`, `check:results`: pass; recorded results
+  unchanged. Glass OS rebuilt: its disk is byte-identical (the JIT is not in
+  it). Wasm e2e: 29 pass. The other pages were not touched.
 
 ## M16: threads
 

@@ -10,13 +10,17 @@ pub const RSP: u8 = 4;
 pub const RBP: u8 = 5;
 pub const RSI: u8 = 6;
 pub const RDI: u8 = 7;
+pub const R8: u8 = 8;
+pub const R9: u8 = 9;
+pub const R10: u8 = 10;
+pub const R11: u8 = 11;
 pub const R12: u8 = 12;
 pub const R13: u8 = 13;
 pub const R14: u8 = 14;
 pub const R15: u8 = 15;
 
 /// Condition codes for jcc and setcc.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Cond {
     O = 0x0,
     B = 0x2,  // unsigned <
@@ -31,6 +35,28 @@ pub enum Cond {
     GE = 0xd,
     LE = 0xe,
     G = 0xf,
+}
+
+impl Cond {
+    /// The opposite condition (x86 pairs them, differing in the lowest bit).
+    pub fn invert(self) -> Cond {
+        use Cond::*;
+        match self {
+            O => unreachable!("no-overflow is never needed"),
+            B => AE,
+            AE => B,
+            E => NE,
+            NE => E,
+            P => NP,
+            NP => P,
+            BE => A,
+            A => BE,
+            L => GE,
+            GE => L,
+            LE => G,
+            G => LE,
+        }
+    }
 }
 
 /// A memory operand: [base + index + disp].

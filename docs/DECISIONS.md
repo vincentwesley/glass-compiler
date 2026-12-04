@@ -958,3 +958,38 @@ garbage collection.
   access out of bounds traps first, then one not aligned ("unaligned
   atomic"); `wait` on an unshared memory traps ("expected shared memory");
   a shared memory needs a maximum, and tables can't be shared.
+
+## S41. The JIT keeps values in registers
+
+- **What:** a register cache in the one-pass compiler, in the style of V8's
+  Liftoff. While compiling, each operand-stack value is a `V`: in its slot,
+  a constant, a local not yet read, in one of four pool registers (rsi, rdi,
+  r8, r9), or a comparison still in the flags. Instructions take their
+  operands from wherever they are (`add eax, [slot]`, `cmp r12d, 10`), so
+  most values never touch memory.
+- **Flushed at joins.** Every value goes to its slot before a branch, at a
+  loop head, at a block's end and around a call or a helper. Both sides of
+  every join agree on where values are without merging register states.
+  Liftoff merges them, but the slots already make a join cheap.
+- **Pinned locals.** The four integer locals with the most uses (a use inside
+  a loop counts 8 times one outside) live in r12, rbp, r10 and r11 for the
+  whole function, so loops need no merge either. r12 and rbp are
+  callee-saved (the function pushes them; the entry trampoline already
+  saves them for traps). r10 and r11 go to their slots around each call. A
+  local read still on the stack is made before its local changes
+  (`unalias`).
+- **Fusion.** A comparison leaves `Flags`. `br_if`, `if` and `i32.eqz` use
+  them directly (eqz inverts the condition), and anything else turns them
+  into 0 or 1 with setcc. Float `lt`, `gt`, `le` and `ge` fuse too. `eq` and
+  `ne` need two flags (ZF and PF), so they go through setcc. `x = x op y` on
+  a pinned local is one instruction. A recursive call jumps straight to the
+  function's start, skipping the code table.
+- **Results** (`glass-wasm bench`): loop 0.028 s → 0.004 s, sieve 0.015 s →
+  0.006 s, fib 0.008 s → 0.005 s, mandel 0.009 s → 0.007 s; simd unchanged
+  (v128 values stay in slots). The 3.0 and threads testsuites pass with
+  `--jit` as before, and `jit::tests::registers_hold_values_correctly` aims
+  at aliasing, register pressure, pinned locals across calls and fused
+  branches.
+- **Not done:** float locals in xmm registers, v128 values in registers, and
+  a real register allocator (live ranges). The remaining stretch items are
+  native tail calls and on-stack replacement.

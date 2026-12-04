@@ -849,6 +849,105 @@ mod tests {
         assert_eq!(r.store.jit.as_ref().unwrap().stats.not_compiled, 0);
     }
 
+    /// Where the register cache (M17) can go wrong: a local read before it
+    /// changes, more values in flight than registers, pinned locals across
+    /// calls, comparisons branched on directly, and `x = x op y` in place.
+    const REGS_SCRIPT: &str = r#"
+(module
+  (memory 1)
+  (func (export "swap") (param i32 i32) (result i32 i32)
+    (local.get 0) (local.get 1) (local.set 0) (local.set 1) (local.get 0) (local.get 1))
+  (func (export "tee") (param i32) (result i32)
+    (i32.add (local.get 0) (local.tee 0 (i32.const 5))))
+  (func (export "alias") (param i32) (result i32)
+    (local.get 0)
+    (local.set 0 (i32.add (local.get 0) (i32.const 1)))
+    (i32.sub (local.get 0)))
+  (func (export "double") (param i64) (result i64)
+    (local.set 0 (i64.add (local.get 0) (local.get 0))) (local.get 0))
+  (func (export "pressure") (param $x i32) (result i32)
+    (i32.add (i32.mul (local.get $x) (i32.const 1))
+    (i32.add (i32.mul (local.get $x) (i32.const 2))
+    (i32.add (i32.mul (local.get $x) (i32.const 3))
+    (i32.add (i32.mul (local.get $x) (i32.const 4))
+    (i32.add (i32.mul (local.get $x) (i32.const 5))
+    (i32.add (i32.mul (local.get $x) (i32.const 6)) (i32.load (i32.const 0)))))))))
+  (func $sq (param i32) (result i32) (i32.mul (local.get 0) (local.get 0)))
+  ;; six hot locals (four pinned, two of them in caller-saved registers), a call in the loop
+  (func (export "calls") (param $n i32) (result i64)
+    (local $i i32) (local $a i32) (local $b i32) (local $c i64) (local $d i64)
+    (loop $l
+      (local.set $a (i32.add (local.get $a) (call $sq (local.get $i))))
+      (local.set $b (i32.xor (local.get $b) (local.get $i)))
+      (local.set $c (i64.add (local.get $c) (i64.extend_i32_u (local.get $a))))
+      (local.set $d (i64.sub (local.get $d) (i64.extend_i32_s (local.get $b))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $l (i32.lt_u (local.get $i) (local.get $n))))
+    (i64.add (i64.mul (local.get $c) (i64.const 1000)) (local.get $d)))
+  (func (export "carry") (param i32) (result i32)
+    (block (result i32)
+      (br_if 0 (i32.const 7) (i32.lt_s (local.get 0) (i32.const 10)))
+      (drop) (i32.const 8)))
+  (func (export "not-lt") (param i32 i32) (result i32)
+    (if (result i32) (i32.eqz (i32.lt_u (local.get 0) (local.get 1)))
+      (then (i32.const 1)) (else (i32.const 0))))
+  (func (export "flt") (param f64 f64) (result i32)
+    (block (br_if 0 (f64.lt (local.get 0) (local.get 1))) (return (i32.const 0))) (i32.const 1))
+  (func (export "fnge") (param f32 f32) (result i32) (i32.eqz (f32.ge (local.get 0) (local.get 1))))
+  (func (export "farith") (param f32) (result f32)
+    (f32.sub (f32.mul (local.get 0) (f32.const 3)) (f32.div (local.get 0) (f32.const 2))))
+  (func (export "widths") (param i64) (result i64)
+    (i64.add (i64.extend_i32_s (i32.wrap_i64 (local.get 0)))
+      (i64.extend_i32_s (i32.wrap_i64 (i64.const 0x1_8000_0000)))))
+  (func (export "cmp-stored") (param i32) (result i32)
+    (local $t i32)
+    (local.set $t (i32.gt_s (local.get 0) (i32.const 0)))
+    (i32.add (local.get $t) (memory.size)))
+  (func (export "null") (param externref) (result i32)
+    (block (br_if 0 (ref.is_null (local.get 0))) (return (i32.const 0))) (i32.const 1))
+  (func (export "shifts") (param i32 i64) (result i64)
+    (i64.add (i64.extend_i32_u (i32.rotl (local.get 0) (i32.const 4)))
+      (i64.shr_s (local.get 1) (i64.extend_i32_u (local.get 0)))))
+  (data (i32.const 0) "\64\00\00\00")
+)
+(assert_return (invoke "swap" (i32.const 1) (i32.const 2)) (i32.const 2) (i32.const 1))
+(assert_return (invoke "tee" (i32.const 10)) (i32.const 15))
+(assert_return (invoke "alias" (i32.const 41)) (i32.const -1))
+(assert_return (invoke "double" (i64.const 21)) (i64.const 42))
+(assert_return (invoke "pressure" (i32.const 2)) (i32.const 142))
+(assert_return (invoke "calls" (i32.const 100)) (i64.const 8332497500))
+(assert_return (invoke "carry" (i32.const 3)) (i32.const 7))
+(assert_return (invoke "carry" (i32.const 30)) (i32.const 8))
+(assert_return (invoke "not-lt" (i32.const 1) (i32.const 2)) (i32.const 0))
+(assert_return (invoke "not-lt" (i32.const -1) (i32.const 2)) (i32.const 1))
+(assert_return (invoke "flt" (f64.const 1) (f64.const 2)) (i32.const 1))
+(assert_return (invoke "flt" (f64.const nan) (f64.const 2)) (i32.const 0))
+(assert_return (invoke "fnge" (f32.const nan) (f32.const 1)) (i32.const 1))
+(assert_return (invoke "fnge" (f32.const 2) (f32.const 1)) (i32.const 0))
+(assert_return (invoke "farith" (f32.const 2)) (f32.const 5))
+(assert_return (invoke "widths" (i64.const 0x1_ffff_fffe)) (i64.const -2147483650))
+(assert_return (invoke "cmp-stored" (i32.const 5)) (i32.const 2))
+(assert_return (invoke "cmp-stored" (i32.const -5)) (i32.const 1))
+(assert_return (invoke "null" (ref.null extern)) (i32.const 1))
+(assert_return (invoke "null" (ref.extern 1)) (i32.const 0))
+(assert_return (invoke "shifts" (i32.const 0x10000001) (i64.const -256)) (i64.const -111))
+"#;
+
+    #[test]
+    fn registers_hold_values_correctly() {
+        for t in [1, 2] {
+            assert_eq!(
+                run(REGS_SCRIPT, t),
+                alloc::vec::Vec::<alloc::string::String>::new(),
+                "threshold {t}"
+            );
+        }
+        // The same answers from the interpreter alone.
+        let mut r = Runner::new();
+        let res = r.run_script(REGS_SCRIPT);
+        assert!(res.failures.is_empty(), "{:?}", res.failures);
+    }
+
     #[test]
     fn the_benchmarks_agree_with_the_interpreter() {
         for b in crate::bench::BENCHES {
