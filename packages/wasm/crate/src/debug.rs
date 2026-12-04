@@ -37,6 +37,9 @@ pub struct Session {
     summary: Option<(String, Vec<String>, u64, &'static str)>,
 }
 
+/// How many live objects the heap view lists.
+const HEAP_SHOWN: usize = 24;
+
 fn value_json(v: &Value) -> String {
     let (ty, text, bits) = match *v {
         Value::I32(x) => ("i32", x.to_string(), format!("0x{:08x}", x as u32)),
@@ -545,6 +548,40 @@ impl Session {
             }
             None => "null".into(),
         };
+        // The garbage-collected heap, once the program has used it: the first
+        // live objects and what the collector has done.
+        let heap = if store.heap.is_empty() {
+            "null".to_string()
+        } else {
+            let objects: Vec<String> = store
+                .heap
+                .iter()
+                .enumerate()
+                .filter(|(_, o)| o.ty != crate::runtime::FREED)
+                .take(HEAP_SHOWN)
+                .map(|(a, o)| {
+                    let kind = match store.type_defs[o.ty as usize].comp {
+                        CompType::Array(_) => "array",
+                        _ => "struct",
+                    };
+                    let fields: Vec<String> = o.fields.iter().take(16).map(value_json).collect();
+                    format!(
+                        "{{\"addr\":{a},\"kind\":\"{kind}\",\"type\":{},\"len\":{},\"fields\":[{}]}}",
+                        o.ty,
+                        o.fields.len(),
+                        fields.join(",")
+                    )
+                })
+                .collect();
+            let gc = store.gc;
+            format!(
+                "{{\"live\":{},\"collections\":{},\"freed\":{},\"objects\":[{}]}}",
+                store.live_objects(),
+                gc.collections,
+                gc.freed,
+                objects.join(",")
+            )
+        };
         let at = match t.frames.last() {
             Some(f) => format!("{{\"func\":{},\"pc\":{}}}", f.func_index(), f.pc),
             None => "null".into(),
@@ -558,7 +595,7 @@ impl Session {
             None => "null".into(),
         };
         format!(
-            "{{\"exit\":{exit},\"status\":\"{status}\",\"finalStatus\":\"{final_status}\",\"step\":{},\"total\":{total},\"trap\":{},\"results\":[{}],\"at\":{at},\"stack\":[{}],\"frames\":[{}],\"labels\":[{}],\"globals\":[{}],\"memory\":{memory},\"output\":[{}]}}",
+            "{{\"exit\":{exit},\"status\":\"{status}\",\"finalStatus\":\"{final_status}\",\"step\":{},\"total\":{total},\"trap\":{},\"results\":[{}],\"at\":{at},\"stack\":[{}],\"frames\":[{}],\"labels\":[{}],\"globals\":[{}],\"memory\":{memory},\"heap\":{heap},\"output\":[{}]}}",
             t.steps,
             trap.map(|x| js(&x.0)).unwrap_or_else(|| "null".into()),
             results.iter().map(value_json).collect::<Vec<_>>().join(","),

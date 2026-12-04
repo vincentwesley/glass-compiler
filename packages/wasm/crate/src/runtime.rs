@@ -217,6 +217,26 @@ pub struct ModuleInst {
     pub type_ids: Vec<u32>,
 }
 
+/// A heap slot's type once its object is freed.
+pub const FREED: u32 = u32::MAX;
+
+/// What the collector has done, for the debugger.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct GcStats {
+    pub collections: u64,
+    pub freed: u64,
+    /// Live objects after the last collection.
+    pub live: usize,
+    /// A collection is due once this many objects are live.
+    pub next: usize,
+    /// Set by an allocation that reached `next`; the running thread collects
+    /// after its current instruction.
+    pub wanted: bool,
+}
+
+/// The heap size below which the collector never runs.
+pub const GC_MIN: usize = 1024;
+
 /// A struct or array on the heap: its canonical type and its fields (or
 /// elements; packed ones are kept as i32s already wrapped).
 pub struct Obj {
@@ -251,8 +271,15 @@ pub struct Store {
     pub tag_types: Vec<u32>,
     /// Every exception thrown so far (an exnref is an index here).
     pub exns: Vec<ExnInst>,
-    /// Structs and arrays (garbage collection). Nothing is freed yet.
+    /// Structs and arrays (garbage collection). A freed slot has type
+    /// [`FREED`] and is listed in `heap_free` for reuse.
     pub heap: Vec<Obj>,
+    pub heap_free: Vec<u32>,
+    /// The collector's counters, and when it next runs.
+    pub gc: GcStats,
+    /// How many `invoke`s are running: a collection happens only in the
+    /// outermost thread, the one whose roots are all known.
+    pub depth: u32,
     /// `anyref`s converted to `externref` (`extern.convert_any`): an externref
     /// of 2^31 + i holds `boxes[i]`.
     pub boxes: Vec<u32>,
@@ -688,11 +715,88 @@ impl Store {
     }
 
     fn alloc(&mut self, ty: u32, fields: Vec<Value>) -> Result<Value, Trap> {
+        if self.live_objects() >= self.gc.next.max(GC_MIN) {
+            self.gc.wanted = true;
+        }
+        if let Some(a) = self.heap_free.pop() {
+            self.heap[a as usize] = Obj { ty, fields };
+            return Ok(Value::AnyRef(Some(a)));
+        }
         if self.heap.len() >= HOST_TAG as usize {
             return Err(Trap::new("out of memory: too many objects"));
         }
         self.heap.push(Obj { ty, fields });
         Ok(Value::AnyRef(Some(self.heap.len() as u32 - 1)))
+    }
+
+    pub fn live_objects(&self) -> usize {
+        self.heap.len() - self.heap_free.len()
+    }
+
+    /// Mark and sweep: frees every object not reachable from `roots` (a
+    /// thread's values) or from the store (globals, tables, element segments,
+    /// exceptions, boxed externrefs). Objects never move, so a freed slot is
+    /// reused by a later allocation.
+    pub fn collect<'a>(&mut self, roots: impl Iterator<Item = &'a Value>) {
+        let mut marked = vec![false; self.heap.len()];
+        let mut work: Vec<u32> = Vec::new();
+        let any = |p: Option<u32>, work: &mut Vec<u32>| {
+            if let Some(AnyRef::Object(a)) = p.map(any_ref) {
+                work.push(a);
+            }
+        };
+        let value = |v: &Value, work: &mut Vec<u32>| {
+            if let Value::AnyRef(p) = v {
+                any(*p, work);
+            }
+        };
+        for v in roots {
+            value(v, &mut work);
+        }
+        for g in &self.globals {
+            value(&g.value, &mut work);
+        }
+        for t in self.tables.iter().filter(|t| t.top == HeapType::Any) {
+            t.elems.iter().for_each(|&r| any(r, &mut work));
+        }
+        for e in &self.elems {
+            if e.ty
+                .ref_type()
+                .is_some_and(|r| r.heap.top_in(self) == HeapType::Any)
+            {
+                e.items.iter().for_each(|&r| any(r, &mut work));
+            }
+        }
+        for x in &self.exns {
+            x.fields.iter().for_each(|v| value(v, &mut work));
+        }
+        self.boxes.iter().for_each(|&p| any(Some(p), &mut work));
+        while let Some(a) = work.pop() {
+            if core::mem::replace(&mut marked[a as usize], true) {
+                continue;
+            }
+            for v in &self.heap[a as usize].fields {
+                value(v, &mut work);
+            }
+        }
+        let mut freed = 0;
+        for (a, o) in self.heap.iter_mut().enumerate() {
+            if !marked[a] && o.ty != FREED {
+                *o = Obj {
+                    ty: FREED,
+                    fields: Vec::new(),
+                };
+                self.heap_free.push(a as u32);
+                freed += 1;
+            }
+        }
+        // Lowest addresses are reused first, so a run's addresses don't depend on history.
+        self.heap_free.sort_unstable_by(|a, b| b.cmp(a));
+        self.gc.collections += 1;
+        self.gc.freed += freed;
+        self.gc.live = self.live_objects();
+        self.gc.next = (self.gc.live * 2).max(GC_MIN);
+        self.gc.wanted = false;
     }
 
     /// The object a struct or array reference points at.
@@ -1020,6 +1124,13 @@ impl Store {
 
     /// Calls a function to completion.
     pub fn invoke(&mut self, func: u32, args: &[Value]) -> Result<Vec<Value>, Trap> {
+        self.depth += 1;
+        let r = self.run_thread(func, args);
+        self.depth -= 1;
+        r
+    }
+
+    fn run_thread(&mut self, func: u32, args: &[Value]) -> Result<Vec<Value>, Trap> {
         let mut t = Thread::default();
         t.start(self, func, args)?;
         while !t.done() {
@@ -1069,6 +1180,9 @@ pub struct Thread {
     /// The memory access made by the last step: (effective address, bytes, was it a write).
     pub last_mem: Option<(u64, u32, bool)>,
     results: Vec<Value>,
+    /// Started by the outermost `invoke` (or by the debugger): its values are
+    /// all the roots there are, so it may collect.
+    outer: bool,
 }
 
 impl Thread {
@@ -1082,6 +1196,7 @@ impl Thread {
 
     /// Pushes the arguments and enters `func` (host functions run immediately).
     pub fn start(&mut self, store: &mut Store, func: u32, args: &[Value]) -> Result<(), Trap> {
+        self.outer = store.depth <= 1;
         let ty = store.funcs[func as usize].ty().clone();
         if args.len() != ty.params.len() || args.iter().zip(&ty.params).any(|(a, t)| !a.fits(*t)) {
             return Err(Trap::new("argument type mismatch"));
@@ -1230,10 +1345,20 @@ impl Thread {
     /// with a matching catch clause, or, with none in this thread, the
     /// "uncaught exception" trap goes on to whoever started it.
     pub fn step(&mut self, store: &mut Store) -> Result<(), Trap> {
-        match self.step_one(store) {
+        let r = match self.step_one(store) {
             Err(t) if t.0 == UNCAUGHT && store.pending_exn.is_some() => self.unwind(store, t),
             r => r,
+        };
+        if store.gc.wanted && self.outer {
+            self.collect(store);
         }
+        r
+    }
+
+    /// Collects garbage, with this thread's values as the roots.
+    pub fn collect(&self, store: &mut Store) {
+        let locals = self.frames.iter().flat_map(|f| f.locals.iter());
+        store.collect(self.stack.iter().chain(locals).chain(self.results.iter()));
     }
 
     fn unwind(&mut self, store: &mut Store, trap: Trap) -> Result<(), Trap> {

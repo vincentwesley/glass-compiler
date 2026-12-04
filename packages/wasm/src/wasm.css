@@ -224,7 +224,8 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
-.wasm-grid .vm-output {
+.wasm-grid .vm-output,
+.wasm-grid .vm-heap {
   grid-column: 1 / -1;
 }
 
@@ -239,7 +240,32 @@
 .v-f64 { color: var(--c-string); }
 .v-v128 { color: var(--c-operator); }
 .v-funcref,
-.v-externref { color: var(--c-keyword); }
+.v-externref,
+.v-anyref,
+.v-exnref { color: var(--c-keyword); }
+
+.heap {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  columns: 3 16rem;
+  column-gap: 24px;
+}
+
+.heap-obj {
+  break-inside: avoid;
+  padding-bottom: 4px;
+}
+
+.heap-addr {
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+}
+
+.heap-summary {
+  margin: 0 0 6px;
+}
 
 .role {
   color: var(--ink-faint);

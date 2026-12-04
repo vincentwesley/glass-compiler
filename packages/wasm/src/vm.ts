@@ -70,6 +70,13 @@ export interface MachineState {
   labels: { frame: number; kind: 'block' | 'loop' | 'if'; start: number; height: number; arity: number }[];
   globals: { name: string | null; mutable: boolean; v: WasmValue }[];
   memory: { pages: number; bytes: number; last: { addr: number; len: number; write: boolean } | null } | null;
+  /** The garbage-collected heap, once the program has allocated: the first live objects. */
+  heap: {
+    live: number;
+    collections: number;
+    freed: number;
+    objects: { addr: number; kind: 'struct' | 'array'; type: number; len: number; fields: WasmValue[] }[];
+  } | null;
   output: string[];
 }
 
