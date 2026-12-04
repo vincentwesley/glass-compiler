@@ -15,6 +15,9 @@
 //! registers is `cmp r12d, ebp; jb $l`. The four most used integer locals
 //! live in registers (`PINS`) for the whole function.
 //!
+//! Each loop head also gets an entry (`Compiled::osr`), where an interpreted
+//! call can move into the compiled code mid-loop (DECISIONS S43).
+//!
 //! Fixed registers: rbx = this frame's slot 0, r15 = the context (Ctx), r14 = linear
 //! memory's base and r13 its length (reloaded after anything that can grow or
 //! move it). Integer arithmetic, comparisons, locals, memory, branches, calls
@@ -76,6 +79,10 @@ struct Ctl {
 
 pub struct Compiled {
     pub code: Vec<u8>,
+    /// On-stack replacement: each reachable loop's instruction index, and the
+    /// offset of an entry that starts the function at that loop with its
+    /// locals and operands already in their slots.
+    pub osr: Vec<(usize, usize)>,
 }
 
 /// Compiles `code` (a function of `module`) or says why not.
@@ -649,24 +656,9 @@ pub fn compile(
         .into_iter()
         .filter(|r| g.pin.contains(&Some(*r)))
         .collect();
-    for &r in &saved {
-        g.a.push(r);
-    }
     // Calls stay 16-byte aligned: the return address, the pushes and this.
     let pad = if saved.len().is_multiple_of(2) { 8 } else { 0 };
-    if pad != 0 {
-        g.a.alu_ri(true, 5, RSP, pad);
-    }
-    g.a.load64(RAX, mem(R15, ctx_off::DEPTH));
-    g.a.alu_ri(true, 0, RAX, 1);
-    g.a.store64(mem(R15, ctx_off::DEPTH), RAX);
-    g.a.alu_rm(true, 7, RAX, mem(R15, ctx_off::DEPTH_LIMIT));
-    g.a.jcc(Cond::A, trap(TrapCode::Exhausted));
-    // The frame must fit in the value stack: lea rax, [rbx + 8*frame]; cmp rax, end.
-    let frame_at = g.a.code.len() + 3; // the disp32 of the lea below, patched at the end
-    g.a.lea(RAX, mem(RBX, 0x7fff_0000));
-    g.a.alu_rm(true, 7, RAX, mem(R15, ctx_off::VSTACK_END));
-    g.a.jcc(Cond::A, trap(TrapCode::Exhausted));
+    let mut frame_at = vec![enter(&mut g.a, &saved, pad, trap(TrapCode::Exhausted))];
     g.a.alu_rr(false, 6, RAX, RAX); // xor eax, eax
     for i in 0..nlocals {
         match (g.pin[i], i < params) {
@@ -695,6 +687,7 @@ pub fn compile(
         live_at_start: true,
     }];
     let mut max_h = 0usize;
+    let mut osr_loops: Vec<(usize, Label)> = Vec::new();
     let mut live = true;
     let mut skip = false;
     let reload_mem = |a: &mut Asm| {
@@ -921,6 +914,7 @@ pub fn compile(
                 let (np, n) = ty.arity(types);
                 let l = g.a.label();
                 g.a.bind(l);
+                osr_loops.push((pc, l));
                 ctl.push(Ctl {
                     target: l,
                     else_label: None,
@@ -1314,6 +1308,22 @@ pub fn compile(
     leave(&mut a, pad, &saved);
     a.ret();
 
+    // On-stack replacement entries: the prologue, then every pinned local from
+    // its slot (the interpreter wrote them all), then the loop's head, where
+    // every operand is in its slot.
+    let mut osr = Vec::new();
+    for (pc, l) in osr_loops {
+        osr.push((pc, a.code.len()));
+        frame_at.push(enter(&mut a, &saved, pad, trap(TrapCode::Exhausted)));
+        for (i, p) in g.pin.iter().enumerate() {
+            if let Some(p) = p {
+                a.load64(*p, mem(RBX, (SLOT * i) as i32));
+            }
+        }
+        reload_mem(&mut a);
+        a.jmp(l);
+    }
+
     // Trap stubs: the code in ecx, then the shared exit.
     for (t, l) in &traps {
         a.bind(*l);
@@ -1323,8 +1333,33 @@ pub fn compile(
     }
     let mut code = a.finish();
     let frame = (SLOT * (nlocals + max_h + 2)) as i32;
-    code[frame_at..frame_at + 4].copy_from_slice(&frame.to_le_bytes());
-    Ok(Compiled { code })
+    for at in frame_at {
+        code[at..at + 4].copy_from_slice(&frame.to_le_bytes());
+    }
+    Ok(Compiled { code, osr })
+}
+
+/// The prologue: saves r12 and rbp if pinned, keeps calls aligned, counts the
+/// depth and checks the frame fits in the value stack. Returns where the
+/// frame size goes (a disp32, patched once it is known).
+fn enter(a: &mut Asm, saved: &[u8], pad: i32, exhausted: Label) -> usize {
+    for &r in saved {
+        a.push(r);
+    }
+    if pad != 0 {
+        a.alu_ri(true, 5, RSP, pad);
+    }
+    a.load64(RAX, mem(R15, ctx_off::DEPTH));
+    a.alu_ri(true, 0, RAX, 1);
+    a.store64(mem(R15, ctx_off::DEPTH), RAX);
+    a.alu_rm(true, 7, RAX, mem(R15, ctx_off::DEPTH_LIMIT));
+    a.jcc(Cond::A, exhausted);
+    // The frame must fit in the value stack: lea rax, [rbx + 8*frame]; cmp rax, end.
+    let at = a.code.len() + 3;
+    a.lea(RAX, mem(RBX, 0x7fff_0000));
+    a.alu_rm(true, 7, RAX, mem(R15, ctx_off::VSTACK_END));
+    a.jcc(Cond::A, exhausted);
+    at
 }
 
 /// Undoes the prologue (the depth, the alignment, the saved registers): before

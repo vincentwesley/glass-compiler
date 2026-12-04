@@ -114,8 +114,9 @@ Each milestone gets its own PR, merged when its checks pass.
 
 | M17 ✓ | **Glass Wasm: JIT values in registers** (done 2026-12-04) | A Liftoff-style register cache: operand values stay in registers, constants and local reads are deferred, comparisons branch straight from the flags, and the four most used integer locals live in registers (DECISIONS S41). The loop benchmark runs 7 times faster than with M8's JIT, the sieve 2.5 times. The testsuites still pass with `--jit`. |
 | M18 ✓ | **Glass Wasm: native tail calls in the JIT** (done 2026-12-04) | `return_call` and `return_call_indirect` are compiled: the arguments move to the frame's start, the frame is left and the callee jumped to, so tail calls run in constant native stack (DECISIONS S42). 42 more spec functions compile. |
+| M19 ✓ | **Glass Wasm: on-stack replacement** (done 2026-12-04) | A call stuck in a long loop moves from the interpreter into compiled code at the loop's head, with its locals and operands (DECISIONS S43). `glass-wasm bench` shows it: with only on-stack replacement compiling, every loop program runs at the JIT's speed. |
 
-Stretch: JIT on-stack replacement.
+The stretch list is done.
 
 ## Definition of done for every member
 

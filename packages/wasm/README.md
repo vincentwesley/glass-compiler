@@ -117,6 +117,10 @@ On Linux x86-64 the command-line build can compile WebAssembly to machine code
 - **Hot functions:** a function is compiled once it has been called a set
   number of times (`Jit::new(n)`); the spec run and the benchmarks compile
   every function before its first call.
+- **On-stack replacement:** a call stuck in a long loop doesn't wait for the
+  next call. Once its loops have been entered 1,000 times, the function is
+  compiled, the frame's locals and operands move into the compiled code's
+  slots, and the call carries on natively from the loop's head.
 
 **Graded by the same testsuite:** `glass-wasm spec spec/test/core --jit` passes
 the same **65,199 of 65,199** commands as the interpreter. 5,677 functions are
@@ -132,19 +136,23 @@ not compiled yet are called through the interpreter, then returned from.
 
 `glass-wasm bench` (on a 4-core Intel Xeon at 2.1 GHz; your numbers will differ):
 
-| Program | Interpreter | JIT | Faster |
-| --- | --- | --- | --- |
-| fib(30), recursive: calls and i32 arithmetic | 0.22 s | 0.005 s | about 45x |
-| an i64 checksum loop, 10 million times round | 1.05 s | 0.004 s | about 260x |
-| the sieve of Eratosthenes below 2 million (memory) | 0.47 s | 0.006 s | about 75x |
-| Mandelbrot on a 200 by 200 grid (f64) | 0.16 s | 0.007 s | about 23x |
-| 64 KiB summed sixteen bytes at a time, 500 passes (v128) | 0.89 s | 0.011 s | about 80x |
+| Program | Interpreter | JIT | Faster | OSR only |
+| --- | --- | --- | --- | --- |
+| fib(30), recursive: calls and i32 arithmetic | 0.22 s | 0.005 s | about 45x | 0.22 s |
+| an i64 checksum loop, 10 million times round | 1.05 s | 0.004 s | about 260x | 0.005 s |
+| the sieve of Eratosthenes below 2 million (memory) | 0.47 s | 0.006 s | about 75x | 0.006 s |
+| Mandelbrot on a 200 by 200 grid (f64) | 0.16 s | 0.007 s | about 23x | 0.007 s |
+| 64 KiB summed sixteen bytes at a time, 500 passes (v128) | 0.89 s | 0.011 s | about 80x | 0.012 s |
+
+"OSR only" never compiles a function at a call. Each program's one call
+starts in the interpreter and moves into compiled code at its loop. fib has
+no loop, so it stays interpreted.
 
 Keeping values in registers (M17) made the loop 7 times faster, the sieve 2.5
 times and fib 1.6 times faster than the first JIT, which kept every value in
 its slot.
 
-Design notes: [docs/DECISIONS.md](../../docs/DECISIONS.md) S32, S41 and S42.
+Design notes: [docs/DECISIONS.md](../../docs/DECISIONS.md) S32, S41, S42 and S43.
 
 ## Running it yourself
 

@@ -1,5 +1,6 @@
 //! `glass-wasm bench [--json]`: the JIT against the interpreter on five small
-//! programs (bench/*.wat). Each runs once on each engine; the results must agree,
+//! programs (bench/*.wat). Each runs once on each engine (the interpreter, the
+//! JIT, and the JIT by on-stack replacement only); the results must agree,
 //! and the times are wall-clock on this machine.
 
 use std::time::Instant;
@@ -55,16 +56,29 @@ pub struct Timing {
     pub seconds: f64,
 }
 
-/// Runs one benchmark on the interpreter (`jit` false) or with the JIT.
-pub fn run(b: &Bench, jit: bool) -> Result<Timing, String> {
+/// How a benchmark runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Engine {
+    Interpreter,
+    /// The JIT, compiling every function before its first call.
+    Jit,
+    /// The JIT, compiling only by on-stack replacement: a call starts in the
+    /// interpreter and moves into compiled code once its loops are hot.
+    Osr,
+}
+
+/// Runs one benchmark on an engine.
+pub fn run(b: &Bench, engine: Engine) -> Result<Timing, String> {
     let m = crate::text::parse_module_text(b.src).map_err(|e| e.message)?;
     let mut r = Runner::new();
     #[cfg(all(feature = "jit", target_arch = "x86_64", target_os = "linux"))]
-    if jit {
-        r.store.jit = Some(crate::jit::Jit::new(1)?);
+    match engine {
+        Engine::Interpreter => {}
+        Engine::Jit => r.store.jit = Some(crate::jit::Jit::new(1)?),
+        Engine::Osr => r.store.jit = Some(crate::jit::Jit::new(u32::MAX)?),
     }
     #[cfg(not(all(feature = "jit", target_arch = "x86_64", target_os = "linux")))]
-    if jit {
+    if engine != Engine::Interpreter {
         return Err("the JIT is only built for Linux on x86-64".into());
     }
     let inst = r.instantiate_module(&m)?;
