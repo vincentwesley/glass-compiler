@@ -34,7 +34,9 @@ export function recordedTable(rec: SpecRecord | null): string {
       return `<tr id="${rowId(f.file)}" data-file="${esc(f.file)}" data-passed="${f.passed}" data-failed="${f.failed}"><th scope="row"><code>${esc(f.file)}</code></th><td class="num">${fmt(t)}</td><td class="num rec ${ok ? 'is-pass' : 'is-fail'}">${fmt(f.passed)}${ok ? '' : ` <span class="small">(${f.failed} failing)</span>`}</td><td class="num live" data-label="Here">–</td></tr>`;
     })
     .join('\n');
-  const jit = rec.suites.find((s) => s.name.includes('JIT'));
+  // The JIT runs every testsuite again (one suite row per testsuite).
+  const jits = rec.suites.filter((s) => s.name.includes('JIT'));
+  const jit = jits.length ? { passed: jits.reduce((a, s) => a + s.passed, 0), total: jits.reduce((a, s) => a + s.total, 0) } : null;
   const jitLine = jit
     ? `<p class="small">The command-line build also has a JIT that compiles WebAssembly to x86-64 machine code: with every function compiled before its first call, <strong>${fmt(jit.passed)} / ${fmt(jit.total)}</strong> commands pass. (This page runs the interpreter, so you can step through it.)</p>`
     : '';

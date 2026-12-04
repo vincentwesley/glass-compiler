@@ -142,6 +142,54 @@ export const EXAMPLES: Example[] = [
     expect: { results: ['1126125250'] },
   },
   {
+    id: 'threads',
+    title: 'Threads and a data race',
+    blurb:
+      'Two threads count to 50 each, twice: once with an atomic add, once by reading, adding one and writing back. Step through and watch them take turns, and the plain counter lose every other update. The call waits for both with memory.atomic.wait32.',
+    source: `(module
+  ;; thread.spawn starts f(arg) on a new thread (the debugger's host provides it)
+  (import "thread" "spawn" (func $spawn (param funcref i32) (result i32)))
+  ;; a shared memory: 0 holds the atomic counter, 4 the threads still working,
+  ;; 8 the plain counter
+  (memory 1 1 shared)
+  (elem declare func $worker)
+
+  (func $worker (param $n i32)
+    (local $v i32)
+    (loop $again
+      ;; read the plain counter...
+      (local.set $v (i32.load (i32.const 8)))
+      ;; ...the atomic add can't be split, so no update is lost...
+      (drop (i32.atomic.rmw.add (i32.const 0) (i32.const 1)))
+      (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+      ;; ...and write back what was read, plus one: the other thread may have
+      ;; written in between, and its update is lost
+      (i32.store (i32.const 8) (i32.add (local.get $v) (i32.const 1)))
+      (br_if $again (local.get $n)))
+    ;; one thread fewer at work: wake the waiting call
+    (drop (i32.atomic.rmw.sub (i32.const 4) (i32.const 1)))
+    (drop (memory.atomic.notify (i32.const 4) (i32.const 1))))
+
+  ;; returns the atomic count and the plain count
+  (func (export "count") (param $n i32) (result i32 i32)
+    (local $left i32)
+    (i32.atomic.store (i32.const 4) (i32.const 2))
+    (drop (call $spawn (ref.func $worker) (local.get $n)))
+    (drop (call $spawn (ref.func $worker) (local.get $n)))
+    ;; sleep until no thread is still working
+    (block $done
+      (loop $wait
+        (local.set $left (i32.atomic.load (i32.const 4)))
+        (br_if $done (i32.eqz (local.get $left)))
+        (drop (memory.atomic.wait32 (i32.const 4) (local.get $left) (i64.const -1)))
+        (br $wait)))
+    (i32.atomic.load (i32.const 0))
+    (i32.load (i32.const 8))))
+`,
+    run: { export: 'count', args: ['50'] },
+    expect: { results: ['100', '50'] },
+  },
+  {
     id: 'trap',
     title: 'A trap',
     blurb: 'Dividing by zero traps: the machine stops where it is, with the stack and frames left on show.',

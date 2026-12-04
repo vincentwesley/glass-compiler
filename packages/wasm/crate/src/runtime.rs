@@ -137,6 +137,8 @@ pub struct MemInst {
     pub max: Option<u64>,
     /// A 64-bit memory: addresses and sizes are i64.
     pub is64: bool,
+    /// A shared memory: `memory.atomic.wait` may block on it.
+    pub shared: bool,
 }
 
 impl MemInst {
@@ -285,6 +287,14 @@ pub struct Store {
     pub boxes: Vec<u32>,
     /// The exception in flight while an "uncaught exception" trap unwinds.
     pub pending_exn: Option<u32>,
+    /// Threads blocked in `memory.atomic.wait`, oldest first (`notify` wakes
+    /// them in that order), and the next ticket to hand out.
+    pub waiters: Vec<Waiter>,
+    pub next_ticket: u64,
+    /// Threads asked for by the `thread` host's `spawn` (function, argument),
+    /// not yet started, and how many it has started in all.
+    pub spawned: Vec<(u32, Value)>,
+    pub threads_started: u32,
     /// Lines printed by host functions (the spectest `print*` imports, `pane.print`, `c.write`).
     pub output: Vec<String>,
     /// Bytes written after the last newline (`c.write`).
@@ -340,6 +350,7 @@ fn table_fits(have: &TableInst, want: TableType) -> bool {
 fn memory_fits(have: &MemInst, want: Limits) -> bool {
     have.pages() as u64 >= want.min
         && have.is64 == want.is64
+        && have.shared == want.shared
         && match want.max {
             None => true,
             Some(wmax) => have.max.is_some_and(|m| m <= wmax),
@@ -421,6 +432,7 @@ impl Store {
             data,
             max: limits.max,
             is64: limits.is64,
+            shared: limits.shared,
         });
         Ok(self.memories.len() as u32 - 1)
     }
@@ -1134,7 +1146,7 @@ impl Store {
         let mut t = Thread::default();
         t.start(self, func, args)?;
         while !t.done() {
-            t.step(self)?;
+            t.step_inline(self)?;
         }
         Ok(t.results())
     }
@@ -1170,6 +1182,47 @@ pub struct Frame {
     pub stack_base: usize,
 }
 
+/// A thread blocked in `memory.atomic.wait` on a shared memory's address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Waiter {
+    pub ticket: u64,
+    /// The memory's store address and the byte address waited on.
+    pub mem: u32,
+    pub addr: usize,
+    /// Set by `notify`: the thread resumes with 0 ("ok") at its next step.
+    pub woken: bool,
+}
+
+/// Why a thread is not running: the wait it is blocked in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Waiting {
+    pub ticket: u64,
+    /// Nanoseconds; negative waits for ever.
+    pub timeout: i64,
+}
+
+impl Store {
+    /// `memory.atomic.notify`: wakes up to `count` threads waiting on `addr`,
+    /// oldest first, and says how many.
+    pub fn notify(&mut self, mem: u32, addr: usize, count: u32) -> u32 {
+        let mut n = 0;
+        for w in &mut self.waiters {
+            if n == count {
+                break;
+            }
+            if w.mem == mem && w.addr == addr && !w.woken {
+                w.woken = true;
+                n += 1;
+            }
+        }
+        n
+    }
+
+    fn waiter(&self, ticket: u64) -> Option<usize> {
+        self.waiters.iter().position(|w| w.ticket == ticket)
+    }
+}
+
 /// One thread of execution: everything the debugger shows.
 #[derive(Default)]
 pub struct Thread {
@@ -1183,9 +1236,24 @@ pub struct Thread {
     /// Started by the outermost `invoke` (or by the debugger): its values are
     /// all the roots there are, so it may collect.
     outer: bool,
+    /// Run by a scheduler beside other threads (see spec.rs and debug.rs):
+    /// a wait blocks until another thread notifies it, and the scheduler, not
+    /// this thread, collects garbage, with every thread's roots. A thread
+    /// alone can't be notified, so its waits end at once.
+    pub scheduled: bool,
+    /// Set while blocked in `memory.atomic.wait`.
+    pub waiting: Option<Waiting>,
 }
 
 impl Thread {
+    /// A thread run by a scheduler beside others (see `scheduled`).
+    pub fn scheduled() -> Self {
+        Thread {
+            scheduled: true,
+            ..Thread::default()
+        }
+    }
+
     pub fn done(&self) -> bool {
         self.frames.is_empty()
     }
@@ -1345,20 +1413,151 @@ impl Thread {
     /// with a matching catch clause, or, with none in this thread, the
     /// "uncaught exception" trap goes on to whoever started it.
     pub fn step(&mut self, store: &mut Store) -> Result<(), Trap> {
+        self.step_inline(store)
+    }
+
+    /// `step`, inlined into `Store::invoke`'s loop: the interpreter's hot path
+    /// (every other caller shares the one out-of-line copy, `step`).
+    #[inline(always)]
+    fn step_inline(&mut self, store: &mut Store) -> Result<(), Trap> {
+        if self.waiting.is_some() {
+            self.resume(store);
+            return Ok(());
+        }
         let r = match self.step_one(store) {
             Err(t) if t.0 == UNCAUGHT && store.pending_exn.is_some() => self.unwind(store, t),
             r => r,
         };
-        if store.gc.wanted && self.outer {
+        if store.gc.wanted && self.outer && !self.scheduled {
             self.collect(store);
         }
         r
     }
 
+    /// An atomic memory instruction (see atomic.rs). Kept out of line so the
+    /// interpreter's hot loop stays small.
+    #[inline(never)]
+    fn atomic(
+        &mut self,
+        store: &mut Store,
+        module: &ModuleInst,
+        op: u8,
+        arg: &MemArg,
+    ) -> Result<(), Trap> {
+        use crate::atomic::{atomic_range, exec, wait_value, Kind};
+        let o = crate::atomic::op(op).unwrap();
+        let ma = module.memories[arg.mem as usize];
+        let int = |v: Value| match v {
+            Value::I32(x) => x as u32 as u64,
+            Value::I64(x) => x as u64,
+            _ => unreachable!("validated: an integer operand"),
+        };
+        match o.kind {
+            Kind::Notify => {
+                let count = int(self.pop()) as u32;
+                let addr = crate::exec::addr_of(self.pop());
+                let len = store.memories[ma as usize].data.len();
+                let r = atomic_range(len, addr, arg.offset, o.bytes)?;
+                self.last_mem = Some((r.start as u64, o.bytes, false));
+                let n = store.notify(ma, r.start, count);
+                self.stack.push(Value::I32(n as i32));
+            }
+            Kind::Wait => {
+                let timeout = match self.pop() {
+                    Value::I64(t) => t,
+                    _ => unreachable!("validated: an i64 timeout"),
+                };
+                let expected = int(self.pop());
+                let addr = crate::exec::addr_of(self.pop());
+                let mem = &store.memories[ma as usize];
+                let (at, now) = wait_value(&mem.data, o, addr, arg.offset)?;
+                self.last_mem = Some((at as u64, o.bytes, false));
+                if !mem.shared {
+                    return Err(Trap::new("expected shared memory"));
+                }
+                if now != expected {
+                    self.stack.push(Value::I32(1)); // "not-equal"
+                } else if !self.scheduled {
+                    // Alone, nothing can notify it: a timeout passes, and a wait for ever never ends.
+                    if timeout < 0 {
+                        return Err(Trap::new(
+                            "deadlock: memory.atomic.wait for ever, with no other thread to notify it",
+                        ));
+                    }
+                    self.stack.push(Value::I32(2)); // "timed-out"
+                } else {
+                    let ticket = store.next_ticket;
+                    store.next_ticket += 1;
+                    store.waiters.push(Waiter {
+                        ticket,
+                        mem: ma,
+                        addr: at,
+                        woken: false,
+                    });
+                    self.waiting = Some(Waiting { ticket, timeout });
+                }
+            }
+            _ => {
+                let n = match o.kind {
+                    Kind::Load => 0,
+                    Kind::Cmpxchg => 2,
+                    _ => 1,
+                };
+                let mut args = [Value::I32(0); 2];
+                for k in (0..n).rev() {
+                    args[k] = self.pop();
+                }
+                let addr = crate::exec::addr_of(self.pop());
+                let mem = &mut store.memories[ma as usize].data;
+                self.last_mem =
+                    Some((addr.wrapping_add(arg.offset), o.bytes, o.kind != Kind::Load));
+                if let Some(v) = exec(mem, o, addr, arg.offset, &args[..n])? {
+                    self.stack.push(v);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A blocked thread's step: resume with "ok" once notified, else make no progress.
+    #[cold]
+    #[inline(never)]
+    fn resume(&mut self, store: &mut Store) {
+        let w = self.waiting.unwrap();
+        if let Some(i) = store.waiter(w.ticket).filter(|&i| store.waiters[i].woken) {
+            store.waiters.remove(i);
+            self.waiting = None;
+            self.stack.push(Value::I32(0));
+        }
+    }
+
+    /// Blocked in a wait that no `notify` has ended yet.
+    pub fn blocked(&self, store: &Store) -> bool {
+        self.waiting
+            .and_then(|w| store.waiter(w.ticket))
+            .is_some_and(|i| !store.waiters[i].woken)
+    }
+
+    /// Ends this thread's wait with 2 ("timed-out"): the scheduler's call,
+    /// when no thread can run and this one's wait has a timeout.
+    pub fn time_out(&mut self, store: &mut Store) {
+        if let Some(w) = self.waiting.take() {
+            if let Some(i) = store.waiter(w.ticket) {
+                store.waiters.remove(i);
+            }
+            self.stack.push(Value::I32(2));
+        }
+    }
+
+    /// The values this thread holds, for a collection made by a scheduler.
+    pub fn roots(&self) -> impl Iterator<Item = &Value> {
+        let locals = self.frames.iter().flat_map(|f| f.locals.iter());
+        self.stack.iter().chain(locals).chain(self.results.iter())
+    }
+
     /// Collects garbage, with this thread's values as the roots.
     pub fn collect(&self, store: &mut Store) {
-        let locals = self.frames.iter().flat_map(|f| f.locals.iter());
-        store.collect(self.stack.iter().chain(locals).chain(self.results.iter()));
+        store.collect(self.roots());
     }
 
     fn unwind(&mut self, store: &mut Store, trap: Trap) -> Result<(), Trap> {
@@ -1396,6 +1595,7 @@ impl Thread {
         Err(trap)
     }
 
+    #[inline(always)]
     fn step_one(&mut self, store: &mut Store) -> Result<(), Trap> {
         let frame = self.frames.last().unwrap();
         let pc = frame.pc;
@@ -1588,6 +1788,8 @@ impl Thread {
                 let mem = &mut store.memories[module.memories[arg.mem as usize] as usize];
                 store_mem(&mut mem.data, *op, addr, arg.offset, v)?;
             }
+            Atomic(op, arg) => self.atomic(store, &module, *op, arg)?,
+            AtomicFence => {}
             MemorySize(m) => {
                 let mem = &store.memories[module.memories[*m as usize] as usize];
                 self.stack.push(mem.index_value(mem.pages() as u64));

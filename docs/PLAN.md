@@ -110,8 +110,9 @@ Each milestone gets its own PR, merged when its checks pass.
 | M13 ✓ | **Glass Wasm: WebAssembly 3.0, part 2** (done 2026-12-03) | Typed function references (`ref null? $t`, `call_ref`, `return_call_ref`, `br_on_null`, `br_on_non_null`, `ref.as_non_null`, non-nullable locals, table initialisers, subtyping) and exception handling (`tag`, `throw`, `throw_ref`, `try_table`, `exnref`) (DECISIONS S37): 64,417 / 65,199 in 258 files, interpreted and with the JIT; the rest is GC. |
 | M14 ✓ | **Glass Wasm: WebAssembly 3.0, part 3** (done 2026-12-03) | Garbage collection: recursive type groups and declared subtyping, structs, arrays (packed `i8`/`i16` too), `i31`, `ref.test`/`ref.cast`/`br_on_cast`, `any`/`extern` conversions, `ref.eq` (DECISIONS S38). The whole `wg-3.0` testsuite passes: 65,199 / 65,199 in 258 files, interpreted and with the JIT. No collector yet: objects live as long as the store (stretch). |
 | M15 ✓ | **Glass Wasm: a garbage collector the debugger can show** (done 2026-12-04) | Mark and sweep with a free list, run by the outermost thread between instructions, roots from the stack, frames, globals, `any` tables, element segments, exceptions and boxes (DECISIONS S39). The debugger's Heap box shows live objects, collections and what they freed; a new example makes garbage to watch. |
+| M16 ✓ | **Glass Wasm: threads** (done 2026-12-04) | Shared memories, every atomic instruction, `memory.atomic.wait` and `notify`, run by taking turns on one host thread (DECISIONS S40). Graded by the threads proposal's testsuite: 551 / 551 in 13 files, interpreted and with the JIT. The debugger starts threads through a `thread` host and lists them; a new example shows a data race next to an atomic counter. |
 
-Stretch: threads; JIT values in registers, on-stack replacement and native tail calls.
+Stretch: JIT values in registers, on-stack replacement and native tail calls.
 
 ## Definition of done for every member
 

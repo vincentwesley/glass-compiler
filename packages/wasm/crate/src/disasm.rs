@@ -96,6 +96,17 @@ pub fn instr_text(m: &Module, func: &Func, i: &Instr) -> String {
                 .join(" ")
         ),
         SimdLane(_, l) => format!("{name} {l}"),
+        Atomic(_, a) => {
+            // Atomic accesses are always naturally aligned, so no align= is shown.
+            let mut s = name.to_string();
+            if a.mem != 0 {
+                s += &format!(" {}", a.mem);
+            }
+            if a.offset != 0 {
+                s += &format!(" offset={}", a.offset);
+            }
+            s
+        }
         SimdMem(op, a) | SimdMemLane(op, a, _) => {
             let natural = match crate::simd::simd_op(*op as u32).unwrap().kind {
                 crate::simd::Kind::Load(n)

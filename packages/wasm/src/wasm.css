@@ -225,8 +225,42 @@
 }
 
 .wasm-grid .vm-output,
-.wasm-grid .vm-heap {
+.wasm-grid .vm-heap,
+.wasm-grid .vm-threads {
   grid-column: 1 / -1;
+}
+
+.threads {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.thread {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 4px 8px;
+  border-left: 3px solid transparent;
+}
+
+.thread.is-shown {
+  border-left-color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+
+.thread-id {
+  font-weight: 600;
+}
+
+.thread.is-waiting .thread-state {
+  color: var(--peach-ink);
+}
+
+.thread.is-finished {
+  color: var(--ink-dim);
 }
 
 .val-type {

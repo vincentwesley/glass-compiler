@@ -36,7 +36,7 @@
 
 ## Current state
 
-- **M1 to M15 are done.**
+- **M1 to M16 are done.**
   - Glass Compiler (`/glass-compiler/`) compiles Pane to bytecode and WebAssembly.
   - Glass Wasm (`/wasm/`) is graded by the WebAssembly 3.0 testsuite
     (DECISIONS S36) and debugs
@@ -57,13 +57,17 @@
   typed function references and exceptions (S37), and garbage collection
   (S38). The whole `wg-3.0` testsuite passes: 65,199 / 65,199 in 258 files,
   interpreted and with the JIT. Objects are collected by mark and sweep
-  (S39), and the debugger's Heap box shows them. No roadmap milestone is
-  left; the stretch list (PLAN) is next: JIT values in registers, threads.
+  (S39), and the debugger's Heap box shows them. Threads (S40): shared
+  memories, atomics, wait and notify, graded by the threads proposal's own
+  testsuite (551 / 551, submodule `packages/wasm/threads`); the debugger
+  starts threads through a `thread` host and lists them. No roadmap
+  milestone is left; the stretch list (PLAN) is the JIT: values in
+  registers, on-stack replacement, native tail calls.
 - Glass Console's Game Boy is also a Game Boy Color (S35): 108 / 119 on its
   own test battery, cgb-acid2 included; `node packages/console/scripts/grade-gb.mjs`
   grades both machines.
-- Stretch list: threads in Glass Wasm; and, for the JIT, values in registers,
-  on-stack replacement and native tail calls. Owner-only steps are in NEEDS-VIN.md (publishing
+- Stretch list: for the JIT, values in registers, on-stack replacement and
+  native tail calls. Owner-only steps are in NEEDS-VIN.md (publishing
   the VS Code extension; branch protection names).
 - Glass OS: rebuild with `node packages/kernel/scripts/build-os.mjs` (clang
   18, lld, `rustup target add riscv32im-unknown-none-elf`); commit

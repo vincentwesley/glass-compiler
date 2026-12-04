@@ -39,6 +39,7 @@ export function mountMachine(
   const blocks = h('ol', { class: 'blocks', 'aria-label': 'Open blocks of the current function, innermost first' });
   const globals = h('div');
   const heap = h('div');
+  const threads = h('ol', { class: 'threads', 'aria-label': 'Threads, the one shown above marked' });
   const output = h('ol', { class: 'output', 'aria-label': 'Output printed by the host' });
 
   const box = (id: string, title: string, content: Element, cls: string) =>
@@ -52,6 +53,7 @@ export function mountMachine(
     h(
       'div',
       { class: 'vm-grid wasm-grid' },
+      box('m-threads', 'Threads', threads, 'vm-threads'),
       box('m-stack', 'Value stack', stack, 'vm-stack'),
       box('m-frames', 'Frames & locals', frames, 'vm-frames'),
       box('m-blocks', 'Open blocks', blocks, 'vm-blocks'),
@@ -62,6 +64,8 @@ export function mountMachine(
   );
   const heapBox = heap.closest('section')!;
   heapBox.hidden = true;
+  const threadsBox = threads.closest('section')!;
+  threadsBox.hidden = true;
 
   status.addEventListener('click', (e) => {
     if ((e.target as Element).closest('.status-instr')) {
@@ -92,6 +96,8 @@ export function mountMachine(
       globals.replaceChildren();
       heap.replaceChildren();
       heapBox.hidden = true;
+      threads.replaceChildren();
+      threadsBox.hidden = true;
       errorBox.hidden = true;
       return;
     }
@@ -171,6 +177,24 @@ export function mountMachine(
         ? h('p', { class: 'muted small' }, 'none')
         : h('dl', { class: 'globals' }, ...m.globals.flatMap((g, i) => [h('dt', null, `${g.name ?? i}${g.mutable ? '' : ' (const)'}`), h('dd', null, g.v.type === 'i64' ? valueEl(g.v) : rawValueEl(g.v))])),
     );
+    threadsBox.hidden = !m.threads;
+    if (m.threads) {
+      const { focus, list } = m.threads;
+      threads.replaceChildren(
+        ...list.map((t) =>
+          h(
+            'li',
+            { class: `thread is-${t.state}${t.id === focus ? ' is-shown' : ''}`, 'aria-current': t.id === focus ? 'true' : null },
+            h('span', { class: 'thread-id' }, t.id === 0 ? 'Thread 0 (the call)' : `Thread ${t.id}`),
+            ' ',
+            h('span', { class: 'badge thread-state' }, t.state === 'waiting' && t.waitingOn !== null ? `waiting on ${t.waitingOn}` : t.state),
+            ' ',
+            t.func ? h('code', null, t.func) : '',
+            h('span', { class: 'muted small' }, ` · ${t.steps.toLocaleString('en-GB')} steps`),
+          ),
+        ),
+      );
+    }
     heapBox.hidden = !m.heap;
     if (m.heap) {
       const gc = m.heap;

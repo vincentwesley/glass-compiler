@@ -34,32 +34,34 @@ function vitestSuite(name) {
   }
 }
 
-/** Runs the WebAssembly spec testsuite through the Glass Wasm CLI. */
+/** Runs the WebAssembly spec testsuites through the Glass Wasm CLI, interpreted and with the JIT. */
 function wasmSpec() {
-  const out = execFileSync('cargo', ['run', '--quiet', '--release', '-p', 'glass-wasm', '--', 'spec', join(pkg, 'spec/test/core'), '--json'], {
-    cwd: root,
-    stdio: ['ignore', 'pipe', 'inherit'],
-    maxBuffer: 64 * 1024 * 1024,
-  }).toString();
-  const r = JSON.parse(out);
+  const cli = (dir, jit) =>
+    JSON.parse(
+      execFileSync('cargo', ['run', '--quiet', '--release', '-p', 'glass-wasm', '--', 'spec', join(pkg, dir), '--json', ...(jit ? ['--jit'] : [])], {
+        cwd: root,
+        stdio: ['ignore', 'pipe', 'inherit'],
+        maxBuffer: 64 * 1024 * 1024,
+      }).toString(),
+    );
+  const r = cli('spec/test/core', false);
   // The same testsuite with the JIT (x86-64 Linux), every function compiled before its first call.
-  const j = JSON.parse(
-    execFileSync('cargo', ['run', '--quiet', '--release', '-p', 'glass-wasm', '--', 'spec', join(pkg, 'spec/test/core'), '--json', '--jit'], {
-      cwd: root,
-      stdio: ['ignore', 'pipe', 'inherit'],
-      maxBuffer: 64 * 1024 * 1024,
-    }).toString(),
-  );
-  const spec = execFileSync('git', ['-C', join(pkg, 'spec'), 'rev-parse', '--short', 'HEAD']).toString().trim();
+  const j = cli('spec/test/core', true);
+  // The threads proposal is not part of 3.0: its own repository's test/core/threads.
+  const t = cli('threads/test/core/threads', false);
+  const tj = cli('threads/test/core/threads', true);
+  const rev = (dir) => execFileSync('git', ['-C', join(pkg, dir), 'rev-parse', '--short', 'HEAD']).toString().trim();
   return {
     member: 'wasm',
-    testsuite: `WebAssembly/spec tag wg-3.0 (${spec}), test/core and its subdirectories`,
+    testsuite: `WebAssembly/spec tag wg-3.0 (${rev('spec')}), test/core and its subdirectories; WebAssembly/threads (${rev('threads')}), test/core/threads`,
     suites: [
       { name: `Spec testsuite commands, ${r.files.length} .wast files (WebAssembly 3.0)`, passed: r.passed, failed: r.total - r.passed, skipped: 0, total: r.total },
       { name: `The same commands with the JIT (x86-64): ${j.jit.compiled} functions compiled, ${j.jit.not_compiled} left to the interpreter`, passed: j.passed, failed: j.total - j.passed, skipped: 0, total: j.total },
+      { name: `Threads testsuite commands, ${t.files.length} .wast files (shared memory, atomics, wait and notify)`, passed: t.passed, failed: t.total - t.passed, skipped: 0, total: t.total },
+      { name: 'The threads commands with the JIT (x86-64)', passed: tj.passed, failed: tj.total - tj.passed, skipped: 0, total: tj.total },
     ],
     jit: { compiled: j.jit.compiled, notCompiled: j.jit.not_compiled },
-    files: r.files,
+    files: [...r.files, ...t.files],
   };
 }
 

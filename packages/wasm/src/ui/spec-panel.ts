@@ -2,9 +2,14 @@ import { byId } from '@glass/ui/dom';
 import { rowId } from '../recorded';
 import type { GlassWasm } from '../vm';
 
-// Every .wast file of the pinned testsuite, bundled as a same-origin asset.
-// Named by their path below test/core, as the command-line run names them.
-const FILES = import.meta.glob<string>('../../spec/test/core/**/*.wast', { query: '?url', import: 'default', eager: true });
+// Every .wast file of the pinned testsuites (WebAssembly 3.0, and the threads
+// proposal's own), bundled as same-origin assets. Named by their path below
+// test/core, as the command-line run names them.
+const FILES = import.meta.glob<string>(['../../spec/test/core/**/*.wast', '../../threads/test/core/threads/*.wast'], {
+  query: '?url',
+  import: 'default',
+  eager: true,
+});
 
 /** Runs the bundled testsuite in the browser and fills the "In your browser" column. */
 export function mountSpec(vm: GlassWasm) {

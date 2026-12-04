@@ -264,6 +264,9 @@ pub fn validate(m: &Module) -> Result<()> {
                 return err("size minimum must not be greater than maximum");
             }
         }
+        if t.limits.shared {
+            return err("tables cannot be shared");
+        }
     }
     for mem in &memories {
         let cap = if mem.is64 { MAX_PAGES64 } else { MAX_PAGES };
@@ -278,6 +281,9 @@ pub fn validate(m: &Module) -> Result<()> {
             if mem.min > max {
                 return err("size minimum must not be greater than maximum");
             }
+        }
+        if mem.shared && mem.max.is_none() {
+            return err("shared memory must have maximum");
         }
     }
 
@@ -1237,6 +1243,30 @@ fn step(mc: &ModuleCtx, c: &mut FuncCheck, ins: &Instr) -> Result<()> {
                 c.pop_expect(at)?;
             }
         }
+        Atomic(op, arg) => {
+            use crate::atomic::Kind;
+            let at = mem_arg(mc, arg)?;
+            let o = crate::atomic::op(*op).unwrap();
+            if arg.align >= 32 || (1u64 << arg.align) != o.bytes as u64 {
+                return err("atomic alignment must be natural");
+            }
+            let t = o.ty;
+            let (params, result): (&[ValType], Option<ValType>) = match o.kind {
+                Kind::Notify => (&[ValType::I32], Some(ValType::I32)),
+                Kind::Wait => (&[t, ValType::I64], Some(ValType::I32)),
+                Kind::Load => (&[], Some(t)),
+                Kind::Store => (&[t], None),
+                Kind::Rmw(_) => (&[t], Some(t)),
+                Kind::Cmpxchg => (&[t, t], Some(t)),
+            };
+            let mut all = vec![at];
+            all.extend_from_slice(params);
+            c.pop_all(&all)?;
+            if let Some(r) = result {
+                c.push(Some(r));
+            }
+        }
+        AtomicFence => {}
         MemorySize(x) => {
             let at = memory(mc, *x)?.index_type();
             c.push(Some(at));

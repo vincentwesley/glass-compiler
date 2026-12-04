@@ -57,14 +57,55 @@ impl Reject {
     }
 }
 
-pub struct Runner {
-    pub store: Store,
+/// What one script thread sees: its registered, named and current modules.
+#[derive(Default)]
+struct Ctx {
     registry: HashMap<String, Rc<ModuleInst>>,
     named: HashMap<String, Rc<ModuleInst>>,
     current: Option<Rc<ModuleInst>>,
     /// `(module definition $M …)`: validated modules not yet instantiated; the
     /// last one is also kept under the empty name.
     defs: HashMap<String, Rc<Module>>,
+    /// The `(thread $T …)`s started here: their index in `Runner.threads`.
+    children: HashMap<String, usize>,
+}
+
+/// A `(thread $T …)` of the threads proposal's scripts (thread 0 is the
+/// script itself): its own modules, and its commands, run one at a time.
+#[derive(Default)]
+struct ScriptThread {
+    ctx: Ctx,
+    cmds: Vec<Sexp>,
+    next: usize,
+    /// Running a command now (its frame is on the Rust stack).
+    busy: bool,
+}
+
+impl ScriptThread {
+    fn done(&self) -> bool {
+        !self.busy && self.next == self.cmds.len()
+    }
+}
+
+/// An invocation in progress while other script threads run.
+struct Slot {
+    thread: Thread,
+    outcome: Option<Result<Vec<Value>, Trap>>,
+}
+
+/// Instructions a running invocation takes before the next one's turn.
+const QUANTUM: usize = 16;
+
+pub struct Runner {
+    pub store: Store,
+    threads: Vec<ScriptThread>,
+    /// The thread whose command is running.
+    cur: usize,
+    slots: Vec<Option<Slot>>,
+    /// The script's text, for the commands of other threads.
+    src: Rc<str>,
+    /// Commands other threads ran, not yet counted: (offset, command, outcome).
+    side: Vec<(usize, String, Result<(), String>)>,
 }
 
 impl Default for Runner {
@@ -77,13 +118,141 @@ impl Runner {
     pub fn new() -> Self {
         let mut r = Runner {
             store: Store::default(),
-            registry: HashMap::new(),
-            named: HashMap::new(),
-            current: None,
-            defs: HashMap::new(),
+            threads: vec![ScriptThread::default()],
+            cur: 0,
+            slots: Vec::new(),
+            src: Rc::from(""),
+            side: Vec::new(),
         };
         r.add_spectest();
         r
+    }
+
+    fn ctx(&self) -> &Ctx {
+        &self.threads[self.cur].ctx
+    }
+
+    fn ctx_mut(&mut self) -> &mut Ctx {
+        &mut self.threads[self.cur].ctx
+    }
+
+    /// Calls a function to completion. Once a script has started threads, the
+    /// call runs in a slot and the other threads take turns with it.
+    fn call(&mut self, f: u32, args: &[Value]) -> Result<Vec<Value>, Trap> {
+        if self.threads.len() == 1 {
+            return self.store.invoke(f, args);
+        }
+        let mut t = Thread::scheduled();
+        self.store.depth += 1;
+        let started = t.start(&mut self.store, f, args);
+        self.store.depth -= 1;
+        started?;
+        if t.done() {
+            return Ok(t.results());
+        }
+        let i = match self.slots.iter().position(Option::is_none) {
+            Some(i) => i,
+            None => {
+                self.slots.push(None);
+                self.slots.len() - 1
+            }
+        };
+        self.slots[i] = Some(Slot {
+            thread: t,
+            outcome: None,
+        });
+        loop {
+            if let Some(o) = self.slots[i].as_mut().unwrap().outcome.take() {
+                self.slots[i] = None;
+                return o;
+            }
+            self.tick();
+        }
+    }
+
+    /// One turn of every thread: each running invocation takes up to
+    /// [`QUANTUM`] steps, then each idle script thread runs its next command.
+    /// When nothing can move, the oldest wait with a timeout times out; if no
+    /// wait has one, they all end in a deadlock trap.
+    fn tick(&mut self) {
+        let mut moved = false;
+        self.store.depth += 1;
+        for slot in self.slots.iter_mut().flatten() {
+            if slot.outcome.is_some() {
+                continue;
+            }
+            for _ in 0..QUANTUM {
+                if slot.thread.blocked(&self.store) {
+                    break;
+                }
+                moved = true;
+                if let Err(t) = slot.thread.step(&mut self.store) {
+                    slot.outcome = Some(Err(t));
+                    break;
+                }
+                if slot.thread.done() {
+                    slot.outcome = Some(Ok(slot.thread.results()));
+                    break;
+                }
+            }
+        }
+        self.store.depth -= 1;
+        if self.store.gc.wanted {
+            let mut roots: Vec<Value> = Vec::new();
+            for slot in self.slots.iter().flatten() {
+                roots.extend(slot.thread.roots().copied());
+                if let Some(Ok(v)) = &slot.outcome {
+                    roots.extend_from_slice(v);
+                }
+            }
+            self.store.collect(roots.iter());
+        }
+        for t in 1..self.threads.len() {
+            if self.threads[t].busy || self.threads[t].done() {
+                continue;
+            }
+            moved = true;
+            let c = self.threads[t].cmds[self.threads[t].next].clone();
+            self.threads[t].next += 1;
+            self.threads[t].busy = true;
+            let saved = core::mem::replace(&mut self.cur, t);
+            let src = self.src.clone();
+            let r = self.command(&c, &src);
+            self.cur = saved;
+            self.threads[t].busy = false;
+            self.side
+                .push((c.offset(), c.head().unwrap_or("").to_string(), r));
+        }
+        if moved {
+            return;
+        }
+        let blocked = self
+            .slots
+            .iter_mut()
+            .flatten()
+            .filter(|s| s.outcome.is_none() && s.thread.waiting.is_some());
+        let mut oldest: Option<&mut Slot> = None;
+        let mut forever = Vec::new();
+        for s in blocked {
+            if s.thread.waiting.unwrap().timeout < 0 {
+                forever.push(s);
+            } else if oldest
+                .as_ref()
+                .is_none_or(|o| o.thread.waiting.unwrap().ticket > s.thread.waiting.unwrap().ticket)
+            {
+                oldest = Some(s);
+            }
+        }
+        if let Some(s) = oldest {
+            s.thread.time_out(&mut self.store);
+            return;
+        }
+        for s in forever {
+            s.thread.time_out(&mut self.store);
+            s.outcome = Some(Err(Trap::new(
+                "deadlock: every thread is waiting, and none can notify the others",
+            )));
+        }
     }
 
     /// Makes a host module's exports importable under `name`.
@@ -100,7 +269,10 @@ impl Runner {
             exports,
             type_ids: vec![],
         };
-        self.registry.insert(name.to_string(), Rc::new(inst));
+        self.threads[0]
+            .ctx
+            .registry
+            .insert(name.to_string(), Rc::new(inst));
     }
 
     /// The host module every spec script may import from.
@@ -181,6 +353,7 @@ impl Runner {
                     min: 10,
                     max: Some(20),
                     is64: false,
+                    shared: false,
                 },
             })),
         );
@@ -192,6 +365,7 @@ impl Runner {
                     min: 10,
                     max: Some(20),
                     is64: true,
+                    shared: false,
                 },
             })),
         );
@@ -202,6 +376,7 @@ impl Runner {
                     min: 1,
                     max: Some(2),
                     is64: false,
+                    shared: false,
                 })
                 .expect("the spectest memory is one page"),
             ),
@@ -218,13 +393,16 @@ impl Runner {
             exports,
             type_ids: vec![],
         };
-        self.registry.insert("spectest".into(), Rc::new(inst));
+        self.threads[0]
+            .ctx
+            .registry
+            .insert("spectest".into(), Rc::new(inst));
     }
 
     fn resolve_imports(&self, m: &Module) -> Result<Vec<ExternVal>, Reject> {
         let mut out = Vec::new();
         for imp in &m.imports {
-            let Some(inst) = self.registry.get(&imp.module) else {
+            let Some(inst) = self.ctx().registry.get(&imp.module) else {
                 return Err(Reject::Unlinkable(format!(
                     "unknown import {}.{}",
                     imp.module, imp.name
@@ -270,11 +448,13 @@ impl Runner {
     fn instance(&self, name: Option<&str>) -> Result<Rc<ModuleInst>, String> {
         match name {
             Some(n) => self
+                .ctx()
                 .named
                 .get(n)
                 .cloned()
                 .ok_or_else(|| format!("unknown module ${n}")),
             None => self
+                .ctx()
                 .current
                 .clone()
                 .ok_or_else(|| "no module defined".to_string()),
@@ -310,7 +490,7 @@ impl Runner {
                 for c in &l[i + 1..] {
                     args.push(const_value(c)?.ok_or("nan patterns are not arguments")?);
                 }
-                Ok(self.store.invoke(f, &args))
+                Ok(self.call(f, &args))
             }
             ("get", ExternVal::Global(g)) => Ok(Ok(vec![self.store.globals[g as usize].value])),
             _ => Err(format!("{kind} on a {} export", export.kind().name())),
@@ -320,6 +500,7 @@ impl Runner {
     /// Runs every command in a script.
     pub fn run_script(&mut self, src: &str) -> FileResult {
         let mut res = FileResult::default();
+        self.src = Rc::from(src);
         let cmds = match parse_sexps(src) {
             Ok(c) => c,
             Err(e) => {
@@ -333,7 +514,7 @@ impl Runner {
             }
         };
         // A script that is just module fields is one implicit module.
-        if !cmds.is_empty() && !cmds.iter().all(|c| matches!(c.head(), Some(h) if h == "module" || h == "register" || h == "invoke" || h == "get" || h.starts_with("assert_"))) {
+        if !cmds.is_empty() && !cmds.iter().all(|c| matches!(c.head(), Some(h) if h == "module" || h == "register" || h == "invoke" || h == "get" || h == "thread" || h == "wait" || h.starts_with("assert_"))) {
             let outcome = match parse_module_fields(&cmds) {
                 Ok(m) => validate(&m).map_err(|e| e.message).map(|_| ()),
                 Err(e) => Err(e.message),
@@ -349,15 +530,20 @@ impl Runner {
         }
         for c in &cmds {
             let head = c.head().unwrap_or("").to_string();
-            match self.command(c, src) {
-                Ok(()) => res.passed += 1,
-                Err(message) => {
-                    res.failed += 1;
-                    res.failures.push(Failure {
-                        line: line_of(src, c.offset()),
-                        command: head,
-                        message,
-                    });
+            let r = self.command(c, src);
+            // Commands other threads ran meanwhile count too, in the order they ran.
+            let side = std::mem::take(&mut self.side);
+            for (offset, command, r) in side.into_iter().chain([(c.offset(), head, r)]) {
+                match r {
+                    Ok(()) => res.passed += 1,
+                    Err(message) => {
+                        res.failed += 1;
+                        res.failures.push(Failure {
+                            line: line_of(src, offset),
+                            command,
+                            message,
+                        });
+                    }
                 }
             }
         }
@@ -373,9 +559,9 @@ impl Runner {
                 validate(&m).map_err(|e| Reject::Invalid(e.message).describe())?;
                 let m = Rc::new(m);
                 if let Some(n) = name {
-                    self.defs.insert(n, m.clone());
+                    self.ctx_mut().defs.insert(n, m.clone());
                 }
-                self.defs.insert(String::new(), m);
+                self.ctx_mut().defs.insert(String::new(), m);
                 Ok(())
             }
             "module" if l.get(1).and_then(|s| s.atom()) == Some("instance") => {
@@ -386,23 +572,24 @@ impl Runner {
                     _ => (None, ""),
                 };
                 let m = self
+                    .ctx()
                     .defs
                     .get(def)
                     .cloned()
                     .ok_or_else(|| format!("unknown module definition ${def}"))?;
                 let inst = self.instantiate_module(&m)?;
                 if let Some(n) = name {
-                    self.named.insert(n.to_string(), inst.clone());
+                    self.ctx_mut().named.insert(n.to_string(), inst.clone());
                 }
-                self.current = Some(inst);
+                self.ctx_mut().current = Some(inst);
                 Ok(())
             }
             "module" => {
                 let (name, inst) = self.build(c, src).map_err(|r| r.describe())?;
                 if let Some(n) = name {
-                    self.named.insert(n, inst.clone());
+                    self.ctx_mut().named.insert(n, inst.clone());
                 }
-                self.current = Some(inst);
+                self.ctx_mut().current = Some(inst);
                 Ok(())
             }
             "register" => {
@@ -411,7 +598,8 @@ impl Runner {
                     .and_then(|s| s.string())
                     .ok_or("register needs a name")?;
                 let inst = self.instance(l.get(2).and_then(|s| s.id()))?;
-                self.registry
+                self.ctx_mut()
+                    .registry
                     .insert(String::from_utf8_lossy(name).into_owned(), inst);
                 Ok(())
             }
@@ -515,6 +703,49 @@ impl Runner {
                     (_, Ok(_)) => Err("the module was accepted".into()),
                     (_, Err(r)) => Err(format!("rejected at the wrong stage: {}", r.describe())),
                 }
+            }
+            "thread" => {
+                // (thread $T (shared (module $M))* command*): its own registry
+                // (with spectest), seeing only the modules it shares by name.
+                let name = l.get(1).and_then(|s| s.id()).ok_or("thread needs a name")?;
+                let mut ctx = Ctx::default();
+                if let Some(st) = self.threads[0].ctx.registry.get("spectest") {
+                    ctx.registry.insert("spectest".into(), st.clone());
+                }
+                let mut i = 2;
+                while let Some(sh) = l.get(i).filter(|s| s.is_form("shared")) {
+                    for m in &sh.list().unwrap()[1..] {
+                        let id = m
+                            .list()
+                            .and_then(|l| l.get(1))
+                            .and_then(|s| s.id())
+                            .ok_or("expected (module $name)")?;
+                        let inst = self.instance(Some(id))?;
+                        ctx.named.insert(id.to_string(), inst);
+                    }
+                    i += 1;
+                }
+                let index = self.threads.len();
+                self.threads.push(ScriptThread {
+                    ctx,
+                    cmds: l[i..].to_vec(),
+                    next: 0,
+                    busy: false,
+                });
+                self.ctx_mut().children.insert(name.to_string(), index);
+                Ok(())
+            }
+            "wait" => {
+                let name = l.get(1).and_then(|s| s.id()).ok_or("wait needs a thread")?;
+                let &t = self
+                    .ctx()
+                    .children
+                    .get(name)
+                    .ok_or_else(|| format!("unknown thread ${name}"))?;
+                while !self.threads[t].done() {
+                    self.tick();
+                }
+                Ok(())
             }
             other => Err(format!("unknown command {other}")),
         }

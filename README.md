@@ -30,11 +30,13 @@ language, keyboard use, and how it is built.
 
 **Try it:** https://vincentwesley.github.io/glass-compiler/wasm/
 
-A WebAssembly virtual machine (2.0, and 3.0 in progress) written from scratch in Rust, then compiled
+A WebAssembly virtual machine (all of 3.0, and threads) written from scratch in Rust, then compiled
 to WebAssembly so its debugger runs in your browser. Step through a module and
-watch the value stack, frames and locals, open blocks and linear memory. It is
+watch the value stack, frames and locals, open blocks, linear memory, the
+garbage-collected heap and every thread. It is
 graded by the official WebAssembly 3.0 testsuite, and passes all of it:
-**65,199 of 65,199 commands**, garbage collection included. One button runs them again in your browser.
+**65,199 of 65,199 commands**, garbage collection included, plus all 551 of the
+threads proposal's. One button runs them again in your browser.
 
 ![Glass Wasm stepping through a recursive factorial, four frames deep](docs/screenshots/wasm-desktop-dark.png)
 
@@ -78,16 +80,16 @@ More in [packages/console/README.md](packages/console/README.md).
 | # | Project | What it is | Graded by | Status |
 | --- | --- | --- | --- | --- |
 | 1 | [Glass Compiler](packages/compiler) | Pane through tokens, syntax tree, bytecode and a stack VM, every stage linked | Unit tests, browser checks with axe | **Live** |
-| 2 | [Glass Wasm](packages/wasm) | A WebAssembly VM from scratch in Rust, with a debugger for the value stack, locals, linear memory and frames | The official WebAssembly 3.0 spec testsuite: 65,199 / 65,199 | **Live** |
+| 2 | [Glass Wasm](packages/wasm) | A WebAssembly VM from scratch in Rust, with a debugger for the value stack, locals, linear memory and frames | The official WebAssembly 3.0 spec testsuite: 65,199 / 65,199; the threads testsuite: 551 / 551 | **Live** |
 | 3 | [Small C](packages/small-c) | Most of C compiled to WebAssembly in the spirit of chibicc: tokens, typed tree and Wasm, running in Glass Wasm | c-testsuite: 220 / 220 on two engines | **Live** |
 | 4 | [Glass Console](packages/console) | A CHIP-8, a Game Boy and a Game Boy Color, with registers, memory, tiles, sprites and every pixel's origin on show | CHIP-8 suite 9 / 9; Game Boy ROMs 109 / 126; Game Boy Color 108 / 119 | **Live** |
-| 5 | Glass Kernel | A tiny teaching OS on a simulated RISC-V machine | Known-answer system-call tests | Planned (M6) |
-| 6 | Glass Language Tools | A language server for Pane in VS Code and a web playground | LSP request and response tests | Planned (M7) |
+| 5 | [Glass Kernel](packages/kernel) | A RISC-V machine and Glass OS, a tiny teaching OS in C on it, with registers, page tables and processes on show | riscv-tests 141 / 141; Glass OS system tests 46 / 46 | **Live** |
+| 6 | [Glass Language Tools](packages/tools) | A language server for Pane, a VS Code extension and a playground showing every message | Known-answer LSP sessions: 32 / 32 | **Live** |
 
 They connect. A Pane program compiles to WebAssembly in Glass Compiler, and a
 C program in Small C. One click opens either in the Glass Wasm debugger, with
-every instruction linked back to the line it came from. Later they boot on Glass
-Kernel. Every engine (the bytecode VM, your browser's WebAssembly and Glass
+every instruction linked back to the line it came from. Both also run inside
+Glass OS on Glass Kernel, as WebAssembly on Glass Wasm built for RISC-V. Every engine (the bytecode VM, your browser's WebAssembly and Glass
 Wasm) gives the same output, and that is tested. The order, and why, is in
 [docs/PLAN.md](docs/PLAN.md).
 

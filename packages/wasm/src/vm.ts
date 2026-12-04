@@ -77,6 +77,11 @@ export interface MachineState {
     freed: number;
     objects: { addr: number; kind: 'struct' | 'array'; type: number; len: number; fields: WasmValue[] }[];
   } | null;
+  /** Every thread, once the program has spawned one; the panel shows thread `focus`. */
+  threads: {
+    focus: number;
+    list: { id: number; state: 'running' | 'ready' | 'waiting' | 'finished'; func: string | null; steps: number; waitingOn: number | null }[];
+  } | null;
   output: string[];
 }
 
