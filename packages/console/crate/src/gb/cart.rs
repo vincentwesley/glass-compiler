@@ -22,6 +22,11 @@ pub struct Cart {
     ram_bank: usize,
     /// MBC1 banking mode (0: simple, 1: advanced).
     mode: u8,
+    /// An MBC1 multicart (MBC1M): several games on one 8 Mbit ROM, wired so
+    /// the upper bank bits sit one place lower (bit 4) and bank bit 4 is not
+    /// connected. Found the way emulators find it: a second Nintendo logo at
+    /// bank 0x10, where the second game's header is.
+    multicart: bool,
 }
 
 impl Cart {
@@ -60,6 +65,8 @@ impl Cart {
             })
             .collect();
         // Pad to a power-of-two number of 16 KiB banks so bank masks work.
+        let multicart =
+            mbc == Mbc::Mbc1 && rom.len() == 1 << 20 && rom[0x104..0x134] == rom[0x40104..0x40134];
         let mut rom = rom;
         let banks = rom.len().div_ceil(0x4000).next_power_of_two().max(2);
         rom.resize(banks * 0x4000, 0xFF);
@@ -72,6 +79,7 @@ impl Cart {
             rom_bank: 1,
             ram_bank: 0,
             mode: 0,
+            multicart,
         })
     }
 
@@ -79,12 +87,21 @@ impl Cart {
         self.rom.len() / 0x4000
     }
 
+    /// Where MBC1's two upper bank bits go: bit 5, or bit 4 on a multicart.
+    fn upper_shift(&self) -> usize {
+        if self.multicart {
+            4
+        } else {
+            5
+        }
+    }
+
     pub fn read(&self, addr: u16) -> u8 {
         let a = addr as usize;
         match addr {
             0x0000..=0x3FFF => {
                 let bank = if self.mbc == Mbc::Mbc1 && self.mode == 1 {
-                    (self.ram_bank << 5) % self.rom_banks()
+                    (self.ram_bank << self.upper_shift()) % self.rom_banks()
                 } else {
                     0
                 };
@@ -93,7 +110,10 @@ impl Cart {
             0x4000..=0x7FFF => {
                 let mut bank = self.rom_bank;
                 if self.mbc == Mbc::Mbc1 {
-                    bank |= self.ram_bank << 5;
+                    if self.multicart {
+                        bank &= 0x0F;
+                    }
+                    bank |= self.ram_bank << self.upper_shift();
                 }
                 self.rom[(bank % self.rom_banks()) * 0x4000 + (a - 0x4000)]
             }

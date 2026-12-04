@@ -1,5 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+const recorded: { results: { name: string; outcome: string }[] } = JSON.parse(readFileSync(new URL('../../results.json', import.meta.url), 'utf8')).gameboy;
 
 function watch(page: Page) {
   const problems: string[] = [];
@@ -108,7 +111,12 @@ test('the grade shows without JavaScript, with every failure explained', async (
   await page.goto('gameboy/');
   await expect(page.locator('.grade-summary')).toContainText('graded tests pass');
   await expect(page.locator('.grade-table').first()).toContainText("Blargg's tests");
-  await expect(page.locator('.grade-table').nth(1)).toContainText('acceptance/');
+  // Every test that doesn't pass is listed with its reason; today there are none.
+  const failing = recorded.results.filter((r) => r.outcome !== 'pass');
+  const first = failing[0];
+  if (first) await expect(page.locator('.grade-table').nth(1)).toContainText(first.name);
+  else await expect(page.locator('.grade-none')).toContainText('Every graded test passes');
+  await expect(page.locator('.grade-passes summary')).toContainText(`The ${recorded.results.length - failing.length} tests that pass`);
   await ctx.close();
 });
 

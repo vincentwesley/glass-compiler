@@ -11,15 +11,15 @@
     },
     {
       "name": "Game Boy: Blargg's, Mooneye's (DMG) and dmg-acid2 test ROMs",
-      "passed": 109,
-      "failed": 17,
+      "passed": 126,
+      "failed": 0,
       "skipped": 0,
       "total": 126
     },
     {
       "name": "Game Boy Color: Blargg's, Mooneye's (CGB) and cgb-acid2 test ROMs",
-      "passed": 108,
-      "failed": 11,
+      "passed": 119,
+      "failed": 0,
       "skipped": 0,
       "total": 119
     },
@@ -216,14 +216,12 @@
       {
         "suite": "blargg",
         "name": "dmg_sound/09-wave read while on",
-        "outcome": "fail",
-        "reason": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 7A75E7B6  Failed"
+        "outcome": "pass"
       },
       {
         "suite": "blargg",
         "name": "dmg_sound/10-wave trigger while on",
-        "outcome": "fail",
-        "reason": "11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF  00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF  00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF  8130733A  Failed"
+        "outcome": "pass"
       },
       {
         "suite": "blargg",
@@ -233,8 +231,7 @@
       {
         "suite": "blargg",
         "name": "dmg_sound/12-wave write while on",
-        "outcome": "fail",
-        "reason": "11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF  F7 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF  F7 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF  C6A5F1A5  Failed"
+        "outcome": "pass"
       },
       {
         "suite": "blargg",
@@ -274,14 +271,12 @@
       {
         "suite": "mooneye",
         "name": "acceptance/boot_div-dmgABCmgb",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "mooneye",
         "name": "acceptance/boot_hwio-dmgABCmgb",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "mooneye",
@@ -421,8 +416,7 @@
       {
         "suite": "mooneye",
         "name": "acceptance/ppu/hblank_ly_scx_timing-GS",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "mooneye",
@@ -437,38 +431,32 @@
       {
         "suite": "mooneye",
         "name": "acceptance/ppu/intr_2_mode0_timing",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "mooneye",
         "name": "acceptance/ppu/intr_2_mode0_timing_sprites",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "mooneye",
         "name": "acceptance/ppu/intr_2_mode3_timing",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "mooneye",
         "name": "acceptance/ppu/intr_2_oam_ok_timing",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "mooneye",
         "name": "acceptance/ppu/lcdon_timing-GS",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "mooneye",
         "name": "acceptance/ppu/lcdon_write_timing-GS",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "mooneye",
@@ -478,14 +466,12 @@
       {
         "suite": "mooneye",
         "name": "acceptance/ppu/stat_lyc_onoff",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "mooneye",
         "name": "acceptance/ppu/vblank_stat_intr-GS",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "mooneye",
@@ -525,8 +511,7 @@
       {
         "suite": "mooneye",
         "name": "acceptance/serial/boot_sclk_align-dmgABCmgb",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "mooneye",
@@ -536,8 +521,7 @@
       {
         "suite": "mooneye",
         "name": "acceptance/timer/rapid_toggle",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "mooneye",
@@ -617,8 +601,7 @@
       {
         "suite": "mooneye",
         "name": "emulator-only/mbc1/multicart_rom_8Mb",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "mooneye",
@@ -863,8 +846,7 @@
       {
         "suite": "cgb-blargg",
         "name": "cgb_sound/09-wave read while on",
-        "outcome": "fail",
-        "reason": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 7A75E7B6  Failed"
+        "outcome": "pass"
       },
       {
         "suite": "cgb-blargg",
@@ -879,8 +861,7 @@
       {
         "suite": "cgb-blargg",
         "name": "cgb_sound/12-wave",
-        "outcome": "fail",
-        "reason": "12-wave   Timer period or phase resetting is wrong  Failed #2"
+        "outcome": "pass"
       },
       {
         "suite": "cgb-blargg",
@@ -1040,26 +1021,22 @@
       {
         "suite": "cgb-mooneye",
         "name": "acceptance/ppu/intr_2_mode0_timing",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "cgb-mooneye",
         "name": "acceptance/ppu/intr_2_mode0_timing_sprites",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "cgb-mooneye",
         "name": "acceptance/ppu/intr_2_mode3_timing",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "cgb-mooneye",
         "name": "acceptance/ppu/intr_2_oam_ok_timing",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "cgb-mooneye",
@@ -1069,8 +1046,7 @@
       {
         "suite": "cgb-mooneye",
         "name": "acceptance/ppu/stat_lyc_onoff",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "cgb-mooneye",
@@ -1115,8 +1091,7 @@
       {
         "suite": "cgb-mooneye",
         "name": "acceptance/timer/rapid_toggle",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "cgb-mooneye",
@@ -1196,8 +1171,7 @@
       {
         "suite": "cgb-mooneye",
         "name": "emulator-only/mbc1/multicart_rom_8Mb",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "cgb-mooneye",
@@ -1327,8 +1301,7 @@
       {
         "suite": "cgb-mooneye",
         "name": "misc/boot_hwio-C",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       },
       {
         "suite": "cgb-mooneye",
@@ -1338,8 +1311,7 @@
       {
         "suite": "cgb-mooneye",
         "name": "misc/ppu/vblank_stat_intr-C",
-        "outcome": "fail",
-        "reason": "the test reported a failure"
+        "outcome": "pass"
       }
     ]
   }

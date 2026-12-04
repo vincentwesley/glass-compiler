@@ -114,6 +114,8 @@ pub struct GameBoy {
     stall: u32,
     /// Game Boy Color: undocumented registers FF72–FF75 (plain storage).
     undoc: [u8; 4],
+    /// Bits left to shift in a serial transfer on the internal clock.
+    serial_bits: u8,
 }
 
 impl GameBoy {
@@ -183,10 +185,13 @@ impl GameBoy {
             hdma_hblank: false,
             stall: 0,
             undoc: [0; 4],
+            serial_bits: 0,
         };
-        gb.timer.counter = 0xABCC;
+        // Mooneye's boot_div-dmgABCmgb pins the DMG's to the cycle.
+        gb.timer.counter = 0xABC8;
         if model == Model::Cgb {
-            // What the Game Boy Color's boot ROM leaves.
+            // What the Game Boy Color's boot ROM leaves: neither joypad line selected.
+            gb.joyp = 0x30;
             gb.r = Regs {
                 a: 0x11,
                 f: 0x80,
@@ -207,9 +212,12 @@ impl GameBoy {
         }
         if cgb {
             gb.ppu.set_cgb();
+        } else if model == Model::Cgb {
+            gb.ppu.set_dmg_on_cgb();
         }
         // The sound unit is the Game Boy Color's in either mode.
         gb.apu.cgb = model == Model::Cgb;
+        gb.ppu.cgb_hw = model == Model::Cgb;
         Ok(gb)
     }
 
@@ -219,6 +227,26 @@ impl GameBoy {
     fn tick(&mut self) {
         self.cycles += 1;
         self.timer.step();
+        if self.serial_bits > 0 {
+            // The serial clock is divided from the system counter, so its edges
+            // keep the counter's phase rather than starting at the write to SC:
+            // a bit shifts one M-cycle before bit 8 (8192 Hz) falls, or bit 3 in
+            // the Game Boy Color's fast mode (Mooneye's boot_sclk_align).
+            let bit = if self.cgb() && self.sc & 2 != 0 {
+                0x8
+            } else {
+                0x100
+            };
+            let (now, next) = (self.timer.counter, self.timer.counter.wrapping_add(4));
+            if now & bit != 0 && next & bit == 0 {
+                self.sb = (self.sb << 1) | 1;
+                self.serial_bits -= 1;
+                if self.serial_bits == 0 {
+                    self.sc &= 0x7F;
+                    self.iflag |= IF_SERIAL;
+                }
+            }
+        }
         if self.timer.irq {
             self.timer.irq = false;
             self.iflag |= IF_TIMER;
@@ -411,14 +439,22 @@ impl GameBoy {
             0xFF02 => {
                 self.sc = v;
                 if v & 0x81 == 0x81 {
-                    // Internal clock, no partner: the byte goes out and 0xFF comes back.
+                    // Internal clock, no partner: the byte goes out and 0xFF comes
+                    // back, a bit at a time on the serial clock (see `tick`).
                     self.serial.push(self.sb);
-                    self.sb = 0xFF;
-                    self.sc &= 0x7F;
-                    self.iflag |= IF_SERIAL;
+                    self.serial_bits = 8;
+                } else {
+                    self.serial_bits = 0;
                 }
             }
-            0xFF04..=0xFF07 => self.timer.write(addr, v),
+            0xFF04..=0xFF07 => {
+                self.timer.write(addr, v);
+                // An overflow from this write interrupts before the next instruction.
+                if self.timer.irq {
+                    self.timer.irq = false;
+                    self.iflag |= IF_TIMER;
+                }
+            }
             0xFF0F => self.iflag = v & 0x1F,
             0xFF10..=0xFF3F => self.apu.write(addr, v),
             0xFF46 => {
@@ -427,7 +463,15 @@ impl GameBoy {
                 self.dma_pos = Some(0);
                 self.dma_delay = 1;
             }
-            0xFF40..=0xFF4B => self.ppu.write(addr, v),
+            0xFF40..=0xFF4B => {
+                self.ppu.write(addr, v);
+                // A STAT line raised by this write (LCD on, LYC, STAT) interrupts
+                // before the next instruction.
+                if self.ppu.irq_stat {
+                    self.ppu.irq_stat = false;
+                    self.iflag |= IF_STAT;
+                }
+            }
             0xFF4D if self.cgb() => self.speed_switch = v & 1 != 0,
             0xFF51 if self.cgb() => self.hdma_src = (self.hdma_src & 0x00F0) | (v as u16) << 8,
             0xFF52 if self.cgb() => self.hdma_src = (self.hdma_src & 0xFF00) | (v & 0xF0) as u16,

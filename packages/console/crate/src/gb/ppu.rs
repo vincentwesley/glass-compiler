@@ -31,6 +31,10 @@ pub struct Origin {
     pub bank: u8,
 }
 
+/// The dot of a visible line where mode 3 (drawing) ends and H-blank begins, at its
+/// shortest: no scrolling within a tile, no sprites.
+const MODE3_END: u32 = 80 + 172;
+
 /// A 15-bit colour (bits 0–4 red, 5–9 green, 10–14 blue) for each DMG shade, lightest first.
 pub const DMG_RGB: [u16; 4] = [0x7FFF, 0x56B5, 0x294A, 0x0000];
 
@@ -54,6 +58,13 @@ pub struct Ppu {
     window_line: u8,
     window_drawn: bool,
     stat_line: bool,
+    /// The LY=LYC comparison, latched: it only updates while the LCD is on, so
+    /// turning the LCD off keeps it (and the STAT line) as they were.
+    lyc_eq: bool,
+    /// Where this line's mode 3 ends (`MODE3_END` plus its penalties).
+    mode3_end: u32,
+    /// The first line after the LCD is turned on, which has no mode 2.
+    first_line: bool,
     /// Shades 0 (lightest) to 3 for each pixel of the last finished frame being drawn
     /// (Game Boy Color: the colour's index in its palette).
     pub frame: Vec<u8>,
@@ -61,6 +72,8 @@ pub struct Ppu {
     pub rgb: Vec<u16>,
     /// Game Boy Color mode.
     pub cgb: bool,
+    /// Game Boy Color hardware, in its own mode or running a DMG cartridge.
+    pub cgb_hw: bool,
     /// The VRAM bank the CPU sees (0 or 1).
     pub vbk: u8,
     /// Palette memory: 8 palettes × 4 colours × 2 bytes, for the background and for sprites.
@@ -87,7 +100,9 @@ impl Default for Ppu {
             stat: 0x85,
             scy: 0,
             scx: 0,
-            ly: 0,
+            // The boot ROM hands over late in V-blank, on line 153 (Mooneye's
+            // boot_hwio reads LY = 0A a set time later).
+            ly: 153,
             lyc: 0,
             bgp: 0xFC,
             obp0: 0xFF,
@@ -99,9 +114,13 @@ impl Default for Ppu {
             window_line: 0,
             window_drawn: false,
             stat_line: false,
+            lyc_eq: true,
+            mode3_end: MODE3_END,
+            first_line: false,
             frame: vec![0; LCD_W * LCD_H],
             rgb: vec![0x7FFF; LCD_W * LCD_H],
             cgb: false,
+            cgb_hw: false,
             vbk: 0,
             // The boot ROM leaves the background palettes white.
             bg_pal: [0xFF; 64],
@@ -129,10 +148,38 @@ impl Ppu {
         self.lcdc & 0x80 != 0
     }
 
+    /// Whether LY already reads the next line: in a line's last M-cycle (line 153 aside).
+    fn ly_early(&self) -> bool {
+        self.lcd_on() && self.ly < 153 && self.dot >= 452
+    }
+
+    /// The CPU can't reach VRAM (or palette memory) while the PPU draws: from
+    /// one M-cycle before STAT reads mode 3, except on the first line after the
+    /// LCD is turned on (Mooneye's lcdon_timing).
+    fn vram_locked(&self) -> bool {
+        self.lcd_on()
+            && (self.mode == 3
+                || (self.ly < 144 && !self.first_line && (76..self.mode3_end).contains(&self.dot)))
+    }
+
+    /// OAM is closed in modes 2 and 3, from the M-cycle in which LY first reads
+    /// the new line.
+    fn oam_locked(&self) -> bool {
+        self.lcd_on() && (self.mode == 2 || self.mode == 3 || (self.ly < 143 && self.dot >= 452))
+    }
+
     /// Switches to Game Boy Color mode (at power on).
     pub fn set_cgb(&mut self) {
         self.cgb = true;
         self.opri = 0;
+    }
+
+    /// Game Boy Color hardware running a DMG cartridge: the boot ROM has written
+    /// its colourisation palettes, leaving the indices past them.
+    pub fn set_dmg_on_cgb(&mut self) {
+        self.cgb_hw = true;
+        self.bcps = 0x88;
+        self.ocps = 0x90;
     }
 
     fn vram_index(&self, addr: u16) -> usize {
@@ -146,7 +193,7 @@ impl Ppu {
     }
 
     pub fn read(&self, addr: u16) -> u8 {
-        let locked = self.lcd_on() && self.mode == 3;
+        let locked = self.vram_locked();
         match addr {
             0x8000..=0x9FFF => {
                 if locked {
@@ -155,14 +202,16 @@ impl Ppu {
                     self.vram[self.vram_index(addr)]
                 }
             }
-            0xFF4F if self.cgb => 0xFE | self.vbk,
-            0xFF68 if self.cgb => 0x40 | self.bcps,
+            // On Game Boy Color hardware running a DMG cartridge, VBK and the
+            // palette indices still read back (the palettes themselves do not).
+            0xFF4F if self.cgb_hw => 0xFE | self.vbk,
+            0xFF68 if self.cgb_hw => 0x40 | self.bcps,
             0xFF69 if self.cgb && !locked => self.bg_pal[(self.bcps & 0x3F) as usize],
-            0xFF6A if self.cgb => 0x40 | self.ocps,
+            0xFF6A if self.cgb_hw => 0x40 | self.ocps,
             0xFF6B if self.cgb && !locked => self.ob_pal[(self.ocps & 0x3F) as usize],
             0xFF6C if self.cgb => 0xFE | self.opri,
             0xFE00..=0xFE9F => {
-                if self.lcd_on() && (self.mode == 2 || self.mode == 3) {
+                if self.oam_locked() {
                     0xFF
                 } else {
                     self.oam[(addr - 0xFE00) as usize]
@@ -171,11 +220,14 @@ impl Ppu {
             0xFF40 => self.lcdc,
             0xFF41 => {
                 0x80 | (self.stat & 0x78)
-                    | (((self.ly == self.lyc) as u8) << 2)
+                    | ((self.lyc_eq as u8) << 2)
                     | if self.lcd_on() { self.mode } else { 0 }
             }
             0xFF42 => self.scy,
             0xFF43 => self.scx,
+            // LY reads the next line from the last M-cycle of a line, when that
+            // line's mode 2 interrupt also rises (line 153 aside).
+            0xFF44 if self.ly_early() => self.ly + 1,
             0xFF44 => self.ly,
             0xFF45 => self.lyc,
             0xFF47 => self.bgp,
@@ -188,6 +240,7 @@ impl Ppu {
     }
 
     pub fn write(&mut self, addr: u16, v: u8) {
+        // Writes are only refused in mode 3 itself.
         let locked = self.lcd_on() && self.mode == 3;
         match addr {
             0x8000..=0x9FFF => {
@@ -218,7 +271,9 @@ impl Ppu {
             }
             0xFF6C if self.cgb => self.opri = v & 1,
             0xFE00..=0xFE9F => {
-                if !(self.lcd_on() && (self.mode == 2 || self.mode == 3)) {
+                // Writes go through in the M-cycle before mode 3 and while LY
+                // reads early.
+                if !(self.lcd_on() && ((self.mode == 2 && self.dot < 76) || self.mode == 3)) {
                     self.oam[(addr - 0xFE00) as usize] = v;
                 }
             }
@@ -233,9 +288,12 @@ impl Ppu {
                     self.frame.fill(0);
                     self.rgb.fill(0x7FFF);
                 } else if !was_on && self.lcd_on() {
+                    // The first line after turning on has no mode 2: it reads as
+                    // mode 0 (and OAM stays open) until mode 3 starts.
                     self.ly = 0;
-                    self.dot = 4;
-                    self.mode = 2;
+                    self.dot = 0;
+                    self.mode = 0;
+                    self.first_line = true;
                     self.window_line = 0;
                 }
                 self.update_stat();
@@ -259,17 +317,86 @@ impl Ppu {
         }
     }
 
-    /// The STAT interrupt line: an interrupt fires when it rises.
+    /// The STAT interrupt line: an interrupt fires when it rises. While the
+    /// LCD is off nothing changes: the comparison and the line keep their values.
+    ///
+    /// The mode 0 and mode 2 conditions rise one M-cycle (4 dots) before STAT
+    /// reads the new mode (Mooneye's intr_2_* tests), and the mode 2 condition
+    /// also rises as V-blank starts at line 144: with the V-blank interrupt on
+    /// a DMG, one M-cycle before it on Game Boy Color hardware.
     fn update_stat(&mut self) {
-        let on = self.lcd_on()
-            && ((self.stat & 0x40 != 0 && self.ly == self.lyc)
-                || (self.stat & 0x08 != 0 && self.mode == 0)
-                || (self.stat & 0x10 != 0 && self.mode == 1)
-                || (self.stat & 0x20 != 0 && self.mode == 2));
+        if !self.lcd_on() {
+            return;
+        }
+        // In the M-cycle in which LY reads the next line, the comparison is false.
+        self.lyc_eq = self.ly == self.lyc && !self.ly_early();
+        let hblank = self.mode == 0 || (self.ly < 144 && self.dot >= self.mode3_end - 4);
+        let oam = self.mode == 2
+            || (self.ly < 143 && self.dot >= 452)
+            || if self.cgb_hw {
+                self.ly == 143 && self.dot >= 452
+            } else {
+                self.ly == 144 && self.dot == 0
+            };
+        let on = (self.stat & 0x40 != 0 && self.lyc_eq)
+            || (self.stat & 0x08 != 0 && hblank)
+            || (self.stat & 0x10 != 0 && self.mode == 1)
+            || (self.stat & 0x20 != 0 && oam);
         if on && !self.stat_line {
             self.irq_stat = true;
         }
         self.stat_line = on;
+    }
+
+    fn sprite_height(&self) -> i32 {
+        if self.lcdc & 0x04 != 0 {
+            16
+        } else {
+            8
+        }
+    }
+
+    /// The sprites on this line: the first ten in OAM order whose rows cover it.
+    fn line_sprites(&self) -> Vec<usize> {
+        let (ly, h) = (self.ly as i32, self.sprite_height());
+        (0..40)
+            .filter(|&s| {
+                let y = self.oam[s * 4] as i32 - 16;
+                ly >= y && ly < y + h
+            })
+            .take(10)
+            .collect()
+    }
+
+    /// How much longer than `MODE3_END` this line's mode 3 lasts, in dots (Pan
+    /// Docs, "Mode 3 length"): the background fetch discards SCX mod 8 pixels,
+    /// and each sprite on screen costs 6 dots, plus 5 - min(5, offset) for the
+    /// first one in a background tile, where offset is how far into the tile
+    /// its left edge lies (an X of 0 costs 11). The CPU sees the change at an
+    /// M-cycle boundary: as measured by Mooneye's tests, the scroll rounds up to
+    /// whole M-cycles and the sprites round down.
+    fn mode3_penalty(&self) -> u32 {
+        let scx = (self.scx & 7) as u32;
+        let mut extra = 0;
+        if self.lcdc & 0x02 != 0 {
+            let mut xs: Vec<u32> = self
+                .line_sprites()
+                .into_iter()
+                .map(|s| self.oam[s * 4 + 1] as u32)
+                .filter(|&x| x < 168)
+                .collect();
+            xs.sort_unstable();
+            let mut last_tile = None;
+            for x in xs {
+                let tile = (x + scx) / 8;
+                extra += 6;
+                if last_tile != Some(tile) {
+                    extra += 5 - ((x + scx) % 8).min(5);
+                    last_tile = Some(tile);
+                }
+            }
+        }
+        ((scx + 3) & !3) + (extra & !3)
     }
 
     /// Advances `dots` dots: 4 for one M-cycle, 2 in the Game Boy Color's double speed.
@@ -282,7 +409,8 @@ impl Ppu {
             if self.ly < 144 {
                 if self.dot == 80 {
                     self.mode = 3;
-                } else if self.dot == 80 + 172 {
+                    self.mode3_end = MODE3_END + self.mode3_penalty();
+                } else if self.dot == self.mode3_end {
                     self.render_line();
                     self.mode = 0;
                     self.hblank = true;
@@ -290,6 +418,7 @@ impl Ppu {
             }
             if self.dot == 456 {
                 self.dot = 0;
+                self.first_line = false;
                 self.ly += 1;
                 if self.ly == 144 {
                     self.mode = 1;
@@ -409,14 +538,8 @@ impl Ppu {
         }
         // Sprites: the first ten in OAM order on this line; on DMG the smaller X wins, then OAM
         // order; on the Game Boy Color, OAM order alone.
-        let h = if self.lcdc & 0x04 != 0 { 16 } else { 8 };
-        let mut line: Vec<usize> = (0..40)
-            .filter(|&s| {
-                let y = self.oam[s * 4] as i32 - 16;
-                (ly as i32) >= y && (ly as i32) < y + h
-            })
-            .take(10)
-            .collect();
+        let h = self.sprite_height();
+        let mut line = self.line_sprites();
         if self.opri & 1 != 0 {
             line.sort_by_key(|&s| (self.oam[s * 4 + 1], s));
         }

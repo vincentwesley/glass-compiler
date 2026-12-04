@@ -1052,3 +1052,47 @@ garbage collection.
   `jit::tests::long_loops_move_into_compiled_code` moves four calls over:
   locals of every type, operands and loop parameters under the loop, an
   interpreted caller, and a trap after the move.
+
+## S44. The Game Boy, to every graded test ROM
+
+- **Why:** 217 of 245 graded ROMs passed (DMG 109 / 126, Game Boy Color
+  108 / 119). The misses were timing details the pinned collection measures
+  to the M-cycle. Every one is now fixed, each from the test's source and
+  Pan Docs, without special cases for a test's name.
+- **Timer:** a TIMA overflow caused by a write to DIV or TAC (the falling-edge
+  glitch) reloads TMA and raises the interrupt at once, before the next
+  instruction (rapid_toggle).
+- **MBC1 multicart:** a 1 MiB MBC1 cartridge whose logo repeats at 0x40104 is
+  four 256 KiB games: the upper bank bits shift by 4 and the low bank by
+  four bits.
+- **STAT and LY:** the LY=LYC flag is latched and keeps its value while the
+  LCD is off. The first line after turning the LCD on has no mode 2: it reads
+  as mode 0 until mode 3, and its VRAM lock starts with mode 3. In a line's
+  last M-cycle LY already reads the next line, the LY=LYC flag reads 0, and
+  OAM reads are refused. The mode 2 and mode 0 interrupt conditions rise one
+  M-cycle before STAT shows the mode. At line 144 the mode 2 condition also
+  rises: with the V-blank interrupt on a DMG, one M-cycle before it on Game
+  Boy Color hardware. A STAT line raised by a register write interrupts
+  before the next instruction.
+- **Mode 3's length:** 172 dots, plus SCX mod 8, plus each sprite's fetch: 6
+  dots, and 5 - min(5, offset into its background tile) more for the first
+  sprite in each tile (11 at X = 0). As measured, the scroll's part rounds up
+  to whole M-cycles and the sprites' part rounds down.
+- **Access:** writes are refused only in mode 3 (VRAM) or modes 2 and 3 less
+  the M-cycle before mode 3 (OAM). Reads lock one M-cycle earlier (VRAM) or
+  from the early-LY cycle (OAM).
+- **Wave RAM:** the wave channel counts in 2-clock units. A trigger delays the
+  first fetch by 3 units. While it plays, the CPU reaches the byte the channel
+  is on: always on a Game Boy Color, but on a DMG only in the unit the channel
+  fetched it, and otherwise reads 0xFF and loses writes. A DMG trigger in the
+  unit before a fetch copies the fetched bytes over the first ones.
+- **Serial:** a transfer on the internal clock shifts a bit each time bit 8 of
+  the system counter falls (bit 3 in the Game Boy Color's fast mode), so its
+  end keeps the counter's phase, not the write's.
+- **Power-on:** DMG DIV counter 0xABC8; the PPU hands over on line 153;
+  channel 1 is left on but silent (NR52 = F1); on Game Boy Color hardware the
+  joypad lines are both deselected, and with a DMG cartridge VBK and the
+  palette indices still read back (C8 and D0, past the colourisation
+  palettes).
+- **Grade:** 245 of 245 (`node packages/console/scripts/grade-gb.mjs`), in
+  `results.json`.
