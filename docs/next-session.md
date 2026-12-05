@@ -36,7 +36,7 @@
 
 ## Current state
 
-- **M1 to M21 are done.**
+- **M1 to M22 are done.**
   - Glass Compiler (`/glass-compiler/`) compiles Pane to bytecode and WebAssembly.
   - Glass Wasm (`/wasm/`) is graded by the WebAssembly 3.0 testsuite
     (DECISIONS S36) and debugs
@@ -44,7 +44,8 @@
   - Small C (`/small-c/`): c-testsuite 220 / 220 on Node and on Glass Wasm.
   - Glass Console's CHIP-8 (`/console/`, 9 / 9) and Game Boy
     (`/console/gameboy/`: every Blargg, Mooneye and acid2 test, S44; with
-    wilbertpol's fork and the picture suites 209 / 231, S45).
+    wilbertpol's fork, the picture suites and Mealybug 231 / 255, S45, S46;
+    the picture processor is a pixel pipeline since M22).
   - Glass Kernel (`/kernel/`): the RISC-V machine (riscv-tests 141 / 141, 1
     skip) and Glass OS on it (systest 46 / 46; every Pane and C example runs
     inside it as WebAssembly).
@@ -65,11 +66,12 @@
   testsuite (551 / 551, submodule `packages/wasm/threads`); the debugger
   starts threads through a `thread` host and lists them. No roadmap
   milestone or stretch item is left.
-- Glass Console's Game Boy is also a Game Boy Color (S35): 194 / 220,
+- Glass Console's Game Boy is also a Game Boy Color (S35): 215 / 247,
   cgb-acid2 included; `node packages/console/scripts/grade-gb.mjs` grades
   both machines (S44 has the timing model; S45 the wider collection and what
-  is left out). Ideas, not commitments: a pixel FIFO (would open Mealybug
-  Tearoom, cgb-acid-hell and Strikethrough), the remaining wilbertpol timing
+  is left out; S46 the pixel pipeline). Ideas, not commitments: the last 8
+  Mealybug tests (the CGB's TILE_SEL glitch, DMG window toggling), a
+  dot-by-dot OAM scan (Strikethrough), the remaining wilbertpol timing
   tests, the CGB boot ROM's per-title palettes, a link cable, the MBC3 clock,
   GBMicrotest and SameSuite.
 - The stretch list is done. Owner-only steps are in NEEDS-VIN.md (publishing

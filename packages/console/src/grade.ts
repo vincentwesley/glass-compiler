@@ -44,6 +44,8 @@ const SUITE_NAMES: Record<string, string> = {
   pictures: 'Picture tests (DMG)',
   'cgb-wilbertpol': "wilbertpol's Mooneye fork (Game Boy Color tests)",
   'cgb-pictures': 'Picture tests (Game Boy Color)',
+  mealybug: 'Mealybug Tearoom (DMG)',
+  'cgb-mealybug': 'Mealybug Tearoom (Game Boy Color)',
 };
 
 /** The Game Boy's grade: pass counts per suite, and every test that does not pass with the reason. */

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Grades Glass Console's Game Boy (DMG) and Game Boy Color with Blargg's test
 // ROMs, the Mooneye test suite (and wilbertpol's fork), dmg-acid2, cgb-acid2 and
-// the picture suites (Bully, Strikethrough, TurtleTests, Scribbltests, little-things, cgb-acid-hell), from the pinned
+// the picture suites (Bully, Strikethrough, TurtleTests, Scribbltests, little-things, cgb-acid-hell) and
+// Mealybug Tearoom's mid-line register tests, from the pinned
 // collection fetch-gb-tests.mjs downloads. Each machine runs the tests meant
 // for it, forced with --dmg or --cgb (Blargg's ROMs ask for a Game Boy Color). Each ROM runs headless in the release CLI:
 // - Blargg's report "Passed"/"Failed" over the serial port, or in cartridge RAM
@@ -13,7 +14,7 @@
 // Mooneye names the models a test is for in its file name.
 //   node packages/console/scripts/grade-gb.mjs [--json]
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { readPng } from './png.mjs';
 
@@ -158,8 +159,16 @@ const pictures = (cgb) => [
   ...(cgb ? [['cgb-acid-hell', 'cgb-acid-hell/cgb-acid-hell.gbc', 'cgb-acid-hell/cgb-acid-hell.png']] : []),
 ];
 const REASONS = {
-  strikethrough: 'the sprite search reads OAM during OAM DMA, mid-line; the picture processor draws a line at a time',
-  'cgb-acid-hell': 'registers changed in the middle of a line; the picture processor draws a line at a time',
+  strikethrough: 'the sprite search reads OAM while OAM DMA writes it; the OAM scan takes the line\'s sprites all at once',
+  'cgb-acid-hell': 'a register changed in the middle of a line reaches the pixels a dot out',
+  m3_lcdc_bg_en_change: 'turning the background off while a sprite at the left edge is fetched shows a dot early',
+  m3_lcdc_win_en_change_multiple_wx: 'turning the window on and off on the dot WX matches: not every DMG window glitch is modelled',
+  m3_lcdc_obj_size_change_scx: 'changing the sprite height during a sprite fetch under a fine scroll is a dot out',
+  m3_lcdc_tile_sel_change: 'the Game Boy Color\'s TILE_SEL glitch is modelled only in part',
+  m3_lcdc_tile_sel_change2: 'the Game Boy Color\'s TILE_SEL glitch is modelled only in part',
+  m3_lcdc_tile_sel_win_change: 'the Game Boy Color\'s TILE_SEL glitch is modelled only in part',
+  m3_lcdc_tile_sel_win_change2: 'the Game Boy Color\'s TILE_SEL glitch is modelled only in part',
+  m3_wx_4_change_sprites: 'WX changed while a sprite is fetched is a dot out on the Game Boy Color',
 };
 function gradePictures(suite, cgb) {
   for (const [name, rom, png] of pictures(cgb)) {
@@ -168,8 +177,23 @@ function gradePictures(suite, cgb) {
     add(suite, name, diff === 0, `${diff} pixels differ from ${basename(png)}${REASONS[name] ? `: ${REASONS[name]}` : ''}`);
   }
 }
+// Mealybug Tearoom's PPU tests change registers in the middle of a line and
+// end with LD B,B; each machine's screen must equal the reference taken on a
+// DMG-B (_dmg_blob) or a CGB-C (_cgb_c).
+const Y = join(roms, 'mealybug-tearoom-tests/ppu');
+function gradeMealybug(suite, suffix) {
+  for (const f of readdirSync(Y).filter((f) => f.endsWith('.gb')).sort()) {
+    const name = f.slice(0, -3);
+    const png = join(Y, `${name}_${suffix}.png`);
+    if (!existsSync(png)) continue;
+    const { screen } = run(join(Y, f), 300, ['--rgb', '--mooneye']);
+    const diff = colourDiff(screen, png);
+    add(suite, name, diff === 0, `${diff} pixels differ from ${basename(png)}${REASONS[name] ? `: ${REASONS[name]}` : ''}`);
+  }
+}
 const notForDmgWilbertpol = gradeWilbertpol('wilbertpol', forDmg);
 gradePictures('pictures', false);
+gradeMealybug('mealybug', 'dmg_blob');
 
 // ------------------------------------------------------------ Game Boy Color
 // The same kinds of test, on the Game Boy Color: Blargg's CPU, timing and CGB sound tests, cgb-acid2,
@@ -228,6 +252,7 @@ for (const f of [...mooneye, ...files(join(M, 'misc'))].sort()) {
 }
 const notForCgbWilbertpol = gradeWilbertpol('cgb-wilbertpol', forCgb);
 gradePictures('cgb-pictures', true);
+gradeMealybug('cgb-mealybug', 'cgb_c');
 
 const commit = 'c-sp/gameboy-test-roms v7.0';
 const passed = results.filter((r) => r.outcome === 'pass').length;
