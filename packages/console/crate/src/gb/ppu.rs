@@ -35,6 +35,82 @@ pub struct Origin {
 /// shortest: no scrolling within a tile, no sprites.
 const MODE3_END: u32 = 80 + 172;
 
+/// A pixel waiting in the background or sprite queue.
+#[derive(Clone, Copy, Default)]
+struct Px {
+    /// The 2-bit colour index (0 for a sprite: transparent).
+    c: u8,
+    /// Background: the Game Boy Color's map attribute; sprite: its OAM attribute.
+    attr: u8,
+    /// Sprite: its OAM index, for the Game Boy Color's priority by OAM order.
+    sprite: u8,
+    origin: Origin,
+}
+
+/// The line being drawn (DECISIONS S46). The model follows SameBoy's (MIT):
+/// the background queue starts with 8 junk pixels and the place of the next
+/// pixel at -16; the junk and the fine scroll are thrown away until it
+/// reaches 0. The fetcher works in two-dot steps (tile number, low byte, high
+/// byte, each an address dot then a read dot) and refills the queue only once
+/// it is empty. A sprite is fetched when the next place reaches its X - 8,
+/// once the fetcher has its tile; the window restarts the fetcher.
+#[derive(Clone, Default)]
+struct Line {
+    bg: [Px; 8],
+    bg_pos: u8,
+    bg_len: u8,
+    /// The sprite queue: `spr_len` pixels from slot 0, the next first.
+    spr: [Px; 8],
+    spr_len: u8,
+    /// The next pixel's place, wrapping: 240 (-16) to 159.
+    pos: u8,
+    /// The next pixel's X on the LCD.
+    lx: u8,
+    done: bool,
+    startup: u8,
+    /// The fetcher: 0–5 its six dots, 6 waiting to push.
+    state: u8,
+    map_addr: usize,
+    data_addr: usize,
+    tile: u8,
+    attr: u8,
+    tile_addr: u16,
+    row: u8,
+    lo: u8,
+    hi: u8,
+    /// The fetcher draws the window (SameBoy's wx_triggered), and its next tile.
+    window: bool,
+    window_fetching: bool,
+    window_tile_x: u8,
+    /// The OAM scan's sprites in fetch order (by X, then OAM order), and the next.
+    sprites: [u8; 10],
+    n_sprites: u8,
+    next_sprite: u8,
+    /// A sprite being fetched: its dot (1–6, 0 none) and what has been read.
+    obj_phase: u8,
+    obj_tile: u8,
+    obj_flags: u8,
+    obj_lo: u8,
+    during_obj: bool,
+    /// BGP, OBP0 and OBP1 as they were a dot ago.
+    pal_prev: [u8; 3],
+    /// The palettes a pixel leaving now sees: on the DMG a palette written
+    /// this dot reads as old OR new, on the Game Boy Color still as old.
+    pal_now: [u8; 3],
+    /// Game Boy Color: the pixel whose colour is looked up next dot.
+    pending: Option<(u16, Px)>,
+    /// LCDC a dot ago: the DMG's background enable reaches the pixels a dot late.
+    lcdc_prev: u8,
+    lcdc_now: u8,
+    /// The DMG's window glitch: the next pixel taken is an empty one, the queue waits.
+    insert_px: bool,
+    /// Turning the window off while it is fetched stops the DMG's push glitch for the line.
+    no_push_glitch: bool,
+    /// LCDC's TILE_SEL when the fetcher took the data address (Game Boy Color's TILE_SEL glitch).
+    last_tileset: bool,
+    sel_data: u8,
+}
+
 /// A 15-bit colour (bits 0–4 red, 5–9 green, 10–14 blue) for each DMG shade, lightest first.
 pub const DMG_RGB: [u16; 4] = [0x7FFF, 0x56B5, 0x294A, 0x0000];
 
@@ -55,8 +131,10 @@ pub struct Ppu {
     pub wx: u8,
     pub mode: u8,
     dot: u32,
-    window_line: u8,
-    window_drawn: bool,
+    /// The window's line counter: it counts each start of the window (0xFF before the first).
+    window_y: u8,
+    /// The line being drawn (mode 3).
+    line: Line,
     /// WY matched LY on some line of this frame: the window can start only after that.
     wy_hit: bool,
     stat_line: bool,
@@ -93,6 +171,12 @@ pub struct Ppu {
     pub frames: u64,
     pub irq_vblank: bool,
     pub irq_stat: bool,
+    /// The DMG: WX was written a dot ago (it cannot start the window a pixel early then).
+    wx_changed: bool,
+    /// A write that reaches the PPU a few dots late: address, value and dots to go.
+    late: Option<(u16, u8, u8)>,
+    /// Game Boy Color: TILE_SEL was cleared a dot ago (the fetcher reads mixed tile data).
+    tile_sel_glitch: bool,
 }
 
 impl Default for Ppu {
@@ -115,8 +199,8 @@ impl Default for Ppu {
             wx: 0,
             mode: 1,
             dot: 400,
-            window_line: 0,
-            window_drawn: false,
+            window_y: 0xFF,
+            line: Line::default(),
             wy_hit: false,
             stat_line: false,
             lyc_eq: true,
@@ -145,6 +229,9 @@ impl Default for Ppu {
             frames: 0,
             irq_vblank: false,
             irq_stat: false,
+            wx_changed: false,
+            late: None,
+            tile_sel_glitch: false,
         }
     }
 }
@@ -267,6 +354,21 @@ impl Ppu {
     }
 
     pub fn write(&mut self, addr: u16, v: u8) {
+        if let Some((a, v, _)) = self.late.take() {
+            self.apply(a, v);
+        }
+        if addr == 0xFF4B && !self.cgb_hw && self.lcd_on() {
+            // The DMG's WX reaches the window check 3 dots after the write
+            // lands (Mealybug's wx_*_change; SameBoy's WX_DMG conflict).
+            self.late = Some((addr, v, 3));
+        } else {
+            self.apply(addr, v);
+        }
+    }
+
+    /// A write reaching the PPU.
+    fn apply(&mut self, addr: u16, v: u8) {
+        let old_lcdc = self.lcdc;
         // Writes are only refused in mode 3 itself.
         let locked = self.lcd_on() && self.mode == 3;
         match addr {
@@ -322,7 +424,7 @@ impl Ppu {
                     self.mode = 0;
                     self.first_line = true;
                     self.blank_frame = true;
-                    self.window_line = 0;
+                    self.window_y = 0xFF;
                     self.wy_hit = false;
                 }
                 self.update_stat();
@@ -341,8 +443,28 @@ impl Ppu {
             0xFF48 => self.obp0 = v,
             0xFF49 => self.obp1 = v,
             0xFF4A => self.wy = v,
-            0xFF4B => self.wx = v,
+            0xFF4B => {
+                self.wx = v;
+                self.wx_changed = !self.cgb_hw;
+            }
             _ => {}
+        }
+        if addr == 0xFF40 {
+            if self.cgb_hw && old_lcdc & !v & 0x10 != 0 {
+                self.tile_sel_glitch = true;
+            }
+            if !self.cgb_hw
+                && v & 0x02 == 0
+                && self.mode == 3
+                && (self.line.pos == 0 || self.line.obj_phase > 0)
+            {
+                // SameBoy's DMG LCDC hack: turning sprites off at the line's
+                // first pixel, or while one is fetched, is seen at once.
+                self.line.lcdc_prev &= !0x02;
+            }
+            if !self.cgb_hw && old_lcdc & !v & 0x20 != 0 && self.line.window_fetching {
+                self.line.no_push_glitch = true;
+            }
         }
     }
 
@@ -434,13 +556,34 @@ impl Ppu {
             return;
         }
         for _ in 0..dots {
+            if let Some((a, v, n)) = self.late {
+                if n <= 1 {
+                    self.late = None;
+                    self.apply(a, v);
+                } else {
+                    self.late = Some((a, v, n - 1));
+                }
+            }
             self.dot += 1;
             if self.ly < 144 {
+                if self.wy == self.ly && self.lcdc & 0x20 != 0 {
+                    // The window starts on the line where WY equals LY, not on any
+                    // line past WY: moving WY above LY mid-frame does not show it.
+                    self.wy_hit = true;
+                }
                 if self.dot == 80 {
                     self.mode = 3;
                     self.mode3_end = MODE3_END + self.mode3_penalty();
-                } else if self.dot == self.mode3_end {
-                    self.render_line();
+                    self.start_line();
+                }
+                // The pixels run on their own clock: the last few leave a little
+                // after the CPU already reads mode 0.
+                if self.dot >= 80 {
+                    self.draw_dot();
+                }
+                self.wx_changed = false;
+                self.tile_sel_glitch = false;
+                if self.mode == 3 && self.dot == self.mode3_end {
                     self.mode = 0;
                     self.hblank = true;
                 }
@@ -455,7 +598,7 @@ impl Ppu {
                     self.frames += 1;
                 } else if self.ly == 154 {
                     self.ly = 0;
-                    self.window_line = 0;
+                    self.window_y = 0xFF;
                     self.wy_hit = false;
                     self.blank_frame = false;
                 }
@@ -467,191 +610,533 @@ impl Ppu {
         }
     }
 
-    fn tile_row(&self, tile_addr: u16, bank: u8, row: u8) -> (u8, u8) {
-        let a = bank as usize * 0x2000 + (tile_addr - 0x8000) as usize + row as usize * 2;
-        (self.vram[a], self.vram[a + 1])
+    /// Mode 3 begins: the sprites the OAM scan found, in fetch order, and an
+    /// empty fetcher in front of 8 junk pixels.
+    fn start_line(&mut self) {
+        self.paint_pending();
+        let mut sprites = [0u8; 10];
+        let mut order = self.line_sprites();
+        order.sort_by_key(|&s| (self.oam[s * 4 + 1], s));
+        for (i, &s) in order.iter().enumerate() {
+            sprites[i] = s as u8;
+        }
+        self.line = Line {
+            bg_len: 8,
+            pos: 240,
+            startup: if self.cgb_hw { 6 } else { 8 },
+            pal_prev: self.line.pal_prev,
+            lcdc_prev: self.line.lcdc_prev,
+            sprites,
+            n_sprites: order.len() as u8,
+            ..Default::default()
+        };
     }
 
-    fn bg_tile_addr(&self, tile: u8) -> u16 {
-        if self.lcdc & 0x10 != 0 {
-            0x8000 + tile as u16 * 16
+    /// The sprite X the next pixel's place matches (0 while the fine scroll is thrown away).
+    fn obj_match_x(&self) -> u8 {
+        let m = self.line.pos.wrapping_add(8);
+        if m > 240 {
+            0
         } else {
-            (0x9000i32 + (tile as i8 as i32) * 16) as u16
+            m
         }
     }
 
-    #[allow(clippy::needless_range_loop)] // x indexes the line, the frame and the colours together
-    fn render_line(&mut self) {
-        self.draw_line();
-        if self.blank_frame {
-            // The LCD shows nothing until its first frame is done (little-things firstwhite).
-            let row = self.ly as usize * LCD_W..(self.ly as usize + 1) * LCD_W;
-            self.frame[row.clone()].fill(0);
-            self.rgb[row].fill(0x7FFF);
-        }
+    fn objects_on(&self) -> bool {
+        self.lcdc & 0x02 != 0 || self.cgb_hw
     }
 
-    fn draw_line(&mut self) {
-        let ly = self.ly as usize;
-        let shade = |pal: u8, c: u8| (pal >> (c * 2)) & 3;
-        let cgb = self.cgb;
-        let mut bg_color = [0u8; LCD_W];
-        // Game Boy Color: the background tile asked to be drawn over sprites.
-        let mut bg_prio = [false; LCD_W];
-        // The window starts on the line where WY equals LY, not on any line past
-        // WY: moving WY above LY mid-frame does not show it (TurtleTests).
-        if self.wy as usize == ly {
-            self.wy_hit = true;
+    /// One dot of mode 3.
+    fn draw_dot(&mut self) {
+        if self.line.pending.is_some() {
+            self.paint_pending();
         }
-        let window = self.lcdc & 0x20 != 0
-            && (cgb || self.lcdc & 0x01 != 0)
-            && self.wy_hit
-            && self.wx <= 166;
-        self.window_drawn = false;
-        for x in 0..LCD_W {
-            let i = ly * LCD_W + x;
-            if !cgb && self.lcdc & 0x01 == 0 {
-                self.frame[i] = shade(self.bgp, 0);
-                self.rgb[i] = self.dmg_rgb(0, self.frame[i]);
-                self.origin[i] = Origin {
-                    layer: 3,
-                    ..Default::default()
-                };
-                continue;
-            }
-            let in_window = window && x + 7 >= self.wx as usize;
-            let (map, px, py, layer) = if in_window {
-                self.window_drawn = true;
-                (
-                    if self.lcdc & 0x40 != 0 {
-                        0x9C00
-                    } else {
-                        0x9800
-                    },
-                    (x + 7 - self.wx as usize) as u8,
-                    self.window_line,
-                    1,
-                )
-            } else {
-                (
-                    if self.lcdc & 0x08 != 0 {
-                        0x9C00
-                    } else {
-                        0x9800
-                    },
-                    (x as u8).wrapping_add(self.scx),
-                    (ly as u8).wrapping_add(self.scy),
-                    0,
-                )
-            };
-            let at = map as usize - 0x8000 + (py as usize / 8) * 32 + px as usize / 8;
-            let tile = self.vram[at];
-            // Bank 1's map: palette (bits 0–2), tile bank (3), X and Y flip (5, 6), priority (7).
-            let attr = if cgb { self.vram[0x2000 + at] } else { 0 };
-            let addr = self.bg_tile_addr(tile);
-            let bank = (attr >> 3) & 1;
-            let row = if attr & 0x40 != 0 { 7 - py % 8 } else { py % 8 };
-            let col = if attr & 0x20 != 0 { 7 - px % 8 } else { px % 8 };
-            let (lo, hi) = self.tile_row(addr, bank, row);
-            let bit = 7 - col;
-            let c = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
-            bg_color[x] = c;
-            bg_prio[x] = attr & 0x80 != 0;
-            if cgb {
-                self.frame[i] = c;
-                self.rgb[i] = Self::color(&self.bg_pal, attr & 7, c);
-            } else {
-                self.frame[i] = shade(self.bgp, c);
-                self.rgb[i] = self.dmg_rgb(0, self.frame[i]);
-            }
-            self.origin[i] = Origin {
-                layer,
-                tile,
-                tile_addr: addr,
-                row,
-                col,
-                sprite: 0,
-                color: c,
-                palette: attr & 7,
-                bank,
-            };
-        }
-        if self.window_drawn {
-            self.window_line += 1;
-        }
-        if self.lcdc & 0x02 == 0 {
+        let prev = self.line.pal_prev;
+        self.line.pal_prev = [self.bgp, self.obp0, self.obp1];
+        self.line.pal_now = prev;
+        self.line.lcdc_now = self.line.lcdc_prev;
+        self.line.lcdc_prev = self.lcdc;
+        if self.line.done {
             return;
         }
-        // Sprites: the first ten in OAM order on this line; on DMG the smaller X wins, then OAM
-        // order; on the Game Boy Color, OAM order alone.
-        let h = self.sprite_height();
-        let mut line = self.line_sprites();
-        if self.opri & 1 != 0 {
-            line.sort_by_key(|&s| (self.oam[s * 4 + 1], s));
+        self.draw_dot_inner();
+    }
+
+    fn draw_dot_inner(&mut self) {
+        if self.line.startup > 0 {
+            self.line.startup -= 1;
+            return;
         }
-        for x in 0..LCD_W {
-            for &s in &line {
-                let sx = self.oam[s * 4 + 1] as i32 - 8;
-                if (x as i32) < sx || (x as i32) >= sx + 8 {
-                    continue;
-                }
-                let attr = self.oam[s * 4 + 3];
-                let mut row = (ly as i32 - (self.oam[s * 4] as i32 - 16)) as u8;
-                if attr & 0x40 != 0 {
-                    row = h as u8 - 1 - row;
-                }
-                let mut tile = self.oam[s * 4 + 2];
-                if h == 16 {
-                    tile &= 0xFE;
-                }
-                let addr = 0x8000 + tile as u16 * 16;
-                let bank = if cgb { (attr >> 3) & 1 } else { 0 };
-                let (lo, hi) = self.tile_row(addr, bank, row);
-                let mut col = (x as i32 - sx) as u8;
-                if attr & 0x20 != 0 {
-                    col = 7 - col;
-                }
-                let bit = 7 - col;
-                let c = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
-                if c == 0 {
-                    continue; // transparent: the next sprite may show
-                }
-                // Game Boy Color: with LCDC bit 0 clear, sprites are always on top.
-                let on_top = if cgb {
-                    self.lcdc & 0x01 == 0 || bg_color[x] == 0 || (attr & 0x80 == 0 && !bg_prio[x])
-                } else {
-                    attr & 0x80 == 0 || bg_color[x] == 0
-                };
-                if on_top {
-                    let i = ly * LCD_W + x;
-                    if cgb {
-                        self.frame[i] = c;
-                        self.rgb[i] = Self::color(&self.ob_pal, attr & 7, c);
-                    } else {
-                        self.frame[i] = shade(
-                            if attr & 0x10 != 0 {
-                                self.obp1
-                            } else {
-                                self.obp0
-                            },
-                            c,
-                        );
-                        self.rgb[i] = self.dmg_rgb(1 + (attr >> 4 & 1), self.frame[i]);
-                    }
-                    self.origin[i] = Origin {
+        if self.line.obj_phase > 0 {
+            self.obj_dot();
+            return;
+        }
+        self.window_check();
+        let l = &self.line;
+        if self.wx == l.pos.wrapping_add(7)
+            && (!self.cgb_hw || self.wx == 0)
+            && l.window
+            && !l.window_fetching
+            && l.state == 0
+            && l.bg_pos == 0
+            && l.bg_len == 8
+        {
+            self.line.insert_px = true;
+        }
+        // Sprites at the next place: once the fetcher has its tile (and the queue
+        // pixels), the sprite's row is fetched in 6 dots.
+        let m = self.obj_match_x();
+        while self.line.next_sprite < self.line.n_sprites
+            && self.sprite_x(self.line.next_sprite) < m
+        {
+            self.line.next_sprite += 1;
+        }
+        if self.line.next_sprite < self.line.n_sprites
+            && self.sprite_x(self.line.next_sprite) == m
+            && self.objects_on()
+        {
+            self.line.during_obj = true;
+            if self.line.state < 5 || self.line.bg_pos == self.line.bg_len {
+                self.fetch_dot();
+            } else {
+                self.line.obj_phase = 1;
+                self.obj_dot();
+            }
+            return;
+        }
+        self.line.during_obj = false;
+        self.render_pixel();
+        self.fetch_dot();
+        if self.line.pos == 160 {
+            self.line.done = true;
+        }
+    }
+
+    fn sprite_x(&self, i: u8) -> u8 {
+        self.oam[self.line.sprites[i as usize] as usize * 4 + 1]
+    }
+
+    /// Starts the window when the next place is at WX - 7.
+    fn window_check(&mut self) {
+        if self.line.window || !self.wy_hit || self.lcdc & 0x20 == 0 {
+            return;
+        }
+        let (pos, wx) = (self.line.pos, self.wx);
+        let cgb = self.cgb_hw;
+        let start = if wx == 0 {
+            pos == 249 || (pos == 240 && self.scx & 7 != 0) || (241..=248).contains(&pos)
+        } else if (wx as u32) < 166 + cgb as u32 {
+            if wx == pos.wrapping_add(7) {
+                true
+            } else if !cgb && wx == pos.wrapping_add(6) && !self.wx_changed {
+                // The DMG's LCD and PPU fall out of step by a pixel.
+                self.line.lx = self.line.lx.saturating_sub(1);
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if start {
+            self.window_y = self.window_y.wrapping_add(1);
+            self.line.window_tile_x = 0;
+            self.line.bg_pos = 0;
+            self.line.bg_len = 0;
+            self.line.window = true;
+            self.line.window_fetching = true;
+            self.line.state = 0;
+            if wx == 0 && self.scx & 7 != 0 {
+                self.line.startup = 1; // the fetcher stalls a dot here
+            }
+        }
+    }
+
+    /// One dot of a sprite fetch: the OAM entry at dot 2, the row's low byte at
+    /// dot 4 and its high byte at dot 6, when the row joins the sprite queue.
+    fn obj_dot(&mut self) {
+        let phase = self.line.obj_phase;
+        let s = self.line.sprites[self.line.next_sprite as usize] as usize;
+        match phase {
+            1 => self.fetch_dot(),
+            2 => {
+                self.fetch_dot();
+                self.line.obj_tile = self.oam[s * 4 + 2];
+                self.line.obj_flags = self.oam[s * 4 + 3];
+            }
+            4 => {
+                let a = self.obj_row_addr(s);
+                self.line.obj_lo = self.vram[a];
+            }
+            6 => {
+                self.line.during_obj = false;
+                let a = self.obj_row_addr(s);
+                let hi = self.vram[a + 1];
+                self.merge_sprite(s, self.line.obj_lo, hi, a);
+                self.line.next_sprite += 1;
+                self.line.obj_phase = 0;
+                return;
+            }
+            _ => {}
+        }
+        self.line.obj_phase += 1;
+    }
+
+    /// The VRAM index of sprite `s`'s row on this line, for the height LCDC asks for now.
+    fn obj_row_addr(&self, s: usize) -> usize {
+        let tall = self.lcdc & 0x04 != 0;
+        let mask = if tall { 15 } else { 7 };
+        let mut row = self.ly.wrapping_sub(self.oam[s * 4]).wrapping_add(16) & mask;
+        if self.line.obj_flags & 0x40 != 0 {
+            row ^= mask;
+        }
+        let tile = if tall {
+            self.line.obj_tile & 0xFE
+        } else {
+            self.line.obj_tile
+        };
+        let bank = if self.cgb && self.line.obj_flags & 0x08 != 0 {
+            0x2000
+        } else {
+            0
+        };
+        bank + tile as usize * 16 + row as usize * 2
+    }
+
+    /// Lays a sprite's row over the sprite queue: a pixel already there keeps its
+    /// place unless it is transparent (or, by OAM order, the new sprite comes first).
+    fn merge_sprite(&mut self, s: usize, lo: u8, hi: u8, a: usize) {
+        let l = &mut self.line;
+        while (l.spr_len as usize) < 8 {
+            l.spr[l.spr_len as usize] = Px::default();
+            l.spr_len += 1;
+        }
+        let flags = l.obj_flags;
+        let by_index = self.opri & 1 == 0;
+        for i in 0..8u8 {
+            let col = if flags & 0x20 != 0 { 7 - i } else { i };
+            let bit = 7 - col;
+            let c = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
+            let t = &mut l.spr[i as usize];
+            if c != 0 && (t.c == 0 || (by_index && t.sprite > s as u8)) {
+                let row = ((a % 0x2000) % 16 / 2) as u8;
+                *t = Px {
+                    c,
+                    attr: flags,
+                    sprite: s as u8,
+                    origin: Origin {
                         layer: 2,
-                        tile: self.oam[s * 4 + 2],
-                        tile_addr: addr + (row as u16 / 8) * 16,
-                        row: row % 8,
+                        tile: l.obj_tile,
+                        tile_addr: 0x8000 + ((a % 0x2000) & !15) as u16,
+                        row,
                         col,
                         sprite: s as u8,
                         color: c,
-                        palette: if cgb { attr & 7 } else { (attr >> 4) & 1 },
-                        bank,
-                    };
-                }
-                break;
+                        palette: if self.cgb {
+                            flags & 7
+                        } else {
+                            (flags >> 4) & 1
+                        },
+                        bank: (a >= 0x2000) as u8,
+                    },
+                };
             }
+        }
+    }
+
+    /// The fetcher's row: the window's line, or the background's under the scroll.
+    fn fetcher_y(&self) -> u8 {
+        if self.line.window {
+            self.window_y
+        } else {
+            self.ly.wrapping_add(self.scy)
+        }
+    }
+
+    /// The VRAM index of the fetcher's tile row, for the tile data area LCDC asks for now.
+    fn bg_data_addr(&mut self) -> usize {
+        let (tile, attr) = (self.line.tile, self.line.attr);
+        self.line.last_tileset = self.lcdc & 0x10 != 0;
+        let y = self.fetcher_y();
+        let base = if self.lcdc & 0x10 != 0 {
+            tile as usize * 16
+        } else {
+            (0x1000 + (tile as i8 as i32) * 16) as usize
+        };
+        let row = if attr & 0x40 != 0 { 7 - (y & 7) } else { y & 7 };
+        self.line.row = row;
+        self.line.tile_addr = 0x8000 + base as u16;
+        let bank = if attr & 0x08 != 0 { 0x2000 } else { 0 };
+        bank + base + row as usize * 2
+    }
+
+    /// One dot of the background (or window) fetcher.
+    fn fetch_dot(&mut self) {
+        match self.line.state {
+            0 => {
+                if self.lcdc & 0x20 == 0 {
+                    self.line.window = false;
+                }
+                let map = if self.line.window {
+                    if self.lcdc & 0x40 != 0 {
+                        0x1C00
+                    } else {
+                        0x1800
+                    }
+                } else if self.lcdc & 0x08 != 0 {
+                    0x1C00
+                } else {
+                    0x1800
+                };
+                let y = self.fetcher_y();
+                let x = if self.line.window {
+                    self.line.window_tile_x
+                } else if self.line.pos.wrapping_add(16) < 8 {
+                    self.scx >> 3
+                } else {
+                    let adjust = (self.cgb_hw && !self.line.during_obj) as u8;
+                    (self
+                        .scx
+                        .wrapping_add(self.line.pos)
+                        .wrapping_add(8)
+                        .wrapping_sub(adjust)
+                        / 8)
+                        & 31
+                };
+                self.line.map_addr = map + x as usize + (y as usize / 8) * 32;
+            }
+            1 => {
+                let a = self.line.map_addr;
+                self.line.tile = self.vram[a];
+                self.line.attr = if self.cgb { self.vram[0x2000 + a] } else { 0 };
+            }
+            2 | 4 => self.line.data_addr = self.bg_data_addr(),
+            3 => {
+                let a = self.line.data_addr;
+                self.line.lo = self.glitch_read(a);
+            }
+            5 => {
+                let a = self.line.data_addr + 1;
+                self.line.hi = self.glitch_read(a);
+                if self.line.window {
+                    self.line.window_tile_x = (self.line.window_tile_x + 1) & 31;
+                }
+                self.line.state = 6;
+                self.push_row();
+                return;
+            }
+            _ => {
+                self.push_row();
+                return;
+            }
+        }
+        self.line.state += 1;
+    }
+
+    /// A tile data read, mixed up while TILE_SEL has just been cleared on the
+    /// Game Boy Color (Mealybug's tile_sel tests; SameBoy's model).
+    fn glitch_read(&mut self, a: usize) -> u8 {
+        let l = &mut self.line;
+        if !self.tile_sel_glitch {
+            let v = self.vram[a];
+            l.sel_data = v;
+            return v;
+        }
+        if l.last_tileset {
+            l.sel_data = self.vram[a];
+            if l.tile & 0x80 == 0 {
+                l.tile
+            } else {
+                self.vram[a]
+            }
+        } else {
+            l.sel_data
+        }
+    }
+
+    /// Fills the background queue with the fetched row, once the queue is empty.
+    fn push_row(&mut self) {
+        if self.line.bg_pos < self.line.bg_len {
+            return;
+        }
+        if self.wy_hit && self.lcdc & 0x20 == 0 && !self.cgb_hw && !self.line.no_push_glitch {
+            // The DMG with the window off pushes a lone empty pixel where WX matches.
+            let mut logical = self.line.pos.wrapping_add(7);
+            if logical > 167 {
+                logical = 0;
+            }
+            if self.wx == logical {
+                self.line.bg[0] = Px::default();
+                self.line.bg_pos = 0;
+                self.line.bg_len = 1;
+                return;
+            }
+        }
+        let l = &mut self.line;
+        for i in 0..8u8 {
+            let col = if l.attr & 0x20 != 0 { 7 - i } else { i };
+            let bit = 7 - col;
+            let c = ((l.lo >> bit) & 1) | (((l.hi >> bit) & 1) << 1);
+            l.bg[i as usize] = Px {
+                c,
+                attr: l.attr,
+                sprite: 0,
+                origin: Origin {
+                    layer: l.window as u8,
+                    tile: l.tile,
+                    tile_addr: l.tile_addr,
+                    row: l.row,
+                    col,
+                    sprite: 0,
+                    color: c,
+                    palette: l.attr & 7,
+                    bank: (l.attr >> 3) & 1,
+                },
+            };
+        }
+        l.bg_pos = 0;
+        l.bg_len = 8;
+        l.state = 0;
+    }
+
+    /// Takes the next pixel from the queues: thrown away before place 0 (the
+    /// junk and the fine scroll), else drawn.
+    fn render_pixel(&mut self) {
+        let l = &self.line;
+        if l.next_sprite < l.n_sprites && self.sprite_x(l.next_sprite) == 0 && self.objects_on() {
+            return; // nothing moves while a sprite at X = 0 waits
+        }
+        if l.bg_pos == l.bg_len {
+            return;
+        }
+        let bg = if std::mem::take(&mut self.line.insert_px) {
+            Px::default()
+        } else {
+            self.line.bg_pos += 1;
+            self.line.bg[self.line.bg_pos as usize - 1]
+        };
+        let spr = if self.line.spr_len > 0 {
+            let p = self.line.spr[0];
+            self.line.spr.copy_within(1.., 0);
+            self.line.spr_len -= 1;
+            Some(p)
+        } else {
+            None
+        };
+        let p = self.line.pos;
+        if p.wrapping_add(16) < 8 {
+            // The fine scroll is used up (and, as SameBoy has it, a window
+            // being fetched with SCX & 7 = 7 ends it a pixel early).
+            if p & 7 == self.scx & 7
+                || (self.line.window_fetching && p & 7 == 6 && self.scx & 7 == 7)
+            {
+                self.line.pos = 248;
+            } else if p == 247 {
+                self.line.pos = 240;
+                return;
+            }
+        }
+        self.line.window_fetching = false;
+        if self.line.pos >= 160 {
+            self.line.pos = self.line.pos.wrapping_add(1);
+            return;
+        }
+        self.line.pos += 1;
+        self.output(bg, spr);
+    }
+
+    /// Puts a pixel on the LCD: the background's, or the sprite's over it.
+    fn output(&mut self, bg: Px, spr: Option<Px>) {
+        let x = self.line.lx as usize;
+        self.line.lx += 1;
+        if x >= LCD_W {
+            return;
+        }
+        let cgb = self.cgb;
+        let mut bg_prio = cgb && bg.attr & 0x80 != 0;
+        let lcdc = if self.cgb_hw {
+            self.lcdc
+        } else {
+            self.line.lcdc_now
+        };
+        let spr = spr.filter(|s| s.c != 0 && lcdc & 0x02 != 0);
+        if let Some(s) = spr {
+            bg_prio |= s.attr & 0x80 != 0;
+        }
+        let mut bg_on = true;
+        let bg_en = lcdc & 0x01 != 0;
+        if !bg_en {
+            if cgb {
+                bg_prio = false; // sprites are always on top
+            } else {
+                bg_on = false; // the DMG blanks the background and window
+            }
+        }
+        let c = if bg_on { bg.c } else { 0 };
+        let px = match spr.filter(|_| !(c != 0 && bg_prio)) {
+            Some(s) => Px {
+                c: s.c,
+                attr: s.attr,
+                sprite: 1,
+                origin: s.origin,
+            },
+            None => Px {
+                c,
+                attr: bg.attr,
+                sprite: 0,
+                origin: if bg_on {
+                    bg.origin
+                } else {
+                    Origin {
+                        layer: 3,
+                        ..Default::default()
+                    }
+                },
+            },
+        };
+        let i = self.ly as usize * LCD_W + x;
+        if self.cgb_hw {
+            // The Game Boy Color looks the colour up a dot later.
+            self.paint_pending();
+            self.line.pending = Some((i as u16, px));
+        } else {
+            let old = self.line.pal_now;
+            let pal = [old[0] | self.bgp, old[1] | self.obp0, old[2] | self.obp1];
+            self.paint(i, px, pal);
+        }
+    }
+
+    /// Colours the pixel the Game Boy Color left a dot ago, with the palettes as they are now.
+    fn paint_pending(&mut self) {
+        if let Some((i, px)) = self.line.pending.take() {
+            self.paint(i as usize, px, [self.bgp, self.obp0, self.obp1]);
+        }
+    }
+
+    /// Writes pixel `i`: `px.sprite` is 1 for a sprite's pixel, 0 for the background's.
+    fn paint(&mut self, i: usize, px: Px, pal: [u8; 3]) {
+        let shade = |pal: u8, c: u8| (pal >> (c * 2)) & 3;
+        let (mut f, mut rgb) = match (self.cgb, px.sprite) {
+            (true, 0) => (px.c, Self::color(&self.bg_pal, px.attr & 7, px.c)),
+            (true, _) => (px.c, Self::color(&self.ob_pal, px.attr & 7, px.c)),
+            (false, 0) => {
+                let f = shade(pal[0], px.c);
+                (f, self.dmg_rgb(0, f))
+            }
+            (false, _) => {
+                let o = (px.attr >> 4) & 1;
+                let f = shade(pal[1 + o as usize], px.c);
+                (f, self.dmg_rgb(1 + o, f))
+            }
+        };
+        if self.blank_frame {
+            // The LCD shows nothing until its first frame is done (little-things firstwhite).
+            (f, rgb) = (0, 0x7FFF);
+        }
+        self.frame[i] = f;
+        self.rgb[i] = rgb;
+        if let Some(o) = self.origin.get_mut(i) {
+            *o = px.origin;
         }
     }
 }

@@ -28,6 +28,7 @@ they are added. Their licences are checked again when they land.
 | Item | Licence | Where |
 | --- | --- | --- |
 | Polynomial coefficients and argument reduction constants for `sin`, `cos`, `exp` and `log`, from fdlibm | Copyright (C) 1993 by Sun Microsystems, Inc. "Developed at SunSoft, a Sun Microsystems, Inc. business. Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice is preserved." | Small C's C library (`packages/small-c/src/lang/libc.ts`), compiled into the Small C page |
+| The Game Boy picture processor's pixel pipeline (the fetcher's steps, where pixels are dropped for the fine scroll, when the window and sprites start, and the dot each register write reaches it) follows [SameBoy](https://github.com/LIJI32/SameBoy)'s `display.c` and `sm83_cpu.c` by Lior Halphon | Expat (MIT), Copyright (c) Lior Halphon. The model is rewritten in Rust; no code is copied | `packages/console/crate/src/gb/ppu.rs` |
 | The shape of Small C (its stages and much of its parser's structure) follows [chibicc](https://github.com/rui314/chibicc) by Rui Ueyama | MIT. No code is copied; Small C is written from scratch in TypeScript | `packages/small-c/` |
 
 ## Rust crates

@@ -11,17 +11,17 @@
     },
     {
       "name": "Game Boy: Blargg's, Mooneye's (DMG) and dmg-acid2 test ROMs",
-      "passed": 209,
-      "failed": 22,
+      "passed": 231,
+      "failed": 24,
       "skipped": 0,
-      "total": 231
+      "total": 255
     },
     {
       "name": "Game Boy Color: Blargg's, Mooneye's (CGB) and cgb-acid2 test ROMs",
-      "passed": 194,
-      "failed": 26,
+      "passed": 215,
+      "failed": 32,
       "skipped": 0,
-      "total": 220
+      "total": 247
     },
     {
       "name": "Unit tests: the machine built for the browser, the disassemblers",
@@ -1223,7 +1223,7 @@
         "suite": "pictures",
         "name": "strikethrough",
         "outcome": "fail",
-        "reason": "7 pixels differ from strikethrough-dmg.png: the sprite search reads OAM during OAM DMA, mid-line; the picture processor draws a line at a time"
+        "reason": "7 pixels differ from strikethrough-dmg.png: the sprite search reads OAM while OAM DMA writes it; the OAM scan takes the line's sprites all at once"
       },
       {
         "suite": "pictures",
@@ -1263,6 +1263,128 @@
       {
         "suite": "pictures",
         "name": "little-things/firstwhite",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m2_win_en_toggle",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_bgp_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_bgp_change_sprites",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_lcdc_bg_en_change",
+        "outcome": "fail",
+        "reason": "4 pixels differ from m3_lcdc_bg_en_change_dmg_blob.png: turning the background off while a sprite at the left edge is fetched shows a dot early"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_lcdc_bg_map_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_lcdc_obj_en_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_lcdc_obj_en_change_variant",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_lcdc_obj_size_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_lcdc_obj_size_change_scx",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_lcdc_tile_sel_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_lcdc_tile_sel_win_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_lcdc_win_en_change_multiple",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_lcdc_win_en_change_multiple_wx",
+        "outcome": "fail",
+        "reason": "152 pixels differ from m3_lcdc_win_en_change_multiple_wx_dmg_blob.png: turning the window on and off on the dot WX matches: not every DMG window glitch is modelled"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_lcdc_win_map_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_obp0_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_scx_high_5_bits",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_scx_low_3_bits",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_scy_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_window_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_window_timing_wx_0",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_wx_4_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_wx_4_change_sprites",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_wx_5_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "mealybug",
+        "name": "m3_wx_6_change",
         "outcome": "pass"
       },
       {
@@ -2348,7 +2470,7 @@
         "suite": "cgb-pictures",
         "name": "strikethrough",
         "outcome": "fail",
-        "reason": "7 pixels differ from strikethrough-cgb.png: the sprite search reads OAM during OAM DMA, mid-line; the picture processor draws a line at a time"
+        "reason": "7 pixels differ from strikethrough-cgb.png: the sprite search reads OAM while OAM DMA writes it; the OAM scan takes the line's sprites all at once"
       },
       {
         "suite": "cgb-pictures",
@@ -2389,7 +2511,148 @@
         "suite": "cgb-pictures",
         "name": "cgb-acid-hell",
         "outcome": "fail",
-        "reason": "2 pixels differ from cgb-acid-hell.png: registers changed in the middle of a line; the picture processor draws a line at a time"
+        "reason": "2 pixels differ from cgb-acid-hell.png: a register changed in the middle of a line reaches the pixels a dot out"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m2_win_en_toggle",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_bgp_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_bgp_change_sprites",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_bg_en_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_bg_en_change2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_bg_map_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_bg_map_change2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_obj_en_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_obj_en_change_variant",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_obj_size_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_obj_size_change_scx",
+        "outcome": "fail",
+        "reason": "15 pixels differ from m3_lcdc_obj_size_change_scx_cgb_c.png: changing the sprite height during a sprite fetch under a fine scroll is a dot out"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_tile_sel_change",
+        "outcome": "fail",
+        "reason": "8 pixels differ from m3_lcdc_tile_sel_change_cgb_c.png: the Game Boy Color's TILE_SEL glitch is modelled only in part"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_tile_sel_change2",
+        "outcome": "fail",
+        "reason": "186 pixels differ from m3_lcdc_tile_sel_change2_cgb_c.png: the Game Boy Color's TILE_SEL glitch is modelled only in part"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_tile_sel_win_change",
+        "outcome": "fail",
+        "reason": "8 pixels differ from m3_lcdc_tile_sel_win_change_cgb_c.png: the Game Boy Color's TILE_SEL glitch is modelled only in part"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_tile_sel_win_change2",
+        "outcome": "fail",
+        "reason": "179 pixels differ from m3_lcdc_tile_sel_win_change2_cgb_c.png: the Game Boy Color's TILE_SEL glitch is modelled only in part"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_win_en_change_multiple",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_win_map_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_lcdc_win_map_change2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_obp0_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_scx_high_5_bits",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_scx_high_5_bits_change2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_scx_low_3_bits",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_scy_change",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_scy_change2",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_window_timing",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_window_timing_wx_0",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-mealybug",
+        "name": "m3_wx_4_change_sprites",
+        "outcome": "fail",
+        "reason": "10 pixels differ from m3_wx_4_change_sprites_cgb_c.png: WX changed while a sprite is fetched is a dot out on the Game Boy Color"
       }
     ]
   }

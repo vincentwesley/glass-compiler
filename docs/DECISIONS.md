@@ -390,7 +390,8 @@ Glass Compiler compiles Pane to a WebAssembly 1.0 module
 - **OAM DMA** has its setup cycle and then holds a bus for 160 cycles: the CPU
   reads the byte being copied from the bus DMA is using (external or video),
   0xFF from OAM, and anything else normally. Mooneye's timing tests rely on it.
-- **The picture processor draws a line at a time**, at the end of mode 3, with a
+- **The picture processor draws a line at a time** (until M22: S46 replaced it
+  with a pixel pipeline), at the end of mode 3, with a
   fixed 172-dot mode 3. That is right for every game-visible effect dmg-acid2
   checks, but not for tests that time mode 3 to the dot (it varies with scroll
   and sprites on hardware). Each pixel remembers its layer, tile, row, column,
@@ -1141,3 +1142,53 @@ garbage collection.
 - **Grade:** DMG 209 / 231, Game Boy Color 194 / 220 (403 / 451); all 245 of
   M20's still pass.
 
+## S46. A pixel pipeline for the Game Boy's picture processor
+
+- **Why:** the picture processor drew each line at once when mode 3 ended,
+  so a register written in the middle of a line (a palette, the scroll,
+  LCDC, WX) changed the whole line or none of it. Mealybug Tearoom's PPU
+  tests do exactly that, and S45 left them out for it.
+- **The model:** SameBoy's (Lior Halphon, Expat/MIT; credited in
+  THIRD_PARTY_NOTICES.md), rewritten in Rust. Each visible line keeps a
+  background queue that starts with 8 junk pixels, a sprite queue, and the
+  next pixel's place, starting at -16. Pixels before place 0 are thrown away
+  (the junk, then the fine scroll: the place jumps to -8 once its low bits
+  equal SCX's). The fetcher takes six dots (map address, tile number, low
+  byte, high byte, each an address dot and a read dot) and refills the queue
+  only when it is empty. A sprite is fetched when the next place reaches its
+  X - 8, once the fetcher has its tile: six more dots, merged under pixels
+  already there. The window restarts the fetcher when the place reaches
+  WX - 7 (the DMG also at WX - 6, with its LCD a pixel behind).
+- **Its own clock:** the pixels leave one per dot from dot 80 (after 6 dots
+  on Game Boy Color hardware, 8 on the DMG). Mode 3's length for STAT and
+  the interrupts is still S44's formula, so every Mooneye timing test still
+  passes; the last pixels can leave a little after STAT reads mode 0.
+- **When a write is seen:**
+  - DMG palettes: a pixel uses the palette of the dot before OR'd with the
+    current one (the value written is seen OR'd with the old for a dot).
+  - DMG LCDC: the background and sprite enables reach the pixels a dot late;
+    turning sprites off at place 0 or during a sprite fetch is seen at once.
+  - DMG WX reaches the window check 3 dots after the write, and blocks the
+    WX - 6 start for the dot after.
+  - Game Boy Color hardware looks a pixel's colour up a dot after it leaves.
+  - Clearing TILE_SEL on Game Boy Color hardware mixes the tile data for a
+    dot (Matt Currie's description, as SameBoy models the CGB-C).
+- **Glitches modelled:** the DMG inserts an empty pixel when WX matches while
+  the window's queue is full and the fetcher is idle, and pushes a lone empty
+  pixel where WX matches with the window off but WY reached; WX = 0 with a
+  fine scroll stalls the fetcher a dot; nothing leaves while a sprite at
+  X = 0 waits.
+- **Also found:** the Game Boy Color's boot ROM leaves the logo and ® tiles in
+  VRAM as the DMG's does (Mealybug's sprites are the ®); only the DMG's
+  leaves the map pointing at them.
+- **The WY latch** now needs the window enabled on the line WY equals LY.
+- **Grade:** Mealybug Tearoom's PPU tests (`mealybug`, `cgb-mealybug`,
+  against the DMG-B and CGB-C pictures): 22 / 24 on the DMG, 21 / 27 on the
+  Game Boy Color. DMG 231 / 255, Game Boy Color 215 / 247 (446 / 502); every
+  earlier test that passed still passes. Not passing, each a dot or a mix of
+  colours out: bg_en_change and win_en_change_multiple_wx on the DMG;
+  obj_size_change_scx, the four tile_sel tests and wx_4_change_sprites on the
+  Game Boy Color. Strikethrough and cgb-acid-hell still fail by 7 and 2
+  pixels.
+- **The pixel explainer** still works: each pixel carries its origin through
+  the queues.

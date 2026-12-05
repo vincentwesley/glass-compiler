@@ -203,9 +203,7 @@ impl GameBoy {
         };
         // Mooneye's boot_div-dmgABCmgb pins the DMG's to the cycle.
         gb.timer.counter = 0xABC8;
-        if model == Model::Dmg {
-            gb.boot_logo();
-        }
+        gb.boot_logo(model == Model::Dmg);
         if model == Model::Cgb {
             // What the Game Boy Color's boot ROM leaves: neither joypad line selected.
             gb.joyp = 0x30;
@@ -242,8 +240,10 @@ impl GameBoy {
 
     /// What the DMG's boot ROM leaves in VRAM: the cartridge's logo (header
     /// 0x104..0x134), each bit doubled across and each row doubled down, as
-    /// tiles 1 to 24, the ® as tile 25, and the map that shows them.
-    fn boot_logo(&mut self) {
+    /// tiles 1 to 24, the ® as tile 25, and the map that shows them. The Game
+    /// Boy Color's leaves the same tiles (Mealybug's sprites show its ®) but
+    /// not the map.
+    fn boot_logo(&mut self, map: bool) {
         let logo: Vec<u8> = (0x104..0x134).map(|a| self.cart.read(a)).collect();
         let double = |n: u8| (0..4).fold(0u8, |acc, i| acc | (((n >> i) & 1) * 3) << (i * 2));
         let mut rows = Vec::new();
@@ -255,6 +255,9 @@ impl GameBoy {
         rows.extend([0x3C, 0x42, 0xB9, 0xA5, 0xB9, 0xA5, 0x42, 0x3C]);
         for (i, r) in rows.into_iter().enumerate() {
             self.ppu.vram[0x10 + i * 2] = r;
+        }
+        if !map {
+            return;
         }
         for t in 0..12u8 {
             self.ppu.vram[0x1904 + t as usize] = t + 1;
@@ -294,7 +297,19 @@ impl GameBoy {
             self.iflag |= IF_TIMER;
         }
         // In double speed the CPU and timer run twice as fast; the PPU and sound do not.
-        self.ppu.step(if self.double_speed { 2 } else { 4 });
+        self.ppu_dots(if self.double_speed { 2 } else { 4 });
+        if !self.double_speed || self.cycles & 1 == 0 {
+            self.apu.step();
+        }
+        self.dma_step();
+    }
+
+    /// Runs the PPU for `dots` dots and takes its interrupts and H-blank.
+    fn ppu_dots(&mut self, dots: u32) {
+        if dots == 0 {
+            return;
+        }
+        self.ppu.step(dots);
         if self.ppu.hblank {
             self.ppu.hblank = false;
             if self.hdma_hblank {
@@ -309,9 +324,9 @@ impl GameBoy {
             self.ppu.irq_stat = false;
             self.iflag |= IF_STAT;
         }
-        if !self.double_speed || self.cycles & 1 == 0 {
-            self.apu.step();
-        }
+    }
+
+    fn dma_step(&mut self) {
         // OAM DMA: one setup cycle after the write to FF46, then one byte a cycle for 160 cycles.
         self.dma_cycle = false;
         if let Some(pos) = self.dma_pos {

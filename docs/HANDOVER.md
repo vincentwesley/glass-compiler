@@ -298,6 +298,38 @@ robustness pass) is in `packages/compiler/docs/`.
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
 
+## M22: a pixel pipeline for the Game Boy
+
+- **`gb/ppu.rs`:** the line is drawn dot by dot (`Line`, `draw_dot`,
+  `fetch_dot`, `render_pixel`, `obj_dot`, `window_check`), modelled on
+  SameBoy (DECISIONS S46; credited in THIRD_PARTY_NOTICES.md). `render_line`
+  and `draw_line` are gone. Mode 3's length for STAT is still
+  `mode3_penalty` (S44): the pixels run on their own clock from dot 80.
+  Register timing: `pal_prev`/`pal_now` (DMG palettes), `lcdc_prev`/`lcdc_now`
+  (DMG enables), `pending` (the Game Boy Color's colour a dot later), `late`
+  (DMG WX, 3 dots), `wx_changed`, `tile_sel_glitch` and `glitch_read`,
+  `insert_px` and the push glitch in `push_row`. Writes go through `apply`.
+- **`gb/mod.rs`:** `tick` split into `ppu_dots` and `dma_step`; the boot
+  ROM's logo and ® tiles are in VRAM on Game Boy Color hardware too (no map).
+- **`scripts/grade-gb.mjs`:** `mealybug` and `cgb-mealybug`
+  (`mealybug-tearoom-tests/ppu`, 300 frames, screen at LD B,B, against
+  `_dmg_blob` and `_cgb_c`); reasons for each test that does not pass.
+  `grade.ts` names the suites.
+- **How it was tuned:** each register's write timing was swept a dot at a
+  time against Mealybug, keeping only changes that fixed tests and broke
+  nothing in the rest of the grader.
+
+## Verification for M22 (local, 2026-12-05)
+
+- `node packages/console/scripts/grade-gb.mjs`: DMG 231 / 255, Game Boy
+  Color 215 / 247; every test that passed before still passes. Recorded with
+  `node scripts/record-results.mjs console`.
+- `cargo fmt --check`, clippy `-D warnings`, `cargo test -p glass-console`
+  (16): clean.
+- `npm run verify`, `check:site` (14 pages), `check:results`, console e2e
+  (34, 4 screenshot tests skipped; the pixel explainer's test included) and
+  hub e2e (32): pass.
+
 ## M21: more of the Game Boy collection
 
 - **`scripts/grade-gb.mjs`:** four new suites: `wilbertpol` and
@@ -883,8 +915,8 @@ robustness pass) is in `packages/compiler/docs/`.
   Verified live after the deploy: it runs, shows its grade, and opens in Glass
   Wasm with exit status 0.
 - Glass Console at `/glass-compiler/console/`: the CHIP-8 (9 / 9 graded test
-  ROMs) and the Game Boy at `/console/gameboy/` (209 / 231 since M21; the
-  Game Boy Color 194 / 220; every Blargg, Mooneye and acid2 test passes).
+  ROMs) and the Game Boy at `/console/gameboy/` (231 / 255 since M22; the
+  Game Boy Color 215 / 247; every Blargg, Mooneye and acid2 test passes).
 - Glass Kernel's machine at `/glass-compiler/kernel/`: riscv-tests 141 / 141
   graded, 1 skipped.
 - Glass Language Tools at `/glass-compiler/tools/` (M7): 32 / 32

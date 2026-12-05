@@ -30,11 +30,11 @@ scrolling test is skipped because it needs SUPER-CHIP or XO-CHIP.
 ![The Game Boy: dmg-acid2's face, a pixel of its nose traced to sprite 1](../../docs/screenshots/gameboy-desktop-dark.png)
 
 The SM83 CPU, timer, picture processor, four-channel sound, OAM DMA, joypad,
-serial port and MBC1/2/3/5 cartridges (and the MBC1 multicart). **209 of 231
-graded test ROMs pass on the DMG and 194 of 220 on the Game Boy Color** (from
+serial port and MBC1/2/3/5 cartridges (and the MBC1 multicart). **231 of 255
+graded test ROMs pass on the DMG and 215 of 247 on the Game Boy Color** (from
 the pinned collection c-sp/gameboy-test-roms v7.0, test time only): every
-Blargg, Mooneye and acid2 test, and most of wilbertpol's Mooneye fork and the
-picture tests. On the DMG:
+Blargg, Mooneye and acid2 test, and most of wilbertpol's Mooneye fork, the
+picture tests and Mealybug Tearoom's mid-line tests. On the DMG:
 
 - **Blargg:** all of cpu_instrs, instr_timing, mem_timing and mem_timing-2,
   halt_bug, and all 12 of dmg_sound, wave RAM read and written while it plays
@@ -53,8 +53,12 @@ picture tests. On the DMG:
 - **Picture tests:** Bully, both TurtleTests window tests, Scribbltests
   (lycscx, lycscy, palettely, scxly, statcount-auto) and little-things
   firstwhite equal their pictures pixel for pixel. Strikethrough is 7 pixels
-  off: its sprite search reads OAM while DMA writes it, mid-line, and the
-  picture processor draws a line at a time.
+  off: its sprite search reads OAM while DMA writes it, and the OAM scan
+  takes the line's sprites all at once.
+- **Mealybug Tearoom:** 22 of 24 PPU tests. The picture processor draws pixel
+  by pixel (a background and a sprite queue fed by a six-step fetcher,
+  modelled on SameBoy), so a palette, scroll, LCDC or WX write in the middle
+  of a line shows from the pixel it reaches (DECISIONS S46).
 
 **The Game Boy Color** runs any cartridge that asks for one (header byte
 0x143): double speed, two VRAM banks, eight work RAM banks, eight background
@@ -63,8 +67,9 @@ and eight sprite palettes of 15-bit colours, the background attribute map
 (general and H-blank). Graded on it: all 32 Blargg tests (every CPU and
 timing test, `interrupt_time` in double speed, all 12 of cgb_sound),
 **cgb-acid2 pixel for pixel**, all 86 Mooneye tests for the CGB, 67 of 91 of
-wilbertpol's fork, and 8 of 10 picture tests (cgb-acid-hell is 2 pixels off,
-from registers changed mid-line). On the
+wilbertpol's fork, 8 of 10 picture tests (cgb-acid-hell is 2 pixels off,
+from registers changed mid-line), and 21 of 27 of Mealybug Tearoom's PPU
+tests against the CGB-C pictures. On the
 page it draws in colour, shows the sixteen palettes and both tile banks, and
 names the palette and bank of any pixel you click. Graded on Game Boy Color
 hardware, a DMG cartridge gets the boot ROM's default colours; the palettes
