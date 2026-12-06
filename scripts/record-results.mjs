@@ -101,6 +101,7 @@ function consoleGrade() {
   const r = JSON.parse(execFileSync('node', [join(pkg, 'scripts/grade-chip8.mjs'), '--json'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] }).toString());
   const count = (o) => r.results.filter((x) => x.outcome === o).length;
   const gb = JSON.parse(execFileSync('node', [join(pkg, 'scripts/grade-gb.mjs'), '--json'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 24 }).toString());
+  const gambatte = JSON.parse(execFileSync('node', [join(pkg, 'scripts/grade-gambatte.mjs'), '--json'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 24 }).toString());
   const machine = (cgb) => {
     const rs = gb.results.filter((x) => x.suite.startsWith('cgb-') === cgb);
     const passed = rs.filter((x) => x.outcome === 'pass').length;
@@ -113,10 +114,12 @@ function consoleGrade() {
       { name: 'CHIP-8 test suite ROMs, final screen equal to the reference picture', passed: count('pass'), failed: count('fail'), skipped: count('skip'), total: r.results.length },
       { name: "Game Boy: Blargg's, Mooneye's (DMG) and dmg-acid2 test ROMs", ...machine(false) },
       { name: "Game Boy Color: Blargg's, Mooneye's (CGB) and cgb-acid2 test ROMs", ...machine(true) },
+      { name: "Game Boy: Gambatte's hardware tests", passed: gambatte.dmg.passed, failed: gambatte.dmg.total - gambatte.dmg.passed, skipped: 0, total: gambatte.dmg.total },
+      { name: "Game Boy Color: Gambatte's hardware tests", passed: gambatte.cgb.passed, failed: gambatte.cgb.total - gambatte.cgb.passed, skipped: 0, total: gambatte.cgb.total },
       vitestSuite('Unit tests: the machine built for the browser, the disassemblers'),
     ],
     tests: r.results,
-    gameboy: { testsuite: gb.commit, notForDmg: gb.notForDmg, notForCgb: gb.notForCgb, results: gb.results },
+    gameboy: { testsuite: gb.commit, notForDmg: gb.notForDmg, notForCgb: gb.notForCgb, results: gb.results, gambatte },
   };
 }
 

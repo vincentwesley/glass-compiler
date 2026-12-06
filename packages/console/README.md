@@ -64,6 +64,11 @@ picture tests and Mealybug Tearoom's mid-line tests. On the DMG:
   by pixel (a background and a sprite queue fed by a six-step fetcher,
   modelled on SameBoy), so a palette, scroll, LCDC or WX write in the middle
   of a line shows from the pixel it reaches (DECISIONS S46).
+- **Gambatte's hardware tests:** 1,363 of 1,873 on the DMG and 2,073 of
+  3,352 on the Game Boy Color, graded by the rules of Gambatte's own test
+  runner (`node scripts/grade-gambatte.mjs`); thousands of ROMs that each
+  time one register access to the clock cycle. The page counts them by
+  folder (DECISIONS S48).
 
 **The Game Boy Color** runs any cartridge that asks for one (header byte
 0x143): double speed, two VRAM banks, eight work RAM banks, eight background
@@ -97,7 +102,7 @@ Matt Currie (MIT).
 - Step one instruction or one frame, and go back up to ten seconds.
 - Switch each CHIP-8 quirk on or off and see what breaks.
 
-Design notes: [docs/DECISIONS.md](../../docs/DECISIONS.md) S21 to S23, S25, S35, S44 and S45.
+Design notes: [docs/DECISIONS.md](../../docs/DECISIONS.md) S21 to S23, S25, S35 and S44 to S48.
 
 ## Running it yourself
 
@@ -108,6 +113,7 @@ git submodule update --init --depth 1     # the test suite
 cargo test -p glass-console               # unit tests
 npm run grade -w @glass/console           # the CHIP-8 test suite against its pictures
 node scripts/grade-gb.mjs                 # the Game Boy test ROMs (downloads them once)
+node scripts/grade-gambatte.mjs           # Gambatte's hardware tests (a few minutes)
 npm run dev -w @glass/console             # the page at http://localhost:5173/glass-compiler/console/
 npm run test:e2e -w @glass/console        # Playwright + axe on the built site
 node scripts/record-results.mjs console   # re-record results.json

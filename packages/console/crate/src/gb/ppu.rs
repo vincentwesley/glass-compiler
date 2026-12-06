@@ -102,6 +102,9 @@ struct Line {
     /// LCDC a dot ago: the DMG's background enable reaches the pixels a dot late.
     lcdc_prev: u8,
     lcdc_now: u8,
+    window_started: bool,
+    /// The dot the last pixel left.
+    done_dot: u32,
     /// The DMG's window glitch: the next pixel taken is an empty one, the queue waits.
     insert_px: bool,
     /// Turning the window off while it is fetched stops the DMG's push glitch for the line.
@@ -141,7 +144,8 @@ pub struct Ppu {
     /// The LY=LYC comparison, latched: it only updates while the LCD is on, so
     /// turning the LCD off keeps it (and the STAT line) as they were.
     lyc_eq: bool,
-    /// Where this line's mode 3 ends (`MODE3_END` plus its penalties).
+    /// The dot this line's mode 3 ends on: found by running the pipeline
+    /// ahead near the end of the line (`find_mode3_end`).
     mode3_end: u32,
     /// The first line after the LCD is turned on, which has no mode 2.
     first_line: bool,
@@ -489,7 +493,12 @@ impl Ppu {
             } else {
                 self.ly == 144 && self.dot == 0
             };
-        let on = (self.stat & 0x40 != 0 && self.lyc_eq)
+        // The interrupt sees the new line's comparison a dot after LY changes,
+        // within the M-cycle in which the flag still reads false.
+        // In the first frame the interrupt sees the next line's comparison a
+        // dot after LY changes (`late_lyc`), while the flag still reads false.
+        let lyc_irq = self.lyc_eq || (self.lyc_next() && self.dot > 452);
+        let on = (self.stat & 0x40 != 0 && lyc_irq)
             || (self.stat & 0x08 != 0 && hblank)
             || (self.stat & 0x10 != 0 && self.mode == 1)
             || (self.stat & 0x20 != 0 && oam);
@@ -497,6 +506,28 @@ impl Ppu {
             self.irq_stat = true;
         }
         self.stat_line = on;
+    }
+
+    /// Whether the LY=LYC interrupt already sees the next visible line: in the
+    /// first frame after the LCD is turned on (Gambatte's sprites tests).
+    fn lyc_next(&self) -> bool {
+        self.blank_frame && self.ly_early() && self.ly < 143 && self.ly + 1 == self.lyc
+    }
+
+    /// The M-cycle in which LY reads the next line ends: a dot into it the PPU
+    /// compares LYC with the new line, after the CPU's access in it (a write to
+    /// LYC then still counts) and before the CPU looks for interrupts
+    /// (Gambatte's sprites tests, Wilbert Pol's ly_lyc and ly_lyc_write).
+    pub fn late_lyc(&mut self) {
+        if self.lcd_on()
+            && self.dot == 452
+            && self.lyc_next()
+            && self.stat & 0x40 != 0
+            && !self.stat_line
+        {
+            self.irq_stat = true;
+            self.stat_line = true;
+        }
     }
 
     fn sprite_height(&self) -> i32 {
@@ -517,37 +548,6 @@ impl Ppu {
             })
             .take(10)
             .collect()
-    }
-
-    /// How much longer than `MODE3_END` this line's mode 3 lasts, in dots (Pan
-    /// Docs, "Mode 3 length"): the background fetch discards SCX mod 8 pixels,
-    /// and each sprite on screen costs 6 dots, plus 5 - min(5, offset) for the
-    /// first one in a background tile, where offset is how far into the tile
-    /// its left edge lies (an X of 0 costs 11). The CPU sees the change at an
-    /// M-cycle boundary: as measured by Mooneye's tests, the scroll rounds up to
-    /// whole M-cycles and the sprites round down.
-    fn mode3_penalty(&self) -> u32 {
-        let scx = (self.scx & 7) as u32;
-        let mut extra = 0;
-        if self.lcdc & 0x02 != 0 {
-            let mut xs: Vec<u32> = self
-                .line_sprites()
-                .into_iter()
-                .map(|s| self.oam[s * 4 + 1] as u32)
-                .filter(|&x| x < 168)
-                .collect();
-            xs.sort_unstable();
-            let mut last_tile = None;
-            for x in xs {
-                let tile = (x + scx) / 8;
-                extra += 6;
-                if last_tile != Some(tile) {
-                    extra += 5 - ((x + scx) % 8).min(5);
-                    last_tile = Some(tile);
-                }
-            }
-        }
-        ((scx + 3) & !3) + (extra & !3)
     }
 
     /// Advances `dots` dots: 4 for one M-cycle, 2 in the Game Boy Color's double speed.
@@ -573,7 +573,7 @@ impl Ppu {
                 }
                 if self.dot == 80 {
                     self.mode = 3;
-                    self.mode3_end = MODE3_END + self.mode3_penalty();
+                    self.mode3_end = 456; // until the pipeline's end is in sight
                     self.start_line();
                 }
                 // The pixels run on their own clock: the last few leave a little
@@ -583,7 +583,10 @@ impl Ppu {
                 }
                 self.wx_changed = false;
                 self.tile_sel_glitch = false;
-                if self.mode == 3 && self.dot == self.mode3_end {
+                if self.mode == 3 && (self.line.done || self.line.pos.wrapping_sub(140) < 20) {
+                    self.find_mode3_end();
+                }
+                if self.mode == 3 && self.dot >= self.mode3_end {
                     self.mode = 0;
                     self.hblank = true;
                 }
@@ -644,6 +647,40 @@ impl Ppu {
 
     fn objects_on(&self) -> bool {
         self.lcdc & 0x02 != 0 || self.cgb_hw
+    }
+
+    /// Mode 3 ends a fixed few dots before the last pixel leaves (6 on the DMG,
+    /// 4 on Game Boy Color hardware: as SameBoy has it, and as Mooneye's
+    /// timings measure). Near the end of the line the pipeline is run ahead
+    /// on a copy to see when that is; it is looked at again each dot, so a
+    /// register written meanwhile still counts.
+    fn find_mode3_end(&mut self) {
+        let lead = if self.cgb_hw { 4 } else { 6 };
+        let done = if self.line.done {
+            Some(self.line.done_dot)
+        } else {
+            let (line, window_y, dot) = (self.line.clone(), self.window_y, self.dot);
+            let mut found = None;
+            for _ in 0..lead + 8 {
+                self.dot += 1;
+                self.draw_dot();
+                if self.line.done {
+                    found = Some(self.dot);
+                    break;
+                }
+            }
+            (self.line, self.window_y, self.dot) = (line, window_y, dot);
+            found
+        };
+        if let Some(d) = done {
+            // The fine scroll's dots count as whole M-cycles (Mooneye's
+            // hblank_ly_scx_timing and intr_2_mode0_scx*), and a line the
+            // window started on ends 3 dots later still (Gambatte's
+            // window/arg late_wy tests).
+            let scx = (self.scx & 7) as u32;
+            let win = if self.line.window_started { 3 } else { 0 };
+            self.mode3_end = d - lead + (4 - scx % 4) % 4 + win;
+        }
     }
 
     /// One dot of mode 3.
@@ -709,6 +746,7 @@ impl Ppu {
         self.fetch_dot();
         if self.line.pos == 160 {
             self.line.done = true;
+            self.line.done_dot = self.dot;
         }
     }
 
@@ -739,6 +777,7 @@ impl Ppu {
             false
         };
         if start {
+            self.line.window_started = true;
             self.window_y = self.window_y.wrapping_add(1);
             self.line.window_tile_x = 0;
             self.line.bg_pos = 0;

@@ -200,6 +200,10 @@ pub struct Apu {
     pub levels: [u8; 4],
     /// Game Boy Color: power off clears the length counters too, and they can't be written while off.
     pub cgb: bool,
+    /// For Gambatte's audio tests: the mixed output last seen, and whether it
+    /// changed since `watch` was reset.
+    pub watch: Option<(u32, u32)>,
+    pub varied: bool,
 }
 
 impl Default for Apu {
@@ -219,6 +223,8 @@ impl Default for Apu {
             muted: 0,
             levels: [0; 4],
             cgb: false,
+            watch: None,
+            varied: false,
         };
         // The state the boot ROM leaves.
         for (r, v) in [
@@ -564,7 +570,29 @@ impl Apu {
                 self.ch4.lfsr = (self.ch4.lfsr & !0x40) | (bit << 6);
             }
         }
+        self.observe();
         self.push_sample(4);
+    }
+
+    /// The mix before scaling (each side's sum of routed levels times its
+    /// volume + 1), noting whether it changes.
+    fn observe(&mut self) {
+        let lv = self.channel_levels();
+        let (nr50, nr51) = (self.regs[0x14] as u32, self.regs[0x15] as u32);
+        let side = |shift: u32, vol: u32| -> u32 {
+            (0..4)
+                .filter(|i| nr51 & (1 << (i + shift)) != 0)
+                .map(|i| lv[i as usize] as u32)
+                .sum::<u32>()
+                * (vol + 1)
+        };
+        let now = (side(4, (nr50 >> 4) & 7), side(0, nr50 & 7));
+        if let Some(prev) = self.watch {
+            if prev != now && prev.0 != u32::MAX {
+                self.varied = true;
+            }
+        }
+        self.watch = Some(now);
     }
 
     fn channel_levels(&self) -> [u8; 4] {

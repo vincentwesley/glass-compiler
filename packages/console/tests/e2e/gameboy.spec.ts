@@ -109,14 +109,16 @@ test('the grade shows without JavaScript, with every failure explained', async (
   const ctx = await browser.newContext({ javaScriptEnabled: false });
   const page = await ctx.newPage();
   await page.goto('gameboy/');
-  await expect(page.locator('.grade-summary')).toContainText('graded tests pass');
+  await expect(page.locator('.grade-summary').first()).toContainText('graded tests pass');
+  await expect(page.locator('.grade-summary').nth(1)).toContainText('on the Game Boy Color');
+  await expect(page.locator('.grade-folders table')).toContainText('sprites');
   await expect(page.locator('.grade-table').first()).toContainText("Blargg's tests");
   // Every test that doesn't pass is listed with its reason; today there are none.
   const failing = recorded.results.filter((r) => r.outcome !== 'pass');
   const first = failing[0];
   if (first) await expect(page.locator('.grade-table').nth(1)).toContainText(first.name);
   else await expect(page.locator('.grade-none')).toContainText('Every graded test passes');
-  await expect(page.locator('.grade-passes summary')).toContainText(`The ${recorded.results.length - failing.length} tests that pass`);
+  await expect(page.locator('.grade-passes:not(.grade-folders) summary')).toContainText(`The ${recorded.results.length - failing.length} tests that pass`);
   await ctx.close();
 });
 
