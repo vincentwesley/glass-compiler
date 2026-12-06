@@ -2,7 +2,8 @@
 // Grades Glass Console's Game Boy (DMG) and Game Boy Color with Blargg's test
 // ROMs, the Mooneye test suite (and wilbertpol's fork), dmg-acid2, cgb-acid2 and
 // the picture suites (Bully, Strikethrough, TurtleTests, Scribbltests, little-things, cgb-acid-hell) and
-// Mealybug Tearoom's mid-line register tests, from the pinned
+// Mealybug Tearoom's mid-line register tests, and the cartridge tests (rtc3test's three parts, chosen
+// with button presses, and mbc3-tester), from the pinned
 // collection fetch-gb-tests.mjs downloads. Each machine runs the tests meant
 // for it, forced with --dmg or --cgb (Blargg's ROMs ask for a Game Boy Color). Each ROM runs headless in the release CLI:
 // - Blargg's report "Passed"/"Failed" over the serial port, or in cartridge RAM
@@ -191,9 +192,27 @@ function gradeMealybug(suite, suffix) {
     add(suite, name, diff === 0, `${diff} pixels differ from ${basename(png)}${REASONS[name] ? `: ${REASONS[name]}` : ''}`);
   }
 }
+// The MBC3's clock and banks. rtc3test's parts are picked from its menu with
+// button presses (--press BUTTON@FROM-TO, in frames) and run for 8 to 26
+// emulated seconds. mbc3-tester's Game Boy Color picture is not graded: its
+// green (#7BFF4A) is not the boot ROM's (#7BFF31, as the collection documents).
+const cartridges = (cgb) => [
+  ['rtc3test/basic', 'rtc3test/rtc3test.gb', `rtc3test/rtc3test-basic-tests-${cgb ? 'cgb' : 'dmg'}.png`, ['--press', 'a@30-35'], 1500],
+  ['rtc3test/range', 'rtc3test/rtc3test.gb', `rtc3test/rtc3test-range-tests-${cgb ? 'cgb' : 'dmg'}.png`, ['--press', 'down@30-35', '--press', 'a@40-45'], 1200],
+  ['rtc3test/sub-second-writes', 'rtc3test/rtc3test.gb', `rtc3test/rtc3test-sub-second-writes-${cgb ? 'cgb' : 'dmg'}.png`, ['--press', 'down@30-35', '--press', 'down@40-45', '--press', 'a@50-55'], 2200],
+  ...(cgb ? [] : [['mbc3-tester', 'mbc3-tester/mbc3-tester.gb', 'mbc3-tester/mbc3-tester-dmg.png', [], 60]]),
+];
+function gradeCartridges(suite, cgb) {
+  for (const [name, rom, png, extra, frames] of cartridges(cgb)) {
+    const { screen } = run(join(roms, rom), frames, ['--rgb', ...extra]);
+    const diff = colourDiff(screen, join(roms, png));
+    add(suite, name, diff === 0, `${diff} pixels differ from ${basename(png)}`);
+  }
+}
 const notForDmgWilbertpol = gradeWilbertpol('wilbertpol', forDmg);
 gradePictures('pictures', false);
 gradeMealybug('mealybug', 'dmg_blob');
+gradeCartridges('cartridges', false);
 
 // ------------------------------------------------------------ Game Boy Color
 // The same kinds of test, on the Game Boy Color: Blargg's CPU, timing and CGB sound tests, cgb-acid2,
@@ -253,6 +272,7 @@ for (const f of [...mooneye, ...files(join(M, 'misc'))].sort()) {
 const notForCgbWilbertpol = gradeWilbertpol('cgb-wilbertpol', forCgb);
 gradePictures('cgb-pictures', true);
 gradeMealybug('cgb-mealybug', 'cgb_c');
+gradeCartridges('cgb-cartridges', true);
 
 const commit = 'c-sp/gameboy-test-roms v7.0';
 const passed = results.filter((r) => r.outcome === 'pass').length;

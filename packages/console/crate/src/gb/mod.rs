@@ -302,6 +302,10 @@ impl GameBoy {
             self.apu.step();
         }
         self.dma_step();
+        if let Some(rtc) = &mut self.cart.rtc {
+            // The cartridge's crystal keeps real time, whatever the CPU's speed.
+            rtc.run(if self.double_speed { 2 } else { 4 });
+        }
     }
 
     /// Runs the PPU for `dots` dots and takes its interrupts and H-blank.

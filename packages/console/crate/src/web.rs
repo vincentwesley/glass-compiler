@@ -344,7 +344,7 @@ pub extern "C" fn gb_state() -> usize {
                 "\"lcdc\":{},\"stat\":{},\"ly\":{},\"lyc\":{},\"scx\":{},\"scy\":{},\"wx\":{},\"wy\":{},\"bgp\":{},\"obp0\":{},\"obp1\":{},\"mode\":{},",
                 "\"div\":{},\"tima\":{},\"tma\":{},\"tac\":{},\"levels\":[{},{},{},{}],\"buttons\":{},",
                 "\"title\":{},\"mbc\":\"{:?}\",\"back\":{},\"last\":{},\"error\":{},",
-                "\"cgb\":{},\"doubleSpeed\":{},\"vbk\":{},\"bgPal\":[{}],\"obPal\":[{}]}}"
+                "\"cgb\":{},\"doubleSpeed\":{},\"vbk\":{},\"bgPal\":[{}],\"obPal\":[{}],\"rtc\":{}}}"
             ),
             g.r.a,
             g.r.f,
@@ -393,7 +393,12 @@ pub extern "C" fn gb_state() -> usize {
             g.double_speed,
             p.vbk,
             colours(&p.bg_pal),
-            colours(&p.ob_pal)
+            colours(&p.ob_pal),
+            g.cart
+                .rtc
+                .as_ref()
+                .map(|r| format!("[{}]", r.regs.map(|v| v.to_string()).join(",")))
+                .unwrap_or_else(|| "null".into())
         )
     })
     .unwrap_or_else(|| "null".into());

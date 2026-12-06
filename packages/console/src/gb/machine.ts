@@ -49,6 +49,8 @@ export interface GbState {
   /** The Game Boy Color's 8 background and 8 sprite palettes: 32 15-bit colours each. */
   bgPal: number[];
   obPal: number[];
+  /** The MBC3's clock (seconds, minutes, hours, day low byte, control), or null. */
+  rtc: number[] | null;
 }
 
 /** Where a pixel came from. layer: 0 background, 1 window, 2 sprite, 3 nothing, 4 unknown (after stepping back). */

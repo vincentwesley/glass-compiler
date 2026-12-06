@@ -438,6 +438,13 @@ async function start() {
   document.addEventListener('keyup', onKey(false));
   window.addEventListener('blur', () => setHeld(0));
 
+  /** The cartridge clock as "clock day 3, 04:05:06" (and "stopped" while halted). */
+  function clock(r: number[]): string {
+    const two = (n: number) => String(n).padStart(2, '0');
+    const day = r[3]! | ((r[4]! & 1) << 8);
+    return `clock day ${day}, ${two(r[2]!)}:${two(r[1]!)}:${two(r[0]!)}${r[4]! & 0x40 ? ' (stopped)' : ''}`;
+  }
+
   // ------------------------------------------------------------ status and the loop
   const errorEl = byId('machine-error');
   function renderStatus() {
@@ -447,6 +454,7 @@ async function start() {
       ' ',
       cart ? cart.title : `"${s?.title ?? ''}"`,
       s ? ` · ${s.mbc === 'None' ? 'no MBC' : s.mbc}` : '',
+      s?.rtc ? ` · ${clock(s.rtc)}` : '',
     );
     errorEl.hidden = !s?.error;
     errorEl.textContent = s?.error ?? '';
