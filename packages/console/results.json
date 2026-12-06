@@ -24,6 +24,20 @@
       "total": 250
     },
     {
+      "name": "Game Boy: Gambatte's hardware tests",
+      "passed": 1363,
+      "failed": 510,
+      "skipped": 0,
+      "total": 1873
+    },
+    {
+      "name": "Game Boy Color: Gambatte's hardware tests",
+      "passed": 2073,
+      "failed": 1279,
+      "skipped": 0,
+      "total": 3352
+    },
+    {
       "name": "Unit tests: the machine built for the browser, the disassemblers",
       "passed": 39,
       "failed": 0,
@@ -2689,6 +2703,547 @@
         "name": "rtc3test/sub-second-writes",
         "outcome": "pass"
       }
-    ]
+    ],
+    "gambatte": {
+      "commit": "c-sp/gameboy-test-roms v7.0, gambatte/",
+      "dmg": {
+        "passed": 1363,
+        "total": 1873
+      },
+      "cgb": {
+        "passed": 2073,
+        "total": 3352
+      },
+      "groups": [
+        {
+          "dir": "bgen",
+          "dmg": [
+            0,
+            0
+          ],
+          "cgb": [
+            2,
+            2
+          ]
+        },
+        {
+          "dir": "bgtiledata",
+          "dmg": [
+            16,
+            16
+          ],
+          "cgb": [
+            5,
+            18
+          ]
+        },
+        {
+          "dir": "bgtilemap",
+          "dmg": [
+            16,
+            16
+          ],
+          "cgb": [
+            20,
+            24
+          ]
+        },
+        {
+          "dir": "cgbpal_m3",
+          "dmg": [
+            0,
+            0
+          ],
+          "cgb": [
+            20,
+            44
+          ]
+        },
+        {
+          "dir": "display_startstate",
+          "dmg": [
+            1,
+            4
+          ],
+          "cgb": [
+            1,
+            10
+          ]
+        },
+        {
+          "dir": "div",
+          "dmg": [
+            2,
+            2
+          ],
+          "cgb": [
+            5,
+            6
+          ]
+        },
+        {
+          "dir": "dma",
+          "dmg": [
+            0,
+            0
+          ],
+          "cgb": [
+            114,
+            229
+          ]
+        },
+        {
+          "dir": "dmgpalette_during_m3",
+          "dmg": [
+            7,
+            17
+          ],
+          "cgb": [
+            0,
+            0
+          ]
+        },
+        {
+          "dir": "enable_display",
+          "dmg": [
+            52,
+            68
+          ],
+          "cgb": [
+            77,
+            116
+          ]
+        },
+        {
+          "dir": "halt",
+          "dmg": [
+            62,
+            75
+          ],
+          "cgb": [
+            60,
+            83
+          ]
+        },
+        {
+          "dir": "irq_precedence",
+          "dmg": [
+            16,
+            20
+          ],
+          "cgb": [
+            30,
+            44
+          ]
+        },
+        {
+          "dir": "lcd_offset",
+          "dmg": [
+            0,
+            0
+          ],
+          "cgb": [
+            30,
+            62
+          ]
+        },
+        {
+          "dir": "lcdirq_precedence",
+          "dmg": [
+            29,
+            31
+          ],
+          "cgb": [
+            29,
+            31
+          ]
+        },
+        {
+          "dir": "ly0",
+          "dmg": [
+            15,
+            33
+          ],
+          "cgb": [
+            32,
+            63
+          ]
+        },
+        {
+          "dir": "lyc0int_m0irq",
+          "dmg": [
+            1,
+            2
+          ],
+          "cgb": [
+            2,
+            4
+          ]
+        },
+        {
+          "dir": "lyc153int_m2irq",
+          "dmg": [
+            3,
+            6
+          ],
+          "cgb": [
+            5,
+            10
+          ]
+        },
+        {
+          "dir": "lycEnable",
+          "dmg": [
+            48,
+            78
+          ],
+          "cgb": [
+            97,
+            147
+          ]
+        },
+        {
+          "dir": "lycint_ly",
+          "dmg": [
+            1,
+            2
+          ],
+          "cgb": [
+            2,
+            4
+          ]
+        },
+        {
+          "dir": "lycint_lycflag",
+          "dmg": [
+            1,
+            4
+          ],
+          "cgb": [
+            3,
+            8
+          ]
+        },
+        {
+          "dir": "lycint_lycirq",
+          "dmg": [
+            1,
+            2
+          ],
+          "cgb": [
+            1,
+            2
+          ]
+        },
+        {
+          "dir": "lycint_m0stat",
+          "dmg": [
+            1,
+            2
+          ],
+          "cgb": [
+            2,
+            4
+          ]
+        },
+        {
+          "dir": "lycm2int",
+          "dmg": [
+            2,
+            9
+          ],
+          "cgb": [
+            2,
+            9
+          ]
+        },
+        {
+          "dir": "lywrite",
+          "dmg": [
+            4,
+            4
+          ],
+          "cgb": [
+            4,
+            4
+          ]
+        },
+        {
+          "dir": "m0enable",
+          "dmg": [
+            61,
+            69
+          ],
+          "cgb": [
+            80,
+            98
+          ]
+        },
+        {
+          "dir": "m0int_m0irq",
+          "dmg": [
+            1,
+            2
+          ],
+          "cgb": [
+            1,
+            2
+          ]
+        },
+        {
+          "dir": "m0int_m0stat",
+          "dmg": [
+            3,
+            4
+          ],
+          "cgb": [
+            5,
+            8
+          ]
+        },
+        {
+          "dir": "m0int_m3stat",
+          "dmg": [
+            2,
+            2
+          ],
+          "cgb": [
+            3,
+            4
+          ]
+        },
+        {
+          "dir": "m1",
+          "dmg": [
+            42,
+            61
+          ],
+          "cgb": [
+            83,
+            109
+          ]
+        },
+        {
+          "dir": "m2enable",
+          "dmg": [
+            21,
+            42
+          ],
+          "cgb": [
+            42,
+            78
+          ]
+        },
+        {
+          "dir": "m2int_m0irq",
+          "dmg": [
+            18,
+            32
+          ],
+          "cgb": [
+            22,
+            40
+          ]
+        },
+        {
+          "dir": "m2int_m0stat",
+          "dmg": [
+            1,
+            2
+          ],
+          "cgb": [
+            3,
+            4
+          ]
+        },
+        {
+          "dir": "m2int_m2irq",
+          "dmg": [
+            4,
+            6
+          ],
+          "cgb": [
+            8,
+            12
+          ]
+        },
+        {
+          "dir": "m2int_m2stat",
+          "dmg": [
+            1,
+            2
+          ],
+          "cgb": [
+            5,
+            6
+          ]
+        },
+        {
+          "dir": "m2int_m3stat",
+          "dmg": [
+            8,
+            10
+          ],
+          "cgb": [
+            25,
+            34
+          ]
+        },
+        {
+          "dir": "miscmstatirq",
+          "dmg": [
+            101,
+            139
+          ],
+          "cgb": [
+            119,
+            140
+          ]
+        },
+        {
+          "dir": "oam_access",
+          "dmg": [
+            18,
+            24
+          ],
+          "cgb": [
+            34,
+            45
+          ]
+        },
+        {
+          "dir": "oamdma",
+          "dmg": [
+            245,
+            393
+          ],
+          "cgb": [
+            186,
+            418
+          ]
+        },
+        {
+          "dir": "scx_during_m3",
+          "dmg": [
+            41,
+            44
+          ],
+          "cgb": [
+            67,
+            97
+          ]
+        },
+        {
+          "dir": "scy",
+          "dmg": [
+            24,
+            24
+          ],
+          "cgb": [
+            34,
+            43
+          ]
+        },
+        {
+          "dir": "serial",
+          "dmg": [
+            21,
+            36
+          ],
+          "cgb": [
+            23,
+            46
+          ]
+        },
+        {
+          "dir": "sound",
+          "dmg": [
+            95,
+            139
+          ],
+          "cgb": [
+            112,
+            161
+          ]
+        },
+        {
+          "dir": "speedchange",
+          "dmg": [
+            2,
+            2
+          ],
+          "cgb": [
+            102,
+            242
+          ]
+        },
+        {
+          "dir": "sprites",
+          "dmg": [
+            73,
+            96
+          ],
+          "cgb": [
+            210,
+            380
+          ]
+        },
+        {
+          "dir": "tima",
+          "dmg": [
+            108,
+            113
+          ],
+          "cgb": [
+            109,
+            119
+          ]
+        },
+        {
+          "dir": "undef_ops",
+          "dmg": [
+            10,
+            10
+          ],
+          "cgb": [
+            10,
+            10
+          ]
+        },
+        {
+          "dir": "vram_m3",
+          "dmg": [
+            11,
+            15
+          ],
+          "cgb": [
+            22,
+            35
+          ]
+        },
+        {
+          "dir": "vramw_m3end",
+          "dmg": [
+            10,
+            12
+          ],
+          "cgb": [
+            16,
+            24
+          ]
+        },
+        {
+          "dir": "window",
+          "dmg": [
+            164,
+            203
+          ],
+          "cgb": [
+            209,
+            273
+          ]
+        }
+      ]
+    }
   }
 }

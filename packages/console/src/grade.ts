@@ -11,6 +11,13 @@ export interface Grade {
     notForDmg: number;
     notForCgb?: number;
     results: { suite: string; name: string; outcome: 'pass' | 'fail'; reason?: string }[];
+    /** Gambatte's hardware tests, counted by folder: [passed, total] on each machine. */
+    gambatte?: {
+      commit: string;
+      dmg: { passed: number; total: number };
+      cgb: { passed: number; total: number };
+      groups: { dir: string; dmg: [number, number]; cgb: [number, number] }[];
+    };
   };
 }
 
@@ -79,5 +86,17 @@ export function gameBoyGradeHtml(g: Grade | null): string {
 <div class="table-wrap" role="region" aria-label="Game Boy results by suite" tabindex="0"><table class="grade-table"><thead><tr><th scope="col">Suite</th><th scope="col">Passed</th><th scope="col">Status</th></tr></thead><tbody>${rows}</tbody></table></div>
 ${failTable}
 <details class="grade-passes"><summary>The ${passed} tests that pass</summary><ul>${passes}</ul></details>
+${gambatteHtml(gb.gambatte)}
 <p class="small muted">${esc(gb.testsuite)}, run headless. Blargg's tests report over the serial port, in cartridge RAM, or on screen (compared with their reference picture); Mooneye's end with LD B,B and pass with 3 5 8 13 21 34 in B C D E H L; dmg-acid2, cgb-acid2 and the picture tests (Bully, Strikethrough, TurtleTests, Scribbltests, little-things firstwhite, cgb-acid-hell) must equal their reference pictures pixel for pixel. Each machine runs the tests written for it: ${gb.notForDmg} Mooneye tests (counting wilbertpol's fork) are for other models than the DMG${gb.notForCgb === undefined ? '' : `, and ${gb.notForCgb} for other models than the Game Boy Color`}.</p>`;
+}
+
+/** Gambatte's hardware tests, by the folder (the part of the chip) they test. */
+function gambatteHtml(g: NonNullable<Grade['gameboy']>['gambatte']): string {
+  if (!g) return '';
+  const cell = ([p, t]: [number, number]) => (t === 0 ? '<td class="num muted">none</td>' : `<td class="num">${p} / ${t}</td>`);
+  const rows = g.groups.map((r) => `<tr><th scope="row"><code>${esc(r.dir)}</code></th>${cell(r.dmg)}${cell(r.cgb)}</tr>`).join('');
+  return `<h3 class="pixel-label grade-sub">Gambatte's hardware tests</h3>
+<p class="grade-summary"><span class="grade-big">${g.dmg.passed} / ${g.dmg.total}</span> on the DMG and <span class="grade-big">${g.cgb.passed} / ${g.cgb.total}</span> on the Game Boy Color.</p>
+<details class="grade-passes grade-folders"><summary>By folder</summary><div class="table-wrap" role="region" aria-label="Gambatte's tests by folder" tabindex="0"><table class="grade-table"><thead><tr><th scope="col">Folder</th><th scope="col">DMG</th><th scope="col">Game Boy Color</th></tr></thead><tbody>${rows}</tbody></table></div></details>
+<p class="small muted">${esc(g.commit)}, graded by the rules of Gambatte's own test runner: each ROM runs 15 frames' time from power on, then must print the hex digits its file name gives, keep the sound silent or changing as the name says, or equal its reference picture. Thousands of these tests each time one register access to the clock cycle, so the counts move a little with every timing change.</p>`;
 }

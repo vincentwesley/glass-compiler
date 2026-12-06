@@ -93,6 +93,8 @@ pub struct GameBoy {
     dma_cycle: bool,
     /// M-cycles since power on.
     pub cycles: u64,
+    /// Time since power-on in clocks (4194304 a second, whatever the CPU's speed).
+    pub clocks: u64,
     /// Instructions executed.
     pub steps: u64,
     /// The last memory access (address, value, write), for the page.
@@ -187,6 +189,7 @@ impl GameBoy {
             dma_was_active: false,
             dma_cycle: false,
             cycles: 0,
+            clocks: 0,
             steps: 0,
             last_access: None,
             ld_b_b: false,
@@ -270,7 +273,9 @@ impl GameBoy {
 
     /// One M-cycle of everything except the CPU.
     fn tick(&mut self) {
+        self.late_lyc();
         self.cycles += 1;
+        self.clocks += if self.double_speed { 2 } else { 4 };
         self.timer.step();
         if self.serial_bits > 0 {
             // The serial clock is divided from the system counter, so its edges
@@ -305,6 +310,15 @@ impl GameBoy {
         if let Some(rtc) = &mut self.cart.rtc {
             // The cartridge's crystal keeps real time, whatever the CPU's speed.
             rtc.run(if self.double_speed { 2 } else { 4 });
+        }
+    }
+
+    /// The end of an M-cycle: see `Ppu::late_lyc`.
+    fn late_lyc(&mut self) {
+        self.ppu.late_lyc();
+        if self.ppu.irq_stat {
+            self.ppu.irq_stat = false;
+            self.iflag |= IF_STAT;
         }
     }
 
@@ -818,6 +832,7 @@ impl GameBoy {
             self.tick();
             return;
         }
+        self.late_lyc();
         if self.halted {
             if self.ie & self.iflag & 0x1F == 0 {
                 self.tick();

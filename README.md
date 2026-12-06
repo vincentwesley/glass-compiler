@@ -70,7 +70,8 @@ suite, screens equal to its pictures pixel for pixel; the Game Boy passes
 **235 of 259** graded test ROMs (every Blargg, Mooneye and dmg-acid2 test, and
 most of wilbertpol's Mooneye fork, the picture suites and Mealybug Tearoom's
 mid-line tests, and the MBC3 clock's rtc3test), and the Game Boy Color **218 of 250**, cgb-acid2 included. Every test that does not pass is
-listed on the page with the reason.
+listed on the page with the reason. Gambatte's 3,524 timing ROMs are graded too
+(1,363 of 1,873 on the DMG, 2,073 of 3,352 on the Game Boy Color).
 
 ![Glass Console: Br8kout, with a pixel traced to the instruction that drew it](docs/screenshots/console-desktop-dark.png)
 

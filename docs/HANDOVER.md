@@ -33,6 +33,9 @@ robustness pass) is in `packages/compiler/docs/`.
 | M19 | Glass Wasm: on-stack replacement | **Done** (2026-12-04) |
 | M20 | Glass Console: every Game Boy test ROM | **Done** (2026-12-04) |
 | M21 | Glass Console: more of the Game Boy collection | **Done** (2026-12-04) |
+| M22 | Glass Console: a pixel pipeline for the Game Boy | **Done** (2026-12-05) |
+| M23 | Glass Console: the MBC3's real-time clock | **Done** (2026-12-06) |
+| M24 | Glass Console: Gambatte's hardware tests | **Done** (2026-12-06) |
 
 ## M1: what changed
 
@@ -298,6 +301,39 @@ robustness pass) is in `packages/compiler/docs/`.
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
 
+## M24: Gambatte's hardware tests
+
+- **`scripts/grade-gambatte.mjs`:** Gambatte's 3,524 ROMs (the collection's
+  `gambatte/` folder) by its runner's rules (DECISIONS S48), on every core;
+  `--fails` lists what does not pass, `--json` gives counts by folder.
+  `record-results.mjs` stores them as `gameboy.gambatte`, plus two suite rows;
+  `grade.ts` renders the folder table.
+- **CLI:** `--clocks N` runs N clocks from power on and prints
+  `audio_varied` (the sound changed in the last 70,224 clocks;
+  `Apu::watch`/`varied`). `GameBoy::clocks` counts clocks.
+- **`gb/ppu.rs`:** `find_mode3_end` runs the pipeline ahead on a copy near
+  the line's end (`Line::done_dot`, `window_started`); `mode3_penalty` is
+  gone. `late_lyc` (called from `GameBoy::tick` and before the interrupt
+  check in `step`) raises the first frame's LY=LYC interrupt for the next
+  line.
+- **Grade:** DMG 1,363 / 1,873, Game Boy Color 2,073 / 3,352; grade-gb
+  unchanged (235 / 259, 218 / 250).
+
+- **Step:** the page's Step now runs one instruction even from inside HALT
+  (it used to tick one HALT cycle and count nothing), and Back returns to
+  exactly where the step started (`Session::undo`); unit-tested.
+
+## Verification for M24 (local, 2026-12-06)
+
+- `node packages/console/scripts/grade-gambatte.mjs`: DMG 1,363 / 1,873,
+  Game Boy Color 2,073 / 3,352. `grade-gb.mjs` unchanged (235 / 259,
+  218 / 250). Recorded with `node scripts/record-results.mjs console`.
+- `cargo fmt --check`, clippy `-D warnings`, `cargo test -p glass-console`
+  (19): clean.
+- `npm run verify`, `check:site` (14 pages), `check:results`, console e2e
+  (34, 4 screenshot tests skipped) and hub e2e (32): pass. The new folder
+  table looked at in dark at 1440px and light at 375px.
+
 ## M23: the MBC3's real-time clock
 
 - **`gb/cart.rs`:** `Rtc` (`regs`, `latched`, `run`, `tick`, `write`,
@@ -400,7 +436,8 @@ robustness pass) is in `packages/compiler/docs/`.
   - `ly_early` (LY, the LY=LYC flag and OAM reads in a line's last M-cycle);
   - the early mode 0 and mode 2 conditions and the line-144 pulse (`cgb_hw`
     picks DMG or Game Boy Color timing);
-  - `mode3_end` and `mode3_penalty` (SCX and sprites);
+  - `mode3_end` and `mode3_penalty` (SCX and sprites; since M24 the
+    pipeline's own end, `find_mode3_end`);
   - `vram_locked` and `oam_locked` for reads, simpler checks for writes;
   - `set_dmg_on_cgb`; the power-on line is 153.
 - **`gb/apu.rs`:** the wave channel counts in 2-clock units (`countdown`),
@@ -941,7 +978,8 @@ robustness pass) is in `packages/compiler/docs/`.
   Wasm with exit status 0.
 - Glass Console at `/glass-compiler/console/`: the CHIP-8 (9 / 9 graded test
   ROMs) and the Game Boy at `/console/gameboy/` (235 / 259 since M23; the
-  Game Boy Color 218 / 250; every Blargg, Mooneye and acid2 test passes).
+  Game Boy Color 218 / 250; every Blargg, Mooneye and acid2 test passes;
+  Gambatte's tests 1,363 / 1,873 and 2,073 / 3,352 since M24).
 - Glass Kernel's machine at `/glass-compiler/kernel/`: riscv-tests 141 / 141
   graded, 1 skipped.
 - Glass Language Tools at `/glass-compiler/tools/` (M7): 32 / 32

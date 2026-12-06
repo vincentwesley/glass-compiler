@@ -1161,8 +1161,8 @@ garbage collection.
   WX - 7 (the DMG also at WX - 6, with its LCD a pixel behind).
 - **Its own clock:** the pixels leave one per dot from dot 80 (after 6 dots
   on Game Boy Color hardware, 8 on the DMG). Mode 3's length for STAT and
-  the interrupts is still S44's formula, so every Mooneye timing test still
-  passes; the last pixels can leave a little after STAT reads mode 0.
+  the interrupts is still S44's formula (until M24, S48, which ends it with
+  the pipeline), so every Mooneye timing test still passes; the last pixels can leave a little after STAT reads mode 0.
 - **When a write is seen:**
   - DMG palettes: a pixel uses the palette of the dot before OR'd with the
     current one (the value written is seen OR'd with the old for a dot).
@@ -1222,3 +1222,45 @@ garbage collection.
   `dma` tests (the collection has no reference pictures for them).
 - **Grade:** DMG 235 / 259, Game Boy Color 218 / 250 (453 / 509); every
   earlier pass still passes.
+
+## S48. Gambatte's hardware tests
+
+- **Why:** the largest suite left in the collection (S47's list of ideas):
+  3,524 ROMs from Gambatte's author and contributors, each timing one
+  register access to the clock cycle on a DMG-08 and a CGB-04C. They grade
+  the timing model in far finer steps than Mooneye's.
+- **How they are graded** (`packages/console/scripts/grade-gambatte.mjs`),
+  by the rules of Gambatte's own test runner, read but not copied: each ROM
+  runs 15 frames' time from power on (1,053,360 clocks; the CLI gained
+  `--clocks N`); the file name says which machines it is for and what it
+  must show: hex digits printed at the top left (compared as 8×8 tiles
+  against the tests' own font, kept as row bytes in the script), sound
+  silent or changing over the last frame (`audio0`/`audio1`; the CLI reports
+  `audio_varied`), or a reference picture equal pixel for pixel, Game Boy
+  Color colours mapped through the runner's colour correction.
+- **Recorded by folder,** not test by test: 5,225 results would bury the
+  page, so `results.json` keeps each folder's passes and total on each
+  machine, and the page shows that table.
+- **What changed to pass more:**
+  - **Mode 3 ends where the pixel pipeline does.** Near the end of the line
+    the pipeline is run ahead on a copy to find the dot its last pixel
+    leaves. STAT reads mode 0 from a fixed lead before it (6 dots on the
+    DMG, 4 on Game Boy Color hardware), with the fine scroll rounded up to
+    whole M-cycles. A line the window started on ends 3 dots later. S44's
+    formula (`mode3_penalty`) is gone: the length now follows whatever the
+    pipeline does, mid-line writes included. Every earlier grade holds.
+  - **The first frame's LY=LYC interrupt** sees the next line a dot after
+    LY changes, after the CPU's access in that M-cycle (a write to LYC then
+    still counts) and before it looks for interrupts, while the flag still
+    reads false (`Ppu::late_lyc`). The sprite-line tests all start the LCD
+    and take LY=LYC in that frame. Wilbert Pol's ly_lyc and ly_lyc_write pin
+    the rest. On later frames the same rule breaks Gambatte's own m1 and
+    miscmstatirq tests, so it stays on the first.
+- **Grade:** DMG 1,363 / 1,873, Game Boy Color 2,073 / 3,352 (from 1,267
+  and 2,012 before these changes). Grade-gb's 235 / 259 and 218 / 250 are
+  unchanged.
+- **What is left, largest first:** writes and reads during OAM DMA (the
+  `oamdma` folder), double speed and speed changes, H-blank and general VRAM
+  DMA timing, sprites in double speed, the window, LYC and STAT enable edge
+  cases, the sound registers' finer behaviour, and the LCD's offset after it
+  is turned on.

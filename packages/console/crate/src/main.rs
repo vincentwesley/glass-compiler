@@ -154,6 +154,29 @@ fn gb_main(args: &[String]) -> ExitCode {
             Some((1u8 << bit, num(a)?, num(b)?))
         })
         .collect();
+    // --clocks N: run exactly N clocks from power-on (Gambatte's tests stop
+    // after 15 frames' time, 1053360 clocks) and report whether the sound
+    // changed in the last frame's worth.
+    if let Some(end) = args
+        .iter()
+        .position(|a| a == "--clocks")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|v| num(v))
+    {
+        let end = end as u64;
+        while gb.clocks < end {
+            if gb.clocks + 70_224 >= end && gb.apu.watch.is_none() {
+                gb.apu.watch = Some((u32::MAX, u32::MAX));
+                gb.apu.varied = false;
+            }
+            gb.step();
+        }
+    }
+    let frames = if args.iter().any(|a| a == "--clocks") {
+        0
+    } else {
+        frames
+    };
     let mut ran = 0;
     for f in 0..frames {
         gb.set_buttons(
@@ -197,7 +220,11 @@ fn gb_main(args: &[String]) -> ExitCode {
             println!("{}", row.join(" "));
         }
     }
-    println!("serial={:?}", gb.serial_text());
+    println!(
+        "serial={:?} audio_varied={}",
+        gb.serial_text(),
+        gb.apu.varied
+    );
     let ram = &gb.cart.ram;
     if ram.len() > 4 && ram[1..4] == [0xDE, 0xB0, 0x61] {
         let text: String = ram[4..]
