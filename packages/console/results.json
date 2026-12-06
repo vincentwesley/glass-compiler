@@ -11,17 +11,17 @@
     },
     {
       "name": "Game Boy: Blargg's, Mooneye's (DMG) and dmg-acid2 test ROMs",
-      "passed": 231,
+      "passed": 235,
       "failed": 24,
       "skipped": 0,
-      "total": 255
+      "total": 259
     },
     {
       "name": "Game Boy Color: Blargg's, Mooneye's (CGB) and cgb-acid2 test ROMs",
-      "passed": 215,
+      "passed": 218,
       "failed": 32,
       "skipped": 0,
-      "total": 247
+      "total": 250
     },
     {
       "name": "Unit tests: the machine built for the browser, the disassemblers",
@@ -1388,6 +1388,26 @@
         "outcome": "pass"
       },
       {
+        "suite": "cartridges",
+        "name": "rtc3test/basic",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cartridges",
+        "name": "rtc3test/range",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cartridges",
+        "name": "rtc3test/sub-second-writes",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cartridges",
+        "name": "mbc3-tester",
+        "outcome": "pass"
+      },
+      {
         "suite": "cgb-blargg",
         "name": "cpu_instrs/01-special",
         "outcome": "pass"
@@ -2653,6 +2673,21 @@
         "name": "m3_wx_4_change_sprites",
         "outcome": "fail",
         "reason": "10 pixels differ from m3_wx_4_change_sprites_cgb_c.png: WX changed while a sprite is fetched is a dot out on the Game Boy Color"
+      },
+      {
+        "suite": "cgb-cartridges",
+        "name": "rtc3test/basic",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-cartridges",
+        "name": "rtc3test/range",
+        "outcome": "pass"
+      },
+      {
+        "suite": "cgb-cartridges",
+        "name": "rtc3test/sub-second-writes",
+        "outcome": "pass"
       }
     ]
   }

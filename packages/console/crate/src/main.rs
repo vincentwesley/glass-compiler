@@ -142,8 +142,26 @@ fn gb_main(args: &[String]) -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    // --press BUTTON@FROM-TO (repeatable): a button held from frame FROM up to TO.
+    let names = ["right", "left", "up", "down", "a", "b", "select", "start"];
+    let presses: Vec<(u8, u32, u32)> = args
+        .windows(2)
+        .filter(|w| w[0] == "--press")
+        .filter_map(|w| {
+            let (k, range) = w[1].split_once('@')?;
+            let (a, b) = range.split_once('-')?;
+            let bit = names.iter().position(|n| *n == k)?;
+            Some((1u8 << bit, num(a)?, num(b)?))
+        })
+        .collect();
     let mut ran = 0;
-    for _ in 0..frames {
+    for f in 0..frames {
+        gb.set_buttons(
+            presses
+                .iter()
+                .filter(|p| (p.1..p.2).contains(&f))
+                .fold(0, |b, p| b | p.0),
+        );
         gb.run_frame();
         ran += 1;
         let text = gb.serial_text();

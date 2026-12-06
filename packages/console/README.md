@@ -30,8 +30,9 @@ scrolling test is skipped because it needs SUPER-CHIP or XO-CHIP.
 ![The Game Boy: dmg-acid2's face, a pixel of its nose traced to sprite 1](../../docs/screenshots/gameboy-desktop-dark.png)
 
 The SM83 CPU, timer, picture processor, four-channel sound, OAM DMA, joypad,
-serial port and MBC1/2/3/5 cartridges (and the MBC1 multicart). **231 of 255
-graded test ROMs pass on the DMG and 215 of 247 on the Game Boy Color** (from
+serial port and MBC1/2/3/5 cartridges (the MBC1 multicart, the MBC30's 256
+banks and the MBC3's real-time clock too). **235 of 259
+graded test ROMs pass on the DMG and 218 of 250 on the Game Boy Color** (from
 the pinned collection c-sp/gameboy-test-roms v7.0, test time only): every
 Blargg, Mooneye and acid2 test, and most of wilbertpol's Mooneye fork, the
 picture tests and Mealybug Tearoom's mid-line tests. On the DMG:
@@ -55,6 +56,10 @@ picture tests and Mealybug Tearoom's mid-line tests. On the DMG:
   firstwhite equal their pictures pixel for pixel. Strikethrough is 7 pixels
   off: its sprite search reads OAM while DMA writes it, and the OAM scan
   takes the line's sprites all at once.
+- **Cartridges:** all three parts of rtc3test (the MBC3 clock: ticks, halt,
+  rollovers, out-of-range values, sub-second writes) and mbc3-tester. The
+  clock runs on emulated time, so a run is the same every time; the page's
+  status line shows it.
 - **Mealybug Tearoom:** 22 of 24 PPU tests. The picture processor draws pixel
   by pixel (a background and a sprite queue fed by a six-step fetcher,
   modelled on SameBoy), so a palette, scroll, LCDC or WX write in the middle

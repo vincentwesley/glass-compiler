@@ -398,7 +398,7 @@ Glass Compiler compiles Pane to a WebAssembly 1.0 module
   sprite and colour for the page's pixel explainer.
 - **Sound:** four channels, the frame sequencer, sweep, envelopes, lengths,
   DMG power-off rules; mixed to 48 kHz stereo, played only when switched on.
-- **Cartridges:** no MBC, MBC1, MBC2, MBC3 (without its clock) and MBC5. The ROM
+- **Cartridges:** no MBC, MBC1, MBC2, MBC3 (its clock since M23, S47) and MBC5. The ROM
   is shared between snapshots.
 - **Rewind:** a snapshot at the start of each frame (about 50 KiB; five seconds
   kept). One instruction back restores the frame's snapshot and replays the
@@ -1192,3 +1192,33 @@ garbage collection.
   pixels.
 - **The pixel explainer** still works: each pixel carries its origin through
   the queues.
+
+## S47. The MBC3's real-time clock
+
+- **Why:** the last cartridge feature left out (S45 listed it), and the
+  collection grades it: rtc3test checks the clock's every rule against a
+  real MBC3, and mbc3-tester its banks.
+- **Emulated time, not the host's clock.** The crystal runs at 32768 Hz; the
+  clock counts 4194304 clocks a second, fed 4 clocks per M-cycle (2 in double
+  speed, since the cartridge's crystal does not speed up). A run is then the
+  same every time, which is what grading and the page's step-back replay
+  need. A real cartridge keeps time while the console is off; this one only
+  while it runs. Nothing is saved between visits (no battery RAM is saved
+  either).
+- **The rules, as rtc3test measures them:** seconds and minutes hold 6 bits,
+  hours 5, the day 9 (the control register's bit 0), and invalid bits read 0.
+  Only 59, 59 and 23 carry; a register past its range counts up to the top of
+  its bits and wraps to 0 without carrying. Day 511 rolls to 0 and sets the
+  sticky overflow bit 7. Bit 6 halts the clock and its sub-second counter.
+  Writing the seconds restarts the second; writing anything else does not.
+  Reads see the latched copy, taken when 0 then 1 is written to 6000–7FFF.
+- **The MBC30:** on a ROM over 2 MiB the bank register has 8 bits
+  (mbc3-tester's 4 MiB ROM).
+- **Driving rtc3test:** its parts are picked from a menu, so the CLI gained
+  `--press BUTTON@FROM-TO` (frames); the grader presses A, or down then A.
+- **Left out, with the reason:** mbc3-tester's Game Boy Color picture (its
+  green, #7BFF4A, is not the boot ROM's #7BFF31 that the collection itself
+  documents; the DMG picture passes), and Mealybug's `mbc3_rtc` and
+  `dma` tests (the collection has no reference pictures for them).
+- **Grade:** DMG 235 / 259, Game Boy Color 218 / 250 (453 / 509); every
+  earlier pass still passes.

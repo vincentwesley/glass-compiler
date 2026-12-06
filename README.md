@@ -67,9 +67,9 @@ registers, memory, the instruction about to run, the Game Boy's tiles, sprites
 and sound channels, and, for any pixel you click, where it came from. Step
 forwards and back. The CHIP-8 passes **9 of 9** graded tests of Timendus's
 suite, screens equal to its pictures pixel for pixel; the Game Boy passes
-**231 of 255** graded test ROMs (every Blargg, Mooneye and dmg-acid2 test, and
+**235 of 259** graded test ROMs (every Blargg, Mooneye and dmg-acid2 test, and
 most of wilbertpol's Mooneye fork, the picture suites and Mealybug Tearoom's
-mid-line tests), and the Game Boy Color **215 of 247**, cgb-acid2 included. Every test that does not pass is
+mid-line tests, and the MBC3 clock's rtc3test), and the Game Boy Color **218 of 250**, cgb-acid2 included. Every test that does not pass is
 listed on the page with the reason.
 
 ![Glass Console: Br8kout, with a pixel traced to the instruction that drew it](docs/screenshots/console-desktop-dark.png)
@@ -83,7 +83,7 @@ More in [packages/console/README.md](packages/console/README.md).
 | 1 | [Glass Compiler](packages/compiler) | Pane through tokens, syntax tree, bytecode and a stack VM, every stage linked | Unit tests, browser checks with axe | **Live** |
 | 2 | [Glass Wasm](packages/wasm) | A WebAssembly VM from scratch in Rust, with a debugger for the value stack, locals, linear memory and frames | The official WebAssembly 3.0 spec testsuite: 65,199 / 65,199; the threads testsuite: 551 / 551 | **Live** |
 | 3 | [Small C](packages/small-c) | Most of C compiled to WebAssembly in the spirit of chibicc: tokens, typed tree and Wasm, running in Glass Wasm | c-testsuite: 220 / 220 on two engines | **Live** |
-| 4 | [Glass Console](packages/console) | A CHIP-8, a Game Boy and a Game Boy Color, with registers, memory, tiles, sprites and every pixel's origin on show | CHIP-8 suite 9 / 9; Game Boy ROMs 231 / 255; Game Boy Color 215 / 247 | **Live** |
+| 4 | [Glass Console](packages/console) | A CHIP-8, a Game Boy and a Game Boy Color, with registers, memory, tiles, sprites and every pixel's origin on show | CHIP-8 suite 9 / 9; Game Boy ROMs 235 / 259; Game Boy Color 218 / 250 | **Live** |
 | 5 | [Glass Kernel](packages/kernel) | A RISC-V machine and Glass OS, a tiny teaching OS in C on it, with registers, page tables and processes on show | riscv-tests 141 / 141; Glass OS system tests 46 / 46 | **Live** |
 | 6 | [Glass Language Tools](packages/tools) | A language server for Pane, a VS Code extension and a playground showing every message | Known-answer LSP sessions: 32 / 32 | **Live** |
 

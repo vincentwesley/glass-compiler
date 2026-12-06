@@ -298,6 +298,31 @@ robustness pass) is in `packages/compiler/docs/`.
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
 
+## M23: the MBC3's real-time clock
+
+- **`gb/cart.rs`:** `Rtc` (`regs`, `latched`, `run`, `tick`, `write`,
+  `latch`) on cartridge types 0x0F and 0x10; `rtc_sel` maps a register at
+  A000–BFFF; the MBC30's eighth bank bit. Unit tests for the rollovers, halt
+  and the seconds write.
+- **`gb/mod.rs`:** `tick` runs the clock (4 clocks an M-cycle, 2 in double
+  speed).
+- **CLI:** `--press BUTTON@FROM-TO` (right, left, up, down, a, b, select,
+  start; frames, repeatable).
+- **Page:** `gb_state` has `rtc`; the status line shows "clock day N,
+  HH:MM:SS".
+- **`scripts/grade-gb.mjs`:** `cartridges` and `cgb-cartridges`: rtc3test's
+  three parts and mbc3-tester (DMG only; S47 says why).
+
+## Verification for M23 (local, 2026-12-06)
+
+- `node packages/console/scripts/grade-gb.mjs`: DMG 235 / 259, Game Boy
+  Color 218 / 250; every earlier pass still passes. Recorded with
+  `node scripts/record-results.mjs console`.
+- `cargo fmt --check`, clippy `-D warnings`, `cargo test -p glass-console`
+  (18): clean.
+- `npm run verify`, `check:site` (14 pages), `check:results`, console e2e
+  (34, 4 screenshot tests skipped) and hub e2e (32): pass.
+
 ## M22: a pixel pipeline for the Game Boy
 
 - **`gb/ppu.rs`:** the line is drawn dot by dot (`Line`, `draw_dot`,
@@ -915,8 +940,8 @@ robustness pass) is in `packages/compiler/docs/`.
   Verified live after the deploy: it runs, shows its grade, and opens in Glass
   Wasm with exit status 0.
 - Glass Console at `/glass-compiler/console/`: the CHIP-8 (9 / 9 graded test
-  ROMs) and the Game Boy at `/console/gameboy/` (231 / 255 since M22; the
-  Game Boy Color 215 / 247; every Blargg, Mooneye and acid2 test passes).
+  ROMs) and the Game Boy at `/console/gameboy/` (235 / 259 since M23; the
+  Game Boy Color 218 / 250; every Blargg, Mooneye and acid2 test passes).
 - Glass Kernel's machine at `/glass-compiler/kernel/`: riscv-tests 141 / 141
   graded, 1 skipped.
 - Glass Language Tools at `/glass-compiler/tools/` (M7): 32 / 32
@@ -950,7 +975,7 @@ robustness pass) is in `packages/compiler/docs/`.
   networking. WebAssembly programs get stdout and exit only: the `c` and `pane`
   hosts have no stdin or files yet.
 - The Game Boy passes every graded test ROM (S44) but has no link cable
-  partner, no MBC3 clock, and runs DMG cartridges on the Game Boy Color
+  partner, keeps the MBC3 clock only while it runs (emulated time), and runs DMG cartridges on the Game Boy Color
   without the boot ROM's colourisation.
 - Glass Console runs CHIP-8 only: SUPER-CHIP and XO-CHIP (and so the scrolling
   test) are out of scope.
