@@ -12,7 +12,8 @@
 // - a test with a picture beside it ("_dmg08_cgb04c.png", "_dmg08.png",
 //   "_cgb04c.png") must equal it pixel for pixel, Game Boy Color colours
 //   mapped as the runner maps them.
-//   node packages/console/scripts/grade-gambatte.mjs [--json]
+//   node packages/console/scripts/grade-gambatte.mjs [--json] [--fails] [--only <regexp>]
+// (--only grades just the tests whose path matches the regular expression.)
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -22,6 +23,7 @@ import { readPng } from './png.mjs';
 const root = resolve(import.meta.dirname, '../../..');
 const G = join(root, 'packages/console/gb-test-roms/gambatte');
 const json = process.argv.includes('--json');
+const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : '';
 
 execFileSync('node', [join(import.meta.dirname, 'fetch-gb-tests.mjs')], { stdio: json ? 'ignore' : 'inherit' });
 execFileSync('cargo', ['build', '--quiet', '--release', '-p', 'glass-console'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
@@ -37,7 +39,7 @@ const DIGITS = {
 
 const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
 const jobs = [];
-for (const f of walk(G).filter((f) => /\.gbc?$/.test(f)).sort()) {
+for (const f of walk(G).filter((f) => /\.gbc?$/.test(f) && new RegExp(only).test(relative(G, f))).sort()) {
   const s = f.replace(/\.gbc?$/, '');
   const b = s.slice(s.lastIndexOf('/') + 1);
   let dmg = null;

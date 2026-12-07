@@ -107,6 +107,10 @@ pub struct GameBoy {
     /// Game Boy Color: double speed (KEY1 bit 7), and a switch asked for (bit 0) that STOP makes.
     pub double_speed: bool,
     speed_switch: bool,
+    /// M-cycles left of the halt that follows a speed switch.
+    switch_halt: u32,
+    /// Dots the picture processor waits after a switch into double speed.
+    switch_freeze: u32,
     /// Game Boy Color: the work RAM bank at D000 (1–7; 0 means 1).
     svbk: u8,
     /// Game Boy Color VRAM DMA: source, destination, blocks of 16 bytes left minus one
@@ -200,6 +204,8 @@ impl GameBoy {
             ld_b_b: false,
             double_speed: false,
             speed_switch: false,
+            switch_halt: 0,
+            switch_freeze: 0,
             svbk: 1,
             hdma_src: 0,
             hdma_dst: 0x8000,
@@ -307,7 +313,12 @@ impl GameBoy {
             self.iflag |= IF_TIMER;
         }
         // In double speed the CPU and timer run twice as fast; the PPU and sound do not.
-        self.ppu_dots(if self.double_speed { 2 } else { 4 });
+        self.ppu.double_speed = self.double_speed;
+        let mut dots = if self.double_speed { 2 } else { 4 };
+        let frozen = self.switch_freeze.min(dots);
+        self.switch_freeze -= frozen;
+        dots -= frozen;
+        self.ppu_dots(dots);
         if !self.double_speed || self.cycles & 1 == 0 {
             self.apu.step();
         }
@@ -874,9 +885,14 @@ impl GameBoy {
         if self.halted {
             if self.ie & self.iflag & 0x1F == 0 {
                 self.tick();
+                if self.switch_halt > 0 {
+                    self.switch_halt -= 1;
+                    self.halted = self.switch_halt > 0;
+                }
                 return;
             }
             self.halted = false;
+            self.switch_halt = 0;
         }
         if self.interrupt() {
             return;
@@ -899,12 +915,30 @@ impl GameBoy {
         match op {
             0x00 => {}
             0x10 => {
+                let switch = self.cgb() && self.speed_switch;
+                if switch {
+                    // DIV is reset as STOP starts, as a write to it would
+                    // (TIMA can count); with IME off the reset holds for one
+                    // more M-cycle (SameBoy).
+                    self.poke(0xFF04, 0);
+                    if !self.ime {
+                        self.timer.held = true;
+                    }
+                }
                 self.fetch(); // STOP's second byte; no low-power mode here
-                if self.cgb() && self.speed_switch {
-                    // The Game Boy Color changes speed; DIV is reset.
+                if switch {
+                    // The Game Boy Color changes speed.
                     self.double_speed = !self.double_speed;
                     self.speed_switch = false;
-                    self.timer.counter = 0;
+                    // Into double speed the picture processor also waits 4 dots.
+                    self.switch_freeze = if self.double_speed { 4 } else { 0 };
+                    // Then the CPU halts, unless an interrupt is waiting: for
+                    // 0x20000 clocks at the new speed into double speed, 0x20008
+                    // out of it (SameBoy's figure; Gambatte's speedchange tests).
+                    if self.ie & self.iflag & 0x1F == 0 {
+                        self.halted = true;
+                        self.switch_halt = if self.double_speed { 0x20000 } else { 0x20008 } / 4;
+                    }
                 }
             }
             0x76 => {

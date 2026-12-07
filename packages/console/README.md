@@ -64,7 +64,7 @@ picture tests and Mealybug Tearoom's mid-line tests. On the DMG:
   by pixel (a background and a sprite queue fed by a six-step fetcher,
   modelled on SameBoy), so a palette, scroll, LCDC or WX write in the middle
   of a line shows from the pixel it reaches (DECISIONS S46).
-- **Gambatte's hardware tests:** 1,490 of 1,873 on the DMG and 2,188 of
+- **Gambatte's hardware tests:** 1,490 of 1,873 on the DMG and 2,375 of
   3,352 on the Game Boy Color, graded by the rules of Gambatte's own test
   runner (`node scripts/grade-gambatte.mjs`); thousands of ROMs that each
   time one register access to the clock cycle. The page counts them by
