@@ -36,7 +36,7 @@
 
 ## Current state
 
-- **M1 to M24 are done.**
+- **M1 to M25 are done.**
   - Glass Compiler (`/glass-compiler/`) compiles Pane to bytecode and WebAssembly.
   - Glass Wasm (`/wasm/`) is graded by the WebAssembly 3.0 testsuite
     (DECISIONS S36) and debugs
@@ -45,8 +45,8 @@
   - Glass Console's CHIP-8 (`/console/`, 9 / 9) and Game Boy
     (`/console/gameboy/`: every Blargg, Mooneye and acid2 test, S44; with
     wilbertpol's fork, the picture suites, Mealybug and rtc3test 235 / 259,
-    S45 to S47; Gambatte's hardware tests 1,363 / 1,873 and 2,073 / 3,352,
-    S48, `grade-gambatte.mjs`;
+    S45 to S47; Gambatte's hardware tests 1,490 / 1,873 and 2,188 / 3,352,
+    S48 and S49, `grade-gambatte.mjs`;
     the picture processor is a pixel pipeline since M22).
   - Glass Kernel (`/kernel/`): the RISC-V machine (riscv-tests 141 / 141, 1
     skip) and Glass OS on it (systest 46 / 46; every Pane and C example runs
@@ -75,8 +75,8 @@
   Mealybug tests (the CGB's TILE_SEL glitch, DMG window toggling), a
   dot-by-dot OAM scan (Strikethrough), the remaining wilbertpol timing
   tests, the CGB boot ROM's per-title palettes, a link cable,
-  the rest of Gambatte's tests (S48 lists what is left: OAM DMA, double
-  speed, VRAM DMA), GBMicrotest and SameSuite.
+  the rest of Gambatte's tests (S49 lists what is left: double speed,
+  VRAM DMA, the window, sound), GBMicrotest and SameSuite.
 - The stretch list is done. Owner-only steps are in NEEDS-VIN.md (publishing
   the VS Code extension; branch protection names).
 - Glass OS: rebuild with `node packages/kernel/scripts/build-os.mjs` (clang
