@@ -1292,3 +1292,29 @@ garbage collection.
 - **What is left, largest first:** double speed and speed changes, H-blank
   and general VRAM DMA, the CPU's pushes and pops during OAM DMA on the Game
   Boy Color, the window, LYC and STAT enable edge cases, and sound.
+
+## S50. Double speed
+
+- **Why:** after S49, 597 of the Game Boy Color's 1,164 failing Gambatte
+  tests ran in double speed or switched speed.
+- **The speed switch.** STOP with KEY1's bit 0 set resets DIV as a write to
+  it would (TIMA can count on the falling edge) before STOP's second byte,
+  and with IME off the reset holds one more M-cycle (SameBoy). The CPU then
+  halts unless an interrupt is waiting: SameBoy's 0x20008 clocks at the new
+  speed out of double speed; 0x20000 into it, where the picture processor
+  also waits 4 dots. The last two were found by grading neighbouring values
+  against the `speedchange` folder (the DIV tests pin the halt to the
+  M-cycle: 60 NOPs after it DIV still reads 0, 61 it reads 1).
+- **Mode 3's end in double speed.** STAT reads mode 0 a dot after the last
+  pixel leaves, the fine scroll not rounded to M-cycles; the mode 0
+  condition rises one M-cycle (2 dots) before. Single speed is unchanged.
+  Scanned against every `_ds` test: other leads pass from 506 to 600 of
+  972; this passes 663.
+- **Tried and kept as they were:** LY's change, the LY=LYC comparison and
+  OAM's lock at the end of a line moved no test, or lost some, when shifted
+  by a double-speed M-cycle.
+- **Grade:** Game Boy Color 2,375 / 3,352 (from 2,188); the DMG's 1,490 and
+  grade-gb's results unchanged.
+- **What is left, largest first:** H-blank and general VRAM DMA (most of the
+  `dma` folder), the speed switch's effect on sound and on the LCD's phase,
+  the window, LYC and STAT enable edge cases, and sound.

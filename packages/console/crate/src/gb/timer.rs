@@ -18,6 +18,8 @@ pub struct Timer {
     /// The reload happened during a write: `reloading` lasts into the next M-cycle.
     hold: bool,
     pub irq: bool,
+    /// DIV's reset is still held: the next M-cycle does not count.
+    pub held: bool,
 }
 
 impl Timer {
@@ -60,6 +62,10 @@ impl Timer {
             self.tima = self.tma;
             self.irq = true;
             self.reloading = true;
+        }
+        if self.held {
+            self.held = false;
+            return;
         }
         let before = self.bit();
         self.counter = self.counter.wrapping_add(4);

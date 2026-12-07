@@ -37,6 +37,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M23 | Glass Console: the MBC3's real-time clock | **Done** (2026-12-06) |
 | M24 | Glass Console: Gambatte's hardware tests | **Done** (2026-12-06) |
 | M25 | Glass Console: the buses during OAM DMA | **Done** (2026-12-07) |
+| M26 | Glass Console: double speed | **Done** (2026-12-07) |
 
 ## M1: what changed
 
@@ -301,6 +302,30 @@ robustness pass) is in `packages/compiler/docs/`.
 - One `runtime::exec_store_op` serves both the interpreter and the JIT's
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
+
+## M26: double speed
+
+- **`gb/mod.rs`:** STOP with a speed switch asked for resets DIV as a write
+  would, before its second byte (`Timer::held` keeps it at 0 one more
+  M-cycle when IME is off), then halts the CPU (`switch_halt`, M-cycles):
+  0x20000 clocks into double speed, 0x20008 out of it, unless an interrupt
+  is waiting. Into double speed the picture processor also waits 4 dots
+  (`switch_freeze`).
+- **`gb/ppu.rs`:** `Ppu::double_speed` (set each M-cycle). In double speed
+  mode 3 ends a dot after the last pixel with the fine scroll unrounded,
+  and the mode 0 condition rises 2 dots (one M-cycle) before STAT reads it.
+- **`scripts/grade-gambatte.mjs`:** `--only <regexp>` grades a subset.
+- **Grade:** Gambatte Game Boy Color 2,375 / 3,352 (from 2,188); the DMG
+  1,490 and grade-gb unchanged.
+
+## Verification for M26 (local, 2026-12-07)
+
+- `grade-gambatte.mjs` and `grade-gb.mjs` as above; recorded with
+  `node scripts/record-results.mjs console`.
+- `cargo fmt --check`, clippy `-D warnings`, `cargo test -p glass-console`
+  (19): clean.
+- `npm run verify`, `check:site` (14 pages), `check:results`, console e2e
+  (34, 4 screenshot tests skipped) and hub e2e (32): pass.
 
 ## M25: the buses during OAM DMA
 
@@ -1004,7 +1029,7 @@ robustness pass) is in `packages/compiler/docs/`.
 - Glass Console at `/glass-compiler/console/`: the CHIP-8 (9 / 9 graded test
   ROMs) and the Game Boy at `/console/gameboy/` (235 / 259 since M23; the
   Game Boy Color 218 / 250; every Blargg, Mooneye and acid2 test passes;
-  Gambatte's tests 1,490 / 1,873 and 2,188 / 3,352 since M25).
+  Gambatte's tests 1,490 / 1,873 and 2,375 / 3,352 since M26).
 - Glass Kernel's machine at `/glass-compiler/kernel/`: riscv-tests 141 / 141
   graded, 1 skipped.
 - Glass Language Tools at `/glass-compiler/tools/` (M7): 32 / 32

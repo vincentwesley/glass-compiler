@@ -160,6 +160,8 @@ pub struct Ppu {
     pub cgb: bool,
     /// Game Boy Color hardware, in its own mode or running a DMG cartridge.
     pub cgb_hw: bool,
+    /// The CPU runs at double speed (an M-cycle is 2 dots).
+    pub double_speed: bool,
     /// The VRAM bank the CPU sees (0 or 1).
     pub vbk: u8,
     /// Palette memory: 8 palettes × 4 colours × 2 bytes, for the background and for sprites.
@@ -215,6 +217,7 @@ impl Default for Ppu {
             rgb: vec![0x7FFF; LCD_W * LCD_H],
             cgb: false,
             cgb_hw: false,
+            double_speed: false,
             vbk: 0,
             // The boot ROM leaves the background palettes white.
             bg_pal: [0xFF; 64],
@@ -485,7 +488,9 @@ impl Ppu {
         }
         // In the M-cycle in which LY reads the next line, the comparison is false.
         self.lyc_eq = self.ly == self.lyc && !self.ly_early();
-        let hblank = self.mode == 0 || (self.ly < 144 && self.dot >= self.mode3_end - 4);
+        // One M-cycle: 2 dots in double speed.
+        let m = if self.double_speed { 2 } else { 4 };
+        let hblank = self.mode == 0 || (self.ly < 144 && self.dot >= self.mode3_end - m);
         let oam = self.mode == 2
             || (self.ly < 143 && self.dot >= 452)
             || if self.cgb_hw {
@@ -679,7 +684,13 @@ impl Ppu {
             // window/arg late_wy tests).
             let scx = (self.scx & 7) as u32;
             let win = if self.line.window_started { 3 } else { 0 };
-            self.mode3_end = d - lead + (4 - scx % 4) % 4 + win;
+            self.mode3_end = if self.double_speed {
+                // In double speed STAT reads mode 0 a dot after the last pixel,
+                // the fine scroll unrounded (Gambatte's *_ds tests).
+                d + 1 + win
+            } else {
+                d - lead + (4 - scx % 4) % 4 + win
+            };
         }
     }
 
