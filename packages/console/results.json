@@ -25,15 +25,15 @@
     },
     {
       "name": "Game Boy: Gambatte's hardware tests",
-      "passed": 1363,
-      "failed": 510,
+      "passed": 1490,
+      "failed": 383,
       "skipped": 0,
       "total": 1873
     },
     {
       "name": "Game Boy Color: Gambatte's hardware tests",
-      "passed": 2073,
-      "failed": 1279,
+      "passed": 2188,
+      "failed": 1164,
       "skipped": 0,
       "total": 3352
     },
@@ -2707,11 +2707,11 @@
     "gambatte": {
       "commit": "c-sp/gameboy-test-roms v7.0, gambatte/",
       "dmg": {
-        "passed": 1363,
+        "passed": 1490,
         "total": 1873
       },
       "cgb": {
-        "passed": 2073,
+        "passed": 2188,
         "total": 3352
       },
       "groups": [
@@ -3114,11 +3114,11 @@
         {
           "dir": "oamdma",
           "dmg": [
-            245,
+            372,
             393
           ],
           "cgb": [
-            186,
+            301,
             418
           ]
         },

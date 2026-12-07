@@ -1264,3 +1264,31 @@ garbage collection.
   DMA timing, sprites in double speed, the window, LYC and STAT enable edge
   cases, the sound registers' finer behaviour, and the LCD's offset after it
   is turned on.
+
+## S49. The buses during OAM DMA
+
+- **Why:** the `oamdma` folder was the largest group of Gambatte's tests
+  left after S48 (S48's list).
+- **What the tests pin:** OAM DMA reads one byte per M-cycle over one of the
+  machine's buses, and the CPU shares that bus.
+  - On the DMG a CPU write to an address on the same bus (cartridge and
+    VRAM, or work RAM) does not reach its address. The byte DMA copies
+    that M-cycle is replaced: by the written value, ANDed with the copied
+    byte when the source is work RAM (pages C0 to FF, FE and FF read as
+    echo RAM).
+  - The Game Boy Color has three buses: VRAM (8000 to 9FFF), work RAM
+    (C000 to FDFF) and the cartridge (the rest below FE00). Sources from
+    E000 read FF and count as the cartridge bus. A conflicting write
+    replaces the copied byte with its value, or with 0 from VRAM; on the
+    work RAM bus it is simply lost.
+  - FE00 to FFFF is no one's bus: high RAM and I/O stay reachable, and
+    writes to FE00 to FEFF are ignored while DMA runs.
+- **Kept out:** SameBoy's square-channel trigger delays (12 clocks from off,
+  8 when on) and its silence until the first duty step were tried against
+  the `sound` folder and moved no test. A delay fitted to the tests (about
+  120 clocks) passed 3 more, but nothing explains it, so it was not kept.
+- **Grade:** DMG 1,490 / 1,873, Game Boy Color 2,188 / 3,352 (from 1,363 and
+  2,073). Grade-gb is unchanged.
+- **What is left, largest first:** double speed and speed changes, H-blank
+  and general VRAM DMA, the CPU's pushes and pops during OAM DMA on the Game
+  Boy Color, the window, LYC and STAT enable edge cases, and sound.

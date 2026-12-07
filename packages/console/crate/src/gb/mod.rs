@@ -88,6 +88,9 @@ pub struct GameBoy {
     dma_delay: u8,
     /// The byte DMA moved on the last cycle: what the CPU reads on the same bus meanwhile.
     dma_byte: u8,
+    /// The OAM byte DMA copied in this M-cycle, if it copied one.
+    dma_last: u8,
+    dma_copied: bool,
     /// A DMA started while another runs: the old one keeps the bus during the new one's delay.
     dma_was_active: bool,
     dma_cycle: bool,
@@ -186,6 +189,8 @@ impl GameBoy {
             dma_pos: None,
             dma_delay: 0,
             dma_byte: 0xFF,
+            dma_last: 0,
+            dma_copied: false,
             dma_was_active: false,
             dma_cycle: false,
             cycles: 0,
@@ -347,6 +352,7 @@ impl GameBoy {
     fn dma_step(&mut self) {
         // OAM DMA: one setup cycle after the write to FF46, then one byte a cycle for 160 cycles.
         self.dma_cycle = false;
+        self.dma_copied = false;
         if let Some(pos) = self.dma_pos {
             if self.dma_delay > 0 {
                 self.dma_delay -= 1;
@@ -354,12 +360,18 @@ impl GameBoy {
                 self.dma_cycle = self.dma_was_active;
                 self.dma_was_active = false;
             } else {
-                // Sources at 0xE000 and above read the work RAM echo.
+                // Sources at 0xE000 and above read the work RAM echo on the
+                // DMG; on the Game Boy Color they read 0xFF from the cartridge's bus.
                 let src = ((self.dma as u16) << 8) | pos as u16;
-                let src = if src >= 0xE000 { src - 0x2000 } else { src };
-                let v = self.dma_source_read(src);
+                let v = match (src >= 0xE000, self.model == Model::Cgb) {
+                    (true, false) => self.dma_source_read(src - 0x2000),
+                    (true, true) => 0xFF,
+                    _ => self.dma_source_read(src),
+                };
                 self.dma_byte = v;
                 self.ppu.oam[pos as usize] = v;
+                self.dma_last = pos;
+                self.dma_copied = true;
                 self.dma_pos = if pos == 159 { None } else { Some(pos + 1) };
                 self.dma_cycle = true;
             }
@@ -423,13 +435,19 @@ impl GameBoy {
         let vram = |a: u16| (0x8000..=0x9FFF).contains(&a);
         let src = (self.dma as u16) << 8;
         if self.model == Model::Cgb {
-            // The Game Boy Color has the cartridge and work RAM on separate buses.
-            let cart = |a: u16| a < 0x8000 || (0xA000..0xC000).contains(&a);
-            let wram = |a: u16| (0xC000..0xFE00).contains(&a);
-            return (vram(addr) && vram(src))
-                || (cart(addr) && cart(src))
-                || (wram(addr) && wram(src));
+            // The Game Boy Color has the cartridge and work RAM on separate
+            // buses; DMA from E000 and above reads the cartridge's.
+            let bus = |a: u16| match a {
+                0x8000..=0x9FFF => 0,
+                0xC000..=0xFDFF => 1,
+                0xFE00..=0xFFFF => 3, // inside the chip: no bus
+                _ => 2,
+            };
+            let src_bus = if src >= 0xE000 { 2 } else { bus(src) };
+            return bus(addr) == src_bus;
         }
+        // DMA from FE00 and FF00 reads the work RAM echo.
+        let src = if src >= 0xE000 { src - 0x2000 } else { src };
         let external = |a: u16| a < 0x8000 || (0xA000..0xFE00).contains(&a);
         (vram(addr) && vram(src)) || (external(addr) && external(src))
     }
@@ -501,7 +519,27 @@ impl GameBoy {
     fn write(&mut self, addr: u16, v: u8) {
         self.tick();
         self.last_access = Some((addr, v, true));
-        if self.dma_active() && ((0xFE00..0xFF00).contains(&addr) || self.same_bus_as_dma(addr)) {
+        if self.dma_active() && (0xFE00..0xFF00).contains(&addr) {
+            return;
+        }
+        if self.dma_active() && self.same_bus_as_dma(addr) {
+            // The CPU drives the bus DMA is reading: the byte DMA copies in
+            // this cycle is the CPU's (Gambatte's oamdma busypush tests).
+            // (Not on the Game Boy Color's work RAM bus, where the write is lost.)
+            let wram = self.model == Model::Cgb && (0xC000..0xFE00).contains(&addr);
+            if self.dma_copied && !wram {
+                // Work RAM pulls the DMG's bus low: the byte is ANDed.
+                // On the Game Boy Color's VRAM bus it reads 0.
+                let v = if self.model != Model::Cgb && self.dma >= 0xC0 {
+                    v & self.dma_byte
+                } else if self.model == Model::Cgb && (0x80..0xA0).contains(&self.dma) {
+                    0
+                } else {
+                    v
+                };
+                self.ppu.oam[self.dma_last as usize] = v;
+                self.dma_byte = v;
+            }
             return;
         }
         self.poke(addr, v);
