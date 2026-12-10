@@ -40,7 +40,8 @@ export function recordedTable(rec: SpecRecord | null): string {
   const jitLine = jit
     ? `<p class="small">The command-line build also has a JIT that compiles WebAssembly to x86-64 machine code: with every function compiled before its first call, <strong>${fmt(jit.passed)} / ${fmt(jit.total)}</strong> commands pass. (This page runs the interpreter, so you can step through it.)</p>`
     : '';
-  return `<p class="spec-summary"><strong class="spec-big">${fmt(passed)} / ${fmt(total)}</strong> commands pass, in <strong>${clean} of ${rec.files.length}</strong> files. <span class="muted">Recorded from ${esc(rec.testsuite)}.</span></p>
+  return `<p class="spec-summary"><strong class="spec-big">${fmt(passed)} / ${fmt(total)}</strong> commands pass, in <strong>${clean} of ${rec.files.length}</strong> files.</p>
+<p class="small muted">Recorded from ${esc(rec.testsuite)}.</p>
 ${jitLine}
 <div class="table-wrap" role="region" aria-label="Spec testsuite results per file" tabindex="0">
 <table class="spec-table">

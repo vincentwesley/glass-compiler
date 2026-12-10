@@ -491,6 +491,20 @@
   color: var(--bad);
 }
 
+/* On a phone the long file names wrap, so the counts stay in view. */
+@media (max-width: 560px) {
+  .spec-table {
+    font-size: 13px;
+  }
+  .spec-table th,
+  .spec-table td {
+    padding: 4px 6px;
+  }
+  .spec-table th[scope='row'] code {
+    word-break: break-all;
+  }
+}
+
 progress {
   width: 12rem;
   height: 10px;

@@ -34,6 +34,12 @@ test('runtime errors match too, and broken programs make no module', async ({ pa
   await page.keyboard.type('print 1 + ;');
   await expect(page.locator('#wasm-meta')).toHaveText('no module');
   await expect(page.getByTestId('open-in-glass-wasm')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('run-on-glass-os')).toBeHidden();
+});
+
+test('a built-in example links forward to the same program on Glass OS', async ({ page }) => {
+  await page.locator('[data-testid="examples"]').selectOption('fizzbuzz');
+  await expect(page.getByTestId('run-on-glass-os')).toHaveAttribute('href', 'kernel/#follow=fizzbuzz');
 });
 
 test('a program that never finishes is not run on the real engine', async ({ page }) => {

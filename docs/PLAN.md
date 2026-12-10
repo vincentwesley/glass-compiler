@@ -122,6 +122,7 @@ Each milestone gets its own PR, merged when its checks pass.
 | M24 ✓ | **Glass Console: Gambatte's hardware tests** (done 2026-12-06) | Gambatte's 3,524 timing ROMs graded by its runner's rules (`grade-gambatte.mjs`, counts by folder on the page): mode 3 now ends where the pixel pipeline does, and the first frame's LY=LYC interrupt sees the next line a dot early (DECISIONS S48). DMG 1,363 / 1,873, Game Boy Color 2,073 / 3,352; grade-gb unchanged. |
 | M25 ✓ | **Glass Console: the buses during OAM DMA** (done 2026-12-07) | A CPU write on the bus OAM DMA is reading from lands in OAM in place of the byte DMA copies (ANDed with it on the DMG from work RAM, zero on the Game Boy Color from VRAM); the Game Boy Color's three buses and its sources above E000 (DECISIONS S49). Gambatte's tests DMG 1,490 / 1,873, Game Boy Color 2,188 / 3,352; grade-gb unchanged. |
 | M26 ✓ | **Glass Console: double speed** (done 2026-12-07) | A speed switch halts the CPU (0x20000 clocks into double speed, 0x20008 out) and resets DIV as a write at STOP; in double speed mode 3 ends a dot after the last pixel and the mode 0 interrupt rises 2 dots early (DECISIONS S50). Gambatte's tests Game Boy Color 2,375 / 3,352; the DMG and grade-gb unchanged. |
+| P1 ✓ | **Polish pass** (done 2026-12-10) | A survey of every page, then fixes: "Run it on Glass OS" links from both compilers to Glass Kernel's `#follow=`, deeper tree zoom, phone-width grade tables, a folded Game Boy failure list, clearer hub grade lines and tools log counts, dependency updates. |
 
 The stretch list is done.
 

@@ -38,6 +38,7 @@ robustness pass) is in `packages/compiler/docs/`.
 | M24 | Glass Console: Gambatte's hardware tests | **Done** (2026-12-06) |
 | M25 | Glass Console: the buses during OAM DMA | **Done** (2026-12-07) |
 | M26 | Glass Console: double speed | **Done** (2026-12-07) |
+| P1 | Polish: fixes, small UI and UX improvements, dependencies | **Done** (2026-12-10) |
 
 ## M1: what changed
 
@@ -302,6 +303,39 @@ robustness pass) is in `packages/compiler/docs/`.
 - One `runtime::exec_store_op` serves both the interpreter and the JIT's
   helper for the table, segment and bulk-memory instructions.
 - Glass OS's disk was rebuilt, since its `wasm` program is this VM.
+
+## P1: a polish pass
+
+A survey of all 14 pages (375 and 1440 px, dark and light, console errors,
+overflow, axe) found no errors or violations; these are the fixes it led to.
+
+- **Follow a program:** Glass Compiler's and Small C's WebAssembly panels show
+  "Run it on Glass OS" when the source is a built-in example; it opens Glass
+  Kernel at `#follow=<id>`, which picks that program and scrolls to it.
+- **Glass Compiler:** the syntax tree zooms out to 40% (was 60%), and fits a
+  wide tree to the panel down to 60% on its own.
+- **Phones:** grade tables no longer cut off their result column on Glass
+  Console, Glass Kernel and Glass Language Tools; Glass Wasm's spec table
+  keeps its counts visible and breaks long file names.
+- **Game Boy grade:** the list of tests that don't pass is folded and
+  scrolls, like the list of passes.
+- **Glass Wasm:** "Recorded from …" moved out of the summary line.
+- **Hub:** a grade line reads "N of M pass · K failing" (passes first).
+- **Glass Language Tools:** the message log's count says how many cursor-move
+  messages are hidden and that only the last 120 are shown.
+- **Dependencies:** Dependabot's minor and patch group (axe, `@types/node`,
+  ESLint, typescript-eslint, Vite, Vitest, CodeMirror), except
+  `@types/vscode`, which must match `engines.vscode` and is now ignored.
+  Small C now declares the CodeMirror packages it imports (it relied on
+  hoisting), and `npm audit fix` moved ESLint's `cross-spawn` past a
+  Windows-only advisory: `npm audit` reports 0.
+- Stale notes in "Known issues" and "Not done" fixed.
+
+## Verification for P1 (local, 2026-12-10)
+
+- After a clean `npm ci --ignore-scripts`: `npm run verify`, `check:site`
+  (14 pages) and `check:results` pass; e2e compiler 82, wasm 29, small-c 20,
+  console 34, kernel 18, tools 10, hub 32: all pass.
 
 ## M26: double speed
 
@@ -1005,9 +1039,8 @@ robustness pass) is in `packages/compiler/docs/`.
 
 ## Known issues
 
-- `npm audit` reports moderate advisories in the typescript-eslint dev chain
-  (dev only, not shipped); Dependabot tracks it.
-- Very wide syntax trees (long programs) still need horizontal scrolling.
+- Very wide syntax trees (long programs) still need horizontal scrolling below
+  40% zoom.
 - CSP `frame-ancestors` can't be set from a meta tag, and GitHub Pages can't send
   headers, so pages could be framed by another site.
 - The vendored `visual-check` script launches Playwright's expected Chromium
@@ -1046,10 +1079,9 @@ robustness pass) is in `packages/compiler/docs/`.
 
 ## Not done, and why
 
-- The JIT has no on-stack replacement (a long loop in a function entered
-  before it was compiled stays interpreted until its next call), keeps values in
-  memory slots rather than registers, and runs only on Linux x86-64 in the
-  command-line build. Floating-point min/max, rounding and conversions go
+- The JIT runs only on Linux x86-64 in the command-line build (it has values in
+  registers since M17, tail calls since M18 and on-stack replacement since
+  M19). Floating-point min/max, rounding and conversions go
   through helpers.
 - The VS Code extension has not been installed in a real VS Code (impossible
   here), and is not on the Marketplace or Open VSX (that needs Vin's accounts).
@@ -1076,8 +1108,6 @@ robustness pass) is in `packages/compiler/docs/`.
   (DECISIONS S16).
 - Wasm proposals beyond 3.0 and threads (memory64 is in; stack switching,
   shared-everything threads and so on): not attempted.
-- "Follow a program" lives on Glass Kernel's page and links out to each stage's
-  page; the other pages do not yet link forward to it.
 - e2e tests run locally, not in CI. That's a deliberate saving of Actions
   minutes (house rule); CI runs typecheck, lint, unit tests, builds and the site
   check.

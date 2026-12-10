@@ -118,7 +118,8 @@ test('the grade shows without JavaScript, with every failure explained', async (
   const first = failing[0];
   if (first) await expect(page.locator('.grade-table').nth(1)).toContainText(first.name);
   else await expect(page.locator('.grade-none')).toContainText('Every graded test passes');
-  await expect(page.locator('.grade-passes:not(.grade-folders) summary')).toContainText(`The ${recorded.results.length - failing.length} tests that pass`);
+  if (first) await expect(page.locator('.grade-fails summary')).toContainText(`The ${failing.length} tests that do not pass`);
+  await expect(page.locator('.grade-passes:not(.grade-folders, .grade-fails) summary')).toContainText(`The ${recorded.results.length - failing.length} tests that pass`);
   await ctx.close();
 });
 

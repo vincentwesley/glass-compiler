@@ -251,3 +251,10 @@
 }
 
 .grade-table tbody th { font-weight: 400; }
+
+/* On a phone the table wraps instead, so its result column stays in view. */
+@media (max-width: 600px) {
+  .grade-table {
+    min-width: 0;
+  }
+}

@@ -9,6 +9,8 @@ updates:
       # Hold majors that break the toolchain: typescript-eslint lags new TypeScript majors, @types/node must match the pinned Node.
       - { dependency-name: typescript, update-types: ["version-update:semver-major"] }
       - { dependency-name: "@types/node", update-types: ["version-update:semver-major"] }
+      # @types/vscode must match the extension's lowest supported VS Code (engines.vscode ^1.75.0), or vsce refuses to package it.
+      - { dependency-name: "@types/vscode" }
     groups:
       minor-and-patch: { update-types: [minor, patch] }
   - package-ecosystem: github-actions

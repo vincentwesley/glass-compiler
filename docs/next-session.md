@@ -36,7 +36,7 @@
 
 ## Current state
 
-- **M1 to M26 are done.**
+- **M1 to M26 are done**, and a polish pass (P1, HANDOVER).
   - Glass Compiler (`/glass-compiler/`) compiles Pane to bytecode and WebAssembly.
   - Glass Wasm (`/wasm/`) is graded by the WebAssembly 3.0 testsuite
     (DECISIONS S36) and debugs
