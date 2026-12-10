@@ -74,9 +74,11 @@ export function gameBoyGradeHtml(g: Grade | null): string {
     .filter((r) => r.outcome !== 'pass')
     .map((r) => `<tr><th scope="row"><code>${esc(r.name)}</code></th><td>${esc(SUITE_NAMES[r.suite] ?? r.suite)}</td><td>${esc(r.reason ?? '')}</td></tr>`)
     .join('');
+  const failing = gb.results.length - passed;
+  // Folded: the list is long, and the table by suite above already says where.
   const failTable = fails
-    ? `<h3 class="pixel-label grade-sub">Not passing, with the reason</h3>
-<div class="table-wrap" role="region" aria-label="Game Boy tests that do not pass" tabindex="0"><table class="grade-table"><thead><tr><th scope="col">Test</th><th scope="col">Suite</th><th scope="col">What happened</th></tr></thead><tbody>${fails}</tbody></table></div>`
+    ? `<details class="grade-passes grade-fails"><summary>The ${failing} tests that do not pass, with the reason</summary>
+<div class="table-wrap" role="region" aria-label="Game Boy tests that do not pass" tabindex="0"><table class="grade-table"><thead><tr><th scope="col">Test</th><th scope="col">Suite</th><th scope="col">What happened</th></tr></thead><tbody>${fails}</tbody></table></div></details>`
     : '<p class="grade-none">Every graded test passes on both machines.</p>';
   const passes = gb.results
     .filter((r) => r.outcome === 'pass')

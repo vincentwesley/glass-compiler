@@ -6,6 +6,7 @@ import { FALSE, FN, NIL, STR, TRUE } from '../lang/wasm/runtime';
 import { formatValue } from '../lang';
 import { NodeHighlighter } from './highlight';
 import type { State, Store } from './store';
+import { EXAMPLES } from '../examples';
 
 /** "i64.const 4611686018427387904" → "number 2", and the other boxed values. */
 export function describeConst(bits: bigint, strings: (ptr: number) => string | undefined): string {
@@ -37,8 +38,10 @@ export function mountWasm(body: HTMLElement, meta: HTMLElement, actions: HTMLEle
   const list = h('div', { class: 'wasm-funcs', role: 'group', 'aria-label': 'WebAssembly instructions. Use arrow keys to move.' });
   const runtime = h('details', { class: 'wasm-runtime' });
   const open = h('a', { class: 'btn btn-small btn-primary', href: 'wasm/', 'data-testid': 'open-in-glass-wasm' }, 'Open in Glass Wasm');
+  // The examples are on Glass OS's disk too: offer to follow one there.
+  const onOs = h('a', { class: 'btn btn-small', 'data-testid': 'run-on-glass-os', hidden: true }, 'Run it on Glass OS');
   const check = h('p', { class: 'wasm-check small', role: 'status' });
-  actions.append(open, check);
+  actions.append(open, onOs, check);
   body.append(list, runtime);
   roving(list, '.winstr');
   let checkRun = 0;
@@ -81,6 +84,9 @@ export function mountWasm(body: HTMLElement, meta: HTMLElement, actions: HTMLEle
   const render = () => {
     const s = store.state;
     hl.reset();
+    const example = EXAMPLES.find((e) => e.source === s.build.source);
+    onOs.hidden = !example;
+    if (example) onOs.setAttribute('href', `kernel/#follow=${example.id}`);
     if (s.build.diagnostics.length > 0) {
       list.replaceChildren(h('p', { class: 'empty' }, 'Fix the errors in the source and the WebAssembly appears here.'));
       runtime.replaceChildren();

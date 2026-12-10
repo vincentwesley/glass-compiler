@@ -4,14 +4,16 @@ import { NodeHighlighter } from './highlight';
 import type { Store } from './store';
 import { BOX_HEIGHT, layoutTree } from './tree-layout';
 
-const ZOOMS = [0.6, 0.8, 1, 1.25];
+const ZOOMS = [0.4, 0.5, 0.6, 0.8, 1, 1.25];
+/** The smallest zoom picked on its own; smaller ones are there to see a whole wide tree. */
+const MIN_AUTO = 2;
 /** Roles worth labelling on edges; left/right of an operator are obvious from position. */
 const SHOWN_ROLES = new Set(['cond', 'then', 'else', 'body', 'init', 'value', 'callee']);
 
 /** Stage 2: the syntax tree, laid out as SVG. */
 export function mountTree(body: HTMLElement, count: HTMLElement, tools: HTMLElement, store: Store) {
   const hl = new NodeHighlighter();
-  let zoom = 2;
+  let zoom = ZOOMS.indexOf(1);
   let userZoomed = false;
   let size = { width: 0, height: 0 };
 
@@ -121,8 +123,8 @@ export function mountTree(body: HTMLElement, count: HTMLElement, tools: HTMLElem
     if (!userZoomed) {
       // Pick the largest zoom (up to 100%) that fits the panel's width.
       const available = body.clientWidth - 4;
-      zoom = 0;
-      for (let i = ZOOMS.indexOf(1); i >= 0; i--) {
+      zoom = MIN_AUTO;
+      for (let i = ZOOMS.indexOf(1); i >= MIN_AUTO; i--) {
         if (available <= 0 || layout.width * ZOOMS[i]! <= available) {
           zoom = i;
           break;

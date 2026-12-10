@@ -63,8 +63,11 @@ function start() {
   };
   function renderLog() {
     logDirty = false;
-    const shown = client.log.filter((l) => showCursor.checked || !CURSOR_METHODS.has(methodOf(l))).slice(-120).reverse();
-    byId('messages-meta').textContent = `${client.log.length} messages`;
+    const kept = client.log.filter((l) => showCursor.checked || !CURSOR_METHODS.has(methodOf(l)));
+    const shown = kept.slice(-120).reverse();
+    const hidden = client.log.length - kept.length;
+    // Say how many the list leaves out, so the count matches what is there.
+    byId('messages-meta').textContent = `${client.log.length} messages${hidden ? ` · ${hidden} from cursor moves hidden` : ''}${kept.length > 120 ? ' · the last 120 shown' : ''}`;
     msgEl.replaceChildren(
       ...shown.map((l) => {
         const kind = l.msg.method ? (l.msg.id !== undefined ? 'request' : 'notification') : l.msg.error ? 'error' : 'response';

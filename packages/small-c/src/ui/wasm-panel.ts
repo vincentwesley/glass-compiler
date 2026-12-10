@@ -3,6 +3,7 @@ import { encodeBytes } from '@glass/ui/share';
 import type { Ins } from '@glass/wasm-encode';
 import { NodeHighlighter } from './highlight';
 import type { Store } from './store';
+import { EXAMPLES } from '../examples';
 
 const text = (ins: Ins) => (ins.imm?.length ? `${ins.op} ${ins.imm.map(String).join(' ')}` : ins.op);
 
@@ -12,7 +13,9 @@ export function mountWasm(body: HTMLElement, meta: HTMLElement, actions: HTMLEle
   const list = h('div', { class: 'wasm-funcs', role: 'group', 'aria-label': 'WebAssembly instructions. Use arrow keys to move.' });
   const library = h('details', { class: 'wasm-runtime' });
   const open = h('a', { class: 'btn btn-small btn-primary', href: '../wasm/', 'data-testid': 'open-in-glass-wasm' }, 'Open in Glass Wasm');
-  actions.append(open);
+  // The examples are on Glass OS's disk too: offer to follow one there.
+  const onOs = h('a', { class: 'btn btn-small', 'data-testid': 'run-on-glass-os', hidden: true }, 'Run it on Glass OS');
+  actions.append(open, onOs);
   body.append(list, library);
   roving(list, '.winstr');
   list.addEventListener('click', (e) => {
@@ -23,6 +26,9 @@ export function mountWasm(body: HTMLElement, meta: HTMLElement, actions: HTMLEle
   const render = () => {
     const { build } = store.state;
     hl.reset();
+    const example = EXAMPLES.find((e) => e.source === build.source);
+    onOs.hidden = !example;
+    if (example) onOs.setAttribute('href', `../kernel/#follow=${example.id}`);
     const w = build.wasm;
     if (!w) {
       list.replaceChildren(h('p', { class: 'empty' }, 'Fix the errors in the source and the WebAssembly appears here.'));

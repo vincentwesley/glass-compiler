@@ -53,8 +53,8 @@ describe('hub rendering', () => {
     expect(pipeline(planned).match(/series\/wasm\//g)).toHaveLength(2);
   });
 
-  it('puts failures first in a grade line and mentions skips', () => {
-    expect(gradeLine({ name: 'x', passed: 9, failed: 1, skipped: 2, total: 12 })).toBe('1 failing, 9 of 12 pass (2 skipped)');
+  it('gives the passes, then failures and skips, in a grade line', () => {
+    expect(gradeLine({ name: 'x', passed: 9, failed: 1, skipped: 2, total: 12 })).toBe('9 of 12 pass · 1 failing (2 skipped)');
     expect(gradeTable(null)).toContain('No recorded results yet');
     expect(gradeTable(results)).toContain('<td data-label="Pass">167</td>');
   });

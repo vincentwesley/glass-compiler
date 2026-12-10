@@ -544,8 +544,12 @@ async function start() {
       diskPrograms = [];
     }
     for (const p of diskPrograms) followPick.append(h('option', { value: p.id }, `${p.title} (${p.lang === 'pane' ? 'Pane' : 'C'})`));
-    followPick.value = diskPrograms.find((p) => p.id === 'fizzbuzz')?.id ?? diskPrograms[0]?.id ?? '';
+    // #follow=<id>, from the other pages' "Run it on Glass OS": pick that program and show the panel.
+    const asked = /^#follow=([\w-]+)$/.exec(window.location.hash)?.[1];
+    const wanted = diskPrograms.find((p) => p.id === asked);
+    followPick.value = wanted?.id ?? diskPrograms.find((p) => p.id === 'fizzbuzz')?.id ?? diskPrograms[0]?.id ?? '';
     renderFollow(true);
+    if (wanted) byId('panel-follow').scrollIntoView({ block: 'start' });
   })();
 
   // ------------------------------------------------------------ status and the loop

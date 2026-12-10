@@ -22,9 +22,9 @@ export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
 const sourceUrl = (m: Member) => `${SITE.repo}/tree/main/${m.pkg}`;
 const num = (i: number) => String(i + 1).padStart(2, '0');
 
-/** "167 of 167 unit tests pass", or the failures first when there are any. */
+/** "167 of 167 pass", then any failures and skips: "9 of 12 pass · 1 failing (2 skipped)". */
 export function gradeLine(s: Suite): string {
-  const lead = s.failed > 0 ? `${s.failed} failing, ${s.passed} of ${s.total} pass` : `${s.passed} of ${s.total} pass`;
+  const lead = s.failed > 0 ? `${s.passed} of ${s.total} pass · ${s.failed} failing` : `${s.passed} of ${s.total} pass`;
   return s.skipped > 0 ? `${lead} (${s.skipped} skipped)` : lead;
 }
 

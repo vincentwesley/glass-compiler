@@ -374,7 +374,23 @@
   margin: var(--s3) 0;
 }
 
+.grade-fails .table-wrap {
+  max-height: 520px;
+}
+
+.grade-passes summary {
+  cursor: pointer;
+  color: var(--accent-ink);
+}
+
 .grade-passes ul {
   columns: 3 16em;
   font-size: var(--step--1);
+}
+
+/* On a phone the table wraps instead, so its result column stays in view. */
+@media (max-width: 600px) {
+  .grade-table {
+    min-width: 0;
+  }
 }

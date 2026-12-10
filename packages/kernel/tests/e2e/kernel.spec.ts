@@ -72,6 +72,12 @@ test('follows a Pane program through WebAssembly and Glass Wasm into a Glass OS 
   expect(problems).toEqual([]);
 });
 
+test('#follow= picks the program that another page linked to', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('glass-kernel-tour-done', '1'));
+  await page.goto('./#follow=qsort');
+  await expect(page.locator('#follow-pick')).toHaveValue('qsort');
+});
+
 for (const theme of ['dark', 'light'] as const) {
   test(`${theme}: runs the traps program to the end, no errors, no other origins, no overflow, axe clean`, async ({ page }) => {
     const problems = watch(page);

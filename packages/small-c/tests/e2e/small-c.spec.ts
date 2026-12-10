@@ -68,6 +68,13 @@ test('editing recompiles; errors point at the line and stop the run', async ({ p
   await expect(page.locator('.diag')).toContainText('"x" is not declared');
   await expect(page.locator('.run-status')).toContainText('Not running');
   await expect(page.getByTestId('open-in-glass-wasm')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('run-on-glass-os')).toBeHidden();
+});
+
+test('a built-in example links forward to the same program on Glass OS', async ({ page }) => {
+  await open(page);
+  await page.locator('#examples').selectOption('qsort');
+  await expect(page.getByTestId('run-on-glass-os')).toHaveAttribute('href', '../kernel/#follow=qsort');
 });
 
 test('a program that never ends is stopped, and the page stays responsive', async ({ page }) => {
