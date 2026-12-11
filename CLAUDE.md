@@ -108,3 +108,16 @@ Before a session ends, update `docs/next-session.md`. Both of Vin's Claude accou
 - Waiting on Vin: anything only Vin can do, or "nothing"
 
 Commit it with the session's work. Skip this only when the session changed nothing.
+
+## Done when
+
+Each Glass package in this repo has its own finish line:
+
+- **Glass Compiler (LEARN-07):** Live on GitHub Pages where you can type a program and step through tokens, syntax tree, bytecode and the VM, with a README.
+- **Glass Console (LEARN-15):** The Game Boy emulator is live in the browser with the glass debugger, passing the Blargg, Mooneye and acid2 suites, with the pass counts in the README.
+- **Glass Kernel (LEARN-26):** Live on the Glass series hub with the RISC-V machine running Glass OS in the browser, riscv-tests and systest passing in CI, and the scheduler, paging and syscall views working.
+- **Glass Language Tools (TOOL-24):** The Pane VS Code extension is installable (Marketplace, Open VSX or the .vsix on the page) with highlighting, errors, hover and go-to-definition, the playground is live on the Glass hub, and the known-answer tests pass.
+- **Glass Wasm (LEARN-28):** The playground is live and the VM passes the full WebAssembly spec test suite in CI, with the pass count in the README.
+- **Small C (LEARN-29):** The compiler is live in the browser showing tokens, syntax tree and generated Wasm, and passes c-testsuite in CI with the count in the README.
+
+Once a package meets its line, that package is finished: don't add features or polish, only fix real bugs.
