@@ -1,5 +1,12 @@
 # Next session
 
+## Status
+- Status: Shipped
+- Updated: 2026-12-22
+- This session: added this Status block so the DevPulse hub can show the project's stage (docs only, no code change).
+- Next step: nothing planned; the project is at its Done when. Fix only real bugs.
+- Waiting on Vin: merging #36 (X link @Vinnql_), #37 (tracker rule and this block, docs only) and Dependabot #34 and #35.
+
 ## Before anything
 
 1. Read `CLAUDE.md`, then `docs/HANDOVER.md`, `docs/PLAN.md`,
