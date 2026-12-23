@@ -2,10 +2,10 @@
 
 ## Status
 - Status: Shipped
-- Updated: 2026-12-22
-- This session: added this Status block so the DevPulse hub can show the project's stage (docs only, no code change).
+- Updated: 2026-12-23
+- This session: bug fix (manager bug hunt, Manager Queue 57). Opening a share link in Glass Wasm saved the shared module over your own with no way back, and picking an example did the same; in Glass Compiler and Small C your own program could be restored after a share link only until the page reloaded. Now each app keeps your own program aside (`<draft key>.before-share`) until you press Restore, and Glass Wasm's examples leave your module saved. New e2e checks in all three.
 - Next step: nothing planned; the project is at its Done when. Fix only real bugs.
-- Waiting on Vin: merging #36 (X link @Vinnql_), #37 (tracker rule and this block, docs only) and Dependabot #34 and #35.
+- Waiting on Vin: merging the share-link fix PR (fix/glass-wasm-keep-own-module), #36 (X link @Vinnql_), #37 (tracker rule and this block, docs only) and Dependabot #34 and #35.
 
 ## Before anything
 
