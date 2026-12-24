@@ -81,7 +81,7 @@ More in [packages/console/README.md](packages/console/README.md).
 
 | # | Project | What it is | Graded by | Status |
 | --- | --- | --- | --- | --- |
-| 1 | [Glass Compiler](packages/compiler) | Pane through tokens, syntax tree, bytecode and a stack VM, every stage linked | Unit tests, browser checks with axe | **Live** |
+| 1 | [Glass Compiler](packages/compiler) | Pane through tokens, syntax tree, bytecode and a stack VM, every stage linked | Unit tests: 251 / 251; browser checks with axe | **Live** |
 | 2 | [Glass Wasm](packages/wasm) | A WebAssembly VM from scratch in Rust, with a debugger for the value stack, locals, linear memory and frames | The official WebAssembly 3.0 spec testsuite: 65,199 / 65,199; the threads testsuite: 551 / 551 | **Live** |
 | 3 | [Small C](packages/small-c) | Most of C compiled to WebAssembly in the spirit of chibicc: tokens, typed tree and Wasm, running in Glass Wasm | c-testsuite: 220 / 220 on two engines | **Live** |
 | 4 | [Glass Console](packages/console) | A CHIP-8, a Game Boy and a Game Boy Color, with registers, memory, tiles, sprites and every pixel's origin on show | CHIP-8 suite 9 / 9; Game Boy ROMs 235 / 259; Game Boy Color 218 / 250 | **Live** |
