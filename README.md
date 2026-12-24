@@ -5,7 +5,9 @@ built from scratch with the glass left off. Each one is a compiler, a virtual
 machine, a console or a kernel you can watch working. Click any part and see
 where it came from and where it goes next. Real test suites grade every one.
 
-**The series:** https://vincentwesley.github.io/glass-compiler/series/
+**Live:** https://vincentwesley.github.io/glass-compiler/series/ (the whole series) · **Stage:** finished; only real bugs get fixed
+
+![Glass Compiler on a desktop, dark theme, with a + selected in the Fibonacci example](docs/screenshots/desktop-dark.png)
 
 ## Glass Compiler (live)
 
@@ -16,8 +18,6 @@ every stage of a real compiler work on it: the tokens, the syntax tree, the
 bytecode, and a virtual machine stepping through it with its stack and variables
 on show. Every stage is linked. Click a `+` in your code and its token, its tree
 node, the `ADD` instruction and every VM step that ran it all light up together.
-
-![Glass Compiler on a desktop, dark theme, with a + selected in the Fibonacci example](docs/screenshots/desktop-dark.png)
 
 | Desktop, light theme | Phone, dark theme |
 | --- | --- |
