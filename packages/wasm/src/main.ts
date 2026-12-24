@@ -51,6 +51,24 @@ function saveDraft(text: string) {
   }
 }
 
+/** The visitor's own module, kept aside when a share link replaces it, until they restore it or edit the new one. */
+const BACKUP_KEY = `${DRAFT_KEY}.before-share`;
+function loadBackup(): string | null {
+  try {
+    return window.localStorage.getItem(BACKUP_KEY);
+  } catch {
+    return null;
+  }
+}
+function saveBackup(text: string | null) {
+  try {
+    if (text === null) window.localStorage.removeItem(BACKUP_KEY);
+    else window.localStorage.setItem(BACKUP_KEY, text);
+  } catch {
+    // Storage blocked: the backup lives only as long as the draft does.
+  }
+}
+
 async function start() {
   document.documentElement.classList.add('js');
   mountThemeToggle(byId<HTMLButtonElement>('theme-toggle'));
@@ -78,6 +96,9 @@ async function start() {
     const shared = sourceFromFragment(window.location.hash, 'wat');
     if (shared !== null) {
       window.history.replaceState(null, '', window.location.href.split('#')[0]);
+      // Opening a share link must not lose the visitor's own module: keep it aside, once, for Restore.
+      const own = loadDraft();
+      if (own !== null && own !== shared && !EXAMPLES.some((e) => e.source === own)) saveBackup(own);
       saveDraft(shared);
     }
     return shared;
@@ -259,6 +280,23 @@ async function start() {
     const ex = exampleFor(src);
     select.value = ex ? ex.id : OWN;
     blurb.textContent = ex ? ex.blurb : 'Your own module. Edit freely: it is saved in this browser only.';
+    const backup = loadBackup();
+    if (backup !== null && backup !== src) {
+      blurb.append(
+        ' ',
+        h('button', {
+          type: 'button',
+          class: 'linkish',
+          onclick: () => {
+            saveBackup(null);
+            sourceEl.value = backup;
+            saveDraft(backup);
+            describe(backup);
+            loadModule(backup);
+          },
+        }, 'Restore my previous module'),
+      );
+    }
   };
   select.addEventListener('change', () => {
     if (select.value === OWN) {
@@ -270,8 +308,8 @@ async function start() {
     }
     const ex = EXAMPLES.find((e) => e.id === select.value);
     if (!ex) return;
+    // Looking at an example leaves the saved module alone, so "Your module" brings it back.
     sourceEl.value = ex.source;
-    saveDraft(ex.source);
     describe(ex.source);
     loadModule(ex.source, ex.run);
   });
