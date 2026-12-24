@@ -182,8 +182,14 @@ test('a share link keeps your own code restorable', async ({ page }) => {
   await expect(page.locator('#example-blurb')).toContainText('shared with you');
   expect(page.url()).not.toContain('#code=');
 
+  // Still restorable after a reload (the shared program is what reopens).
+  await page.reload();
+  await expect(page.locator('.chip-lex', { hasText: '"theirs"' })).toBeVisible();
   await page.getByRole('button', { name: 'Restore my previous code' }).click();
   await expect(page.locator('.chip-lex', { hasText: '"mine"' })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.chip-lex', { hasText: '"mine"' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Restore my previous code' })).toHaveCount(0);
 });
 
 test('editing an example switches the menu to "Your code"', async ({ page }) => {

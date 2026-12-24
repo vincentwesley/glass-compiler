@@ -47,6 +47,24 @@ function saveDraft(text: string) {
   }
 }
 
+/** The visitor's own program, kept aside when a share link replaces it, so Restore still works after a reload. */
+const BACKUP_KEY = `${DRAFT_KEY}.before-share`;
+function loadBackup(): string | null {
+  try {
+    return window.localStorage.getItem(BACKUP_KEY);
+  } catch {
+    return null;
+  }
+}
+function saveBackup(text: string | null) {
+  try {
+    if (text === null) window.localStorage.removeItem(BACKUP_KEY);
+    else window.localStorage.setItem(BACKUP_KEY, text);
+  } catch {
+    // Storage blocked: the backup lives only as long as this page.
+  }
+}
+
 /** Read a shared program from the address bar, then tidy the address bar. */
 function takeSharedFromHash(): string | null {
   const shared = sourceFromHash(window.location.hash);
@@ -59,8 +77,10 @@ function start() {
   const draft = loadDraft();
   const shared = takeSharedFromHash();
   // Opening a share link must not lose the visitor's own work: keep it aside.
-  let backup: string | null = shared !== null && draft !== null && draft !== shared ? draft : null;
+  let backup: string | null = shared !== null && draft !== null && draft !== shared && !EXAMPLES.some((e) => e.source === draft) ? draft : loadBackup();
+  if (shared !== null && backup === draft) saveBackup(draft);
   const initial = shared ?? draft ?? EXAMPLES[0]!.source;
+  if (backup === initial) { backup = null; saveBackup(null); }
   if (shared !== null) saveDraft(shared);
   const first = build(initial);
   const store = new Store({ build: first, links: buildLinks(first), selected: null, origin: null, step: 0, playing: false, follow: true });
@@ -153,6 +173,7 @@ function start() {
           class: 'linkish',
           onclick: () => {
             backup = null;
+            saveBackup(null);
             loadProgram(saved);
             showOwn('Your own program, restored.');
           },
@@ -170,7 +191,7 @@ function start() {
     const matching = EXAMPLES.find((e) => e.source === source);
     if (matching) showExample(matching.id);
     else if (isShared) showOwn('A program someone shared with you.', true);
-    else showOwn('Your own program, restored from last time.');
+    else showOwn('Your own program, restored from last time.', true);
   };
   function markEdited(doc: string) {
     const current = EXAMPLES.find((e) => e.id === select.value);
@@ -190,7 +211,10 @@ function start() {
     const incoming = takeSharedFromHash();
     if (incoming === null) return;
     const current = editor.getDoc();
-    if (current !== incoming) backup = current;
+    if (current !== incoming && !EXAMPLES.some((e) => e.source === current)) {
+      backup = current;
+      saveBackup(current);
+    }
     loadProgram(incoming);
     describeProgram(incoming, true);
   });
