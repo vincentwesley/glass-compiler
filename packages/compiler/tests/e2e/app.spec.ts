@@ -303,3 +303,40 @@ test('never scrolls sideways', async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test.describe('short window with the tour open', () => {
+  // Found 29 Dec 2026: the tour card floats over the page, and Tab or Shift+Tab past it landed on controls hidden
+  // underneath (the pipeline links, the credits). While it is open, focus must always land somewhere it can be seen.
+  test.use({ viewport: { width: 640, height: 400 }, reducedMotion: 'reduce' }); // no smooth scrolling to wait for
+  test('keyboard focus is never hidden under the tour card', async ({ page }) => {
+    await open(page, { tour: true });
+    await expect(page.locator('[data-testid="tour"]')).toBeVisible();
+    const hidden: string[] = [];
+    for (const key of ['Tab', 'Shift+Tab']) {
+      for (let i = 0; i < 60; i++) {
+        await page.keyboard.press(key);
+        const check = () =>
+          page.evaluate(() => {
+            const el = document.activeElement as HTMLElement | null;
+            const card = document.querySelector('[data-testid="tour"]');
+            if (!el || el === document.body || !card || card.contains(el) || el.closest('svg')) return '';
+            const r = el.getBoundingClientRect();
+            if (!r.height || r.height > innerHeight / 2) return ''; // a control taller than the free space can't fit
+            // Hidden = none of five points across it reaches the control (the card, or nothing, is on top there).
+            const seen = [[0.5, 0.5], [0.1, 0.2], [0.9, 0.8], [0.1, 0.8], [0.9, 0.2]].some(([x, y]) => {
+              const at = document.elementFromPoint(r.left + r.width * x!, r.top + r.height * y!);
+              return !!at && (el.contains(at) || at.contains(el));
+            });
+            return seen ? '' : `${el.tagName} ${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 30)}`;
+          });
+        let hit = await check();
+        if (hit) {
+          await page.waitForTimeout(300); // let a scroll settle
+          hit = await check();
+        }
+        if (hit) hidden.push(hit);
+      }
+    }
+    expect(hidden).toEqual([]);
+  });
+});
