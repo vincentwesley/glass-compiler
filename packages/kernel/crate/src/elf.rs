@@ -40,9 +40,18 @@ impl Elf {
         let phnum = u16_at(b, 44).ok_or_else(bad)? as usize;
         let shentsize = u16_at(b, 46).ok_or_else(bad)? as usize;
         let shnum = u16_at(b, 48).ok_or_else(bad)? as usize;
+        // Entries smaller than an ELF32 header entry would make every index
+        // read the same bytes again: 65,535 copies of one big segment were
+        // enough to run a browser tab out of memory.
+        if phnum > 0 && phentsize < 32 {
+            return Err(format!("the ELF file's program header entries are {phentsize} bytes (at least 32 expected)"));
+        }
+        if shnum > 0 && shentsize < 40 {
+            return Err(format!("the ELF file's section header entries are {shentsize} bytes (at least 40 expected)"));
+        }
         let mut segments = Vec::new();
         for i in 0..phnum {
-            let p = phoff + i * phentsize;
+            let p = phoff.checked_add(i * phentsize).ok_or_else(bad)?;
             if u32_at(b, p).ok_or_else(bad)? != 1 {
                 continue; // PT_LOAD only
             }
@@ -50,7 +59,10 @@ impl Elf {
             let paddr = u32_at(b, p + 12).ok_or_else(bad)?;
             let filesz = u32_at(b, p + 16).ok_or_else(bad)? as usize;
             let memsz = u32_at(b, p + 20).ok_or_else(bad)?;
-            let data = b.get(off..off + filesz).ok_or_else(bad)?.to_vec();
+            let data = b
+                .get(off..off.checked_add(filesz).ok_or_else(bad)?)
+                .ok_or_else(bad)?
+                .to_vec();
             segments.push(Segment {
                 addr: paddr,
                 data,
@@ -60,18 +72,23 @@ impl Elf {
         // The symbol table, for tohost and for the page's labels.
         let mut symbols = Vec::new();
         for i in 0..shnum {
-            let s = shoff + i * shentsize;
+            let s = shoff.checked_add(i * shentsize).ok_or_else(bad)?;
             if u32_at(b, s + 4) != Some(2) {
                 continue; // SHT_SYMTAB
             }
             let off = u32_at(b, s + 16).ok_or_else(bad)? as usize;
             let size = u32_at(b, s + 20).ok_or_else(bad)? as usize;
             let link = u32_at(b, s + 24).ok_or_else(bad)? as usize;
-            let strtab = shoff + link * shentsize;
+            let strtab = link
+                .checked_mul(shentsize)
+                .and_then(|x| x.checked_add(shoff))
+                .ok_or_else(bad)?;
             let stroff = u32_at(b, strtab + 16).ok_or_else(bad)? as usize;
             for k in 0..size / 16 {
-                let e = off + k * 16;
-                let name_at = stroff + u32_at(b, e).ok_or_else(bad)? as usize;
+                let e = off.checked_add(k * 16).ok_or_else(bad)?;
+                let name_at = stroff
+                    .checked_add(u32_at(b, e).ok_or_else(bad)? as usize)
+                    .ok_or_else(bad)?;
                 let value = u32_at(b, e + 4).ok_or_else(bad)?;
                 let end = b
                     .get(name_at..)
@@ -145,5 +162,32 @@ pub mod tests {
         let mut short = elf_with(0x8000_0000, &[1, 2, 3, 4]);
         short.truncate(60);
         assert!(Elf::parse(&short).is_err());
+    }
+
+    /// A program header entry size of 0 made all 65,535 entries read the same
+    /// loadable segment, one copy each (gigabytes for a big segment).
+    #[test]
+    fn rejects_entry_sizes_too_small_to_be_real() {
+        let mut b = elf_with(0x8000_0000, &[0; 1024]);
+        b[42..44].copy_from_slice(&0u16.to_le_bytes());
+        b[44..46].copy_from_slice(&u16::MAX.to_le_bytes());
+        let err = Elf::parse(&b).err().expect("must be refused");
+        assert!(err.contains("program header entries are 0 bytes"), "{err}");
+
+        let mut b = elf_with(0x8000_0000, &[1, 2, 3, 4]);
+        b[46..48].copy_from_slice(&0u16.to_le_bytes()); // section entry size
+        b[48..50].copy_from_slice(&1000u16.to_le_bytes()); // section count
+        assert!(Elf::parse(&b).is_err());
+    }
+
+    /// Offsets near 4 GiB must not wrap (usize is 32 bits in the browser).
+    #[test]
+    fn offsets_near_the_top_are_truncated_not_wrapped() {
+        let mut b = elf_with(0x8000_0000, &[1, 2, 3, 4]);
+        b[52 + 4..56 + 4].copy_from_slice(&u32::MAX.to_le_bytes()); // segment's file offset
+        assert!(Elf::parse(&b).is_err());
+        let mut b = elf_with(0x8000_0000, &[1, 2, 3, 4]);
+        b[28..32].copy_from_slice(&(u32::MAX - 8).to_le_bytes()); // program header offset
+        assert!(Elf::parse(&b).is_err());
     }
 }

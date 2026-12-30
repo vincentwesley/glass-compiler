@@ -100,6 +100,20 @@ test('a broken program stops with the reason, and the quirks can be changed', as
   for (const id of ['q-vfReset', 'q-displayWait', 'q-clipping']) await expect(page.locator(`#${id}`)).toBeChecked();
 });
 
+test('the same file can be opened again after picking an example', async ({ page }) => {
+  await open(page);
+  const file = { name: 'bad.ch8', mimeType: 'application/octet-stream', buffer: Buffer.from([0x00, 0xee]) };
+  await page.locator('#rom-file').setInputFiles(file);
+  await expect(page.locator('#machine-error')).toContainText('return with an empty stack');
+  // The picker is cleared after reading, so the browser fires a change for the same file next time.
+  expect(await page.locator('#rom-file').inputValue()).toBe('');
+  const first = await page.locator('#rom option[value]:not([value=""])').first().getAttribute('value');
+  await page.locator('#rom').selectOption(first!);
+  await expect(page.locator('#machine-error')).toBeHidden();
+  await page.locator('#rom-file').setInputFiles(file);
+  await expect(page.locator('#machine-error')).toContainText('return with an empty stack');
+});
+
 test('the grade shows the recorded results, even without JavaScript', async ({ browser }) => {
   const ctx = await browser.newContext({ javaScriptEnabled: false });
   const page = await ctx.newPage();

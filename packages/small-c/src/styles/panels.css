@@ -500,3 +500,11 @@ li + li .diag {
     min-height: 48px;
   }
 }
+
+/* Very large text (a phone's text setting turned up: from about 120% on a 360px screen): the test-suite table's cells
+   wrap so the table fits the panel instead of running off the side. At normal sizes none of this applies. */
+@media (max-width: 18.99rem) {
+  .grade-table :is(th, td) { overflow-wrap: anywhere; padding-inline: var(--s1); }
+  .grade-table .num { white-space: normal; }
+  .grade-table thead th { letter-spacing: 0; }
+}

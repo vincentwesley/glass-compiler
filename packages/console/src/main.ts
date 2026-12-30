@@ -442,8 +442,11 @@ async function start() {
     if (select.value) void loadGame(select.value, true);
   });
   byId<HTMLInputElement>('rom-file').addEventListener('change', async (e) => {
-    const f = (e.target as HTMLInputElement).files?.[0];
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
     if (!f) return;
+    // Clear the picker, or choosing the same file again later (say after an example) does nothing.
+    input.value = '';
     const own = select.querySelector('option[value=""]') ?? h('option', { value: '' }, 'Your file');
     if (!own.isConnected) select.prepend(own);
     select.value = '';

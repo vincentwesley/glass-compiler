@@ -165,6 +165,43 @@ test('a share link opens the module it carries', async ({ page }) => {
   await expect(status(page)).toContainText('7');
 });
 
+test('a share link keeps your own module aside, and Restore brings it back', async ({ page }) => {
+  const mine = '(module (func (export "mine") (result i32) (i32.const 1)))';
+  const theirs = '(module (func (export "theirs") (result i32) (i32.const 2)))';
+  await page.addInitScript((m) => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('glass-wasm-draft', m);
+  }, mine);
+  await open(page, { hash: `#wat=${Buffer.from(theirs).toString('base64url')}` });
+  await expect(page.locator('#source')).toHaveValue(theirs);
+  // Still offered after a reload: the link is gone from the address bar, the shared module stays.
+  await page.reload();
+  await expect(page.locator('#source')).toHaveValue(theirs);
+  await page.getByRole('button', { name: 'Restore my previous module' }).click();
+  await expect(page.locator('#source')).toHaveValue(mine);
+  await expect(page.getByRole('button', { name: 'Restore my previous module' })).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('#source')).toHaveValue(mine);
+});
+
+test('looking at an example leaves your own module saved', async ({ page }) => {
+  const mine = '(module (func (export "mine") (result i32) (i32.const 1)))';
+  await page.addInitScript((m) => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('glass-wasm-draft', m);
+  }, mine);
+  await open(page);
+  await expect(page.locator('#source')).toHaveValue(mine);
+  const select = page.locator('#examples');
+  const first = await select.locator('option').first().getAttribute('value');
+  await select.selectOption(first!);
+  await expect(page.locator('#source')).not.toHaveValue(mine);
+  await select.selectOption('own');
+  await expect(page.locator('#source')).toHaveValue(mine);
+});
+
 test('the whole testsuite runs in the browser and matches the recorded results', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'once is enough');
   test.setTimeout(120_000);

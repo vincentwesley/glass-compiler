@@ -26,10 +26,25 @@ export function mountTour({ steps: STEPS, startButton, doneKey: DONE_KEY }: Tour
   let card: HTMLElement | null = null;
   let lastTarget: HTMLElement | null = null;
 
+  // The card floats over the page, so a keyboard user who tabs past it could land on a control hidden underneath. While it
+  // is open the page's scroll padding keeps the area under the card out of the browser's "in view" region: anything that
+  // gets the focus scrolls to a spot above the card.
+  // A spacer of the same height lets the end of the page (credits, footer) scroll up above the card too.
+  const root = document.documentElement;
+  const spacer = h('div', { class: 'tour-spacer', 'aria-hidden': 'true' });
+  const pad = () => {
+    if (!card) return;
+    const px = Math.max(0, Math.round(window.innerHeight - card.getBoundingClientRect().top) + 8);
+    root.style.scrollPaddingBottom = `${px}px`;
+    spacer.style.height = `${px}px`;
+  };
   const close = () => {
     lastTarget?.classList.remove('tour-target');
     card?.remove();
     card = null;
+    root.style.removeProperty('scroll-padding-bottom');
+    spacer.remove();
+    window.removeEventListener('resize', pad);
     try {
       window.localStorage.setItem(DONE_KEY, '1');
     } catch {
@@ -72,9 +87,11 @@ export function mountTour({ steps: STEPS, startButton, doneKey: DONE_KEY }: Tour
           close();
         }
       });
-      document.body.append(card);
+      document.body.append(spacer, card);
+      window.addEventListener('resize', pad);
     }
     card.replaceChildren(content);
+    pad();
     next.focus({ preventScroll: true });
   };
 

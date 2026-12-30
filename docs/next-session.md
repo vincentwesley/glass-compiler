@@ -2,10 +2,14 @@
 
 ## Status
 - Status: Shipped
-- Updated: 2026-12-22
-- This session: added this Status block so the DevPulse hub can show the project's stage (docs only, no code change).
+- Updated: 2026-12-30
+- 30 Dec (builder, Inbox 622): odd and broken inputs, the way visitors give them. Glass Kernel's 'Open program' had two real faults, both fixed with tests: a program file claiming about 4 GiB of zeros crashed the page's machine (in the browser the size sum wrapped round past 32 bits; `load_elf` now sums in u64), and a program header entry size of 0 copied one segment up to 65,535 times (could fill the tab's memory; `Elf::parse` now refuses entries smaller than ELF32's). Found clean: 400,000 broken programs through Pane and Small C (no internal error, no throw, every Small C module that compiles validates), 24,500 odd ROMs through the CHIP-8 and Game Boy machines, 20,000 damaged copies of the kernel's own programs.
+- 29 Dec (builder, Inbox 559): docs/HOUSE-RULES.md named src/styles/, public/theme-init.js and src/brand/; they live in packages/glass-ui/ since the move to packages, so the paths now say so.
+- 29 Dec (builder, Inbox 551): two real faults, both fixed in this draft with a test. (1) On a short window (640x400) the first-visit tour card floats over the page, and Tab or Shift+Tab past it landed on controls hidden under it (pipeline links, kernel examples, the credits); packages/glass-ui/src/tour.ts now keeps that area out of the scroll region while the card is open and adds a spacer so the page end can scroll above it (test in packages/compiler/tests/e2e/app.spec.ts). (2) With a phone's text at 150% or more the Small C test-suite table ran off a 360px screen (packages/small-c/src/styles/panels.css; test packages/small-c/tests/e2e/text-size.spec.ts). Reading-help spacing at 320px: fine. verify, check:site and all 235 e2e pass (submodules needed for the unit tests: git submodule update --init --depth 1).
+- This session (24 Dec, builder): the open PRs (#36 X handle, #38 share links keep your own program) and Dependabot #34, #35 are now one draft, so Vin merges once. Also (25 Dec): the README opens with the live link, the stage and a picture. Dependabot now follows house's preset (monthly, one group, a week's wait after a release). Every count in the READMEs matches what CI measured, and a hub test (readme.test.ts) now keeps it that way.
+- Earlier: bug fix (manager bug hunt, Manager Queue 57). Opening a share link in Glass Wasm saved the shared module over your own with no way back, and picking an example did the same; in Glass Compiler and Small C your own program could be restored after a share link only until the page reloaded. Now each app keeps your own program aside (`<draft key>.before-share`) until you press Restore, and Glass Wasm's examples leave your module saved. New e2e checks in all three.
 - Next step: nothing planned; the project is at its Done when. Fix only real bugs.
-- Waiting on Vin: merging #36 (X link @Vinnql_), #37 (tracker rule and this block, docs only) and Dependabot #34 and #35.
+- Waiting on Vin: merging the share-link fix PR (fix/glass-wasm-keep-own-module), #36 (X link @Vinnql_), #37 (tracker rule and this block, docs only) and Dependabot #34 and #35.
 
 ## Before anything
 
