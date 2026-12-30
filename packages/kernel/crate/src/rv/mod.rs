@@ -219,15 +219,17 @@ impl Machine {
     /// Loads an ELF program into RAM and points the PC at its entry.
     pub fn load_elf(&mut self, e: &crate::elf::Elf) -> Result<(), String> {
         for s in &e.segments {
-            let off = s.addr.wrapping_sub(RAM_BASE) as usize;
-            let end = off + s.data.len() + s.zero as usize;
-            if s.addr < RAM_BASE || end > self.ram.len() {
+            // In u64: in the browser usize is 32 bits, and a segment claiming
+            // 4 GiB of zeros wrapped round to a small end and crashed the loader.
+            let off = s.addr.wrapping_sub(RAM_BASE) as u64;
+            let size = s.data.len() as u64 + s.zero as u64;
+            if s.addr < RAM_BASE || off + size > self.ram.len() as u64 {
                 return Err(format!(
                     "a segment at 0x{:08X} ({} bytes) does not fit in RAM",
-                    s.addr,
-                    end - off
+                    s.addr, size
                 ));
             }
+            let (off, end) = (off as usize, (off + size) as usize);
             self.ram.bytes[off..off + s.data.len()].copy_from_slice(&s.data);
             self.ram.bytes[off + s.data.len()..end].fill(0);
             self.ram.mark(off, end - off);
@@ -1174,6 +1176,27 @@ mod tests {
             m.step();
         }
         m
+    }
+
+    /// A segment claiming 4 GiB of zeros: refused with its real size. (In the
+    /// browser the old sum wrapped round and the loader crashed.)
+    #[test]
+    fn huge_segment_is_refused_whole() {
+        let mut m = Machine::new(1 << 16);
+        let e = crate::elf::Elf {
+            entry: RAM_BASE,
+            segments: vec![crate::elf::Segment {
+                addr: RAM_BASE + 0x100,
+                data: vec![1; 16],
+                zero: u32::MAX - 15,
+            }],
+            symbols: Vec::new(),
+        };
+        let err = m.load_elf(&e).expect_err("must be refused");
+        assert!(
+            err.contains("4294967296 bytes") && err.contains("does not fit"),
+            "{err}"
+        );
     }
 
     #[test]
